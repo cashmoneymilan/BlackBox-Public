@@ -1,0 +1,9 @@
+BlackBox links dynamically to VideoLAN VLCKit / MobileVLCKit.
+Desktop dependency: VLCKit 3.7.3. iOS dependency: MobileVLCKit 3.7.4.
+Copyright VideoLAN and contributors. Licensed under LGPL 2.1 or later.
+The license is included as VLCKit-LGPL-2.1.txt.
+Source, build instructions and release history:
+https://code.videolan.org/videolan/VLCKit
+https://code.videolan.org/videolan/vlc
+The framework binaries have not been modified. The source project and pinned
+CocoaPods manifests permit rebuilding against a compatible modified framework.

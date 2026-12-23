@@ -1,0 +1,16 @@
+PODS:
+  - VLCKit (3.7.3)
+
+DEPENDENCIES:
+  - VLCKit (= 3.7.3)
+
+SPEC REPOS:
+  trunk:
+    - VLCKit
+
+SPEC CHECKSUMS:
+  VLCKit: 4f2c462daaab6de88b93ab7609bdefbada557a4d
+
+PODFILE CHECKSUM: 6ca4a339a55771ee498cc58defa62daffad278c7
+
+COCOAPODS: 1.16.2

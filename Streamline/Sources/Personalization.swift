@@ -1,0 +1,197 @@
+import SwiftUI
+import ImageIO
+#if os(iOS)
+import UIKit
+#else
+import AppKit
+#endif
+
+@MainActor final class HomeFeedStore:ObservableObject {
+    static let shared=HomeFeedStore()
+    @Published private(set) var feed=HomeFeedSnapshot.read()?.feed ?? HomeFeed()
+    @Published private(set) var loading=false
+    @Published private(set) var error:String?
+    private var activeKey:String?
+    private var generation=UUID()
+    private var artworkTask:Task<Void,Never>?
+    func load(_ library:MediaLibrary,refresh:Bool=false) async {
+        let taste=TasteStore.shared
+        let key=HomeFeedPolicy.key(history:library.history,bookmarks:library.bookmarks,revision:taste.revision)
+        if loading && activeKey==key && !refresh {return}
+        let id=UUID();generation=id;activeKey=key;loading=true;error=nil
+        warm(feed)
+        defer {if generation==id {loading=false;activeKey=nil}}
+        do {
+            let next=try await HomeDiscovery.shared.load(api:library.api,history:library.history,bookmarks:library.bookmarks,taste:taste.snapshot,revision:taste.revision,refresh:refresh,preview:{[weak self] early in
+                await self?.preview(early,generation:id)
+            })
+            guard generation==id else {return}
+            feed=next.retainingHero(from:feed,refresh:refresh);warm(feed)
+        } catch {if generation==id {self.error=error.localizedDescription}}
+    }
+    private func preview(_ value:HomeFeed,generation id:UUID) {
+        guard generation==id,feed.hero==nil else {return}
+        feed=value;warm(value)
+    }
+    private func warm(_ value:HomeFeed) {
+        let images=([value.hero?.poster,value.hero?.background]+value.shelves.prefix(3).flatMap {$0.items.prefix(6).map(\.poster)}).compactMap {$0}.compactMap {URL(string:$0)}
+        artworkTask?.cancel();artworkTask=Task {await MediaArtworkCache.shared.prefetch(images)}
+    }
+}
+struct CachedArtworkImage:View {
+    let url:URL?
+    @State private var image:Image?
+    private static let decoded:NSCache<NSURL,CGImage> = {let cache=NSCache<NSURL,CGImage>();cache.totalCostLimit=48*1024*1024;return cache}()
+    init(url:String?) {
+        self.url=url.flatMap(URL.init(string:))
+        _image=State(initialValue:self.url.flatMap {target in ArtworkMemory.shared.data(target).flatMap {Self.decode($0,url:target)}})
+    }
+    private static func decode(_ data:Data,url:URL)->Image? {
+        if let cg=decoded.object(forKey:url as NSURL) {return Image(decorative:cg,scale:1)}
+        guard let source=CGImageSourceCreateWithData(data as CFData,nil),let cg=CGImageSourceCreateThumbnailAtIndex(source,0,[kCGImageSourceCreateThumbnailFromImageAlways:true,kCGImageSourceThumbnailMaxPixelSize:1400,kCGImageSourceCreateThumbnailWithTransform:true] as CFDictionary) else {return nil}
+        decoded.setObject(cg,forKey:url as NSURL,cost:cg.bytesPerRow*cg.height)
+        return Image(decorative:cg,scale:1)
+    }
+    var body:some View {
+        Group {
+            if let image {image.resizable().scaledToFill()}
+            else {ZStack {Theme.surface;Image(systemName:"film").font(.title).foregroundStyle(.white.opacity(0.2))}}
+        }.task(id:url) {
+            guard let url else {image=nil;return}
+            if let data=ArtworkMemory.shared.data(url) {image=Self.decode(data,url:url);return}
+            image=nil
+            guard let data=await MediaArtworkCache.shared.data(for:url),!Task.isCancelled else {return}
+            image=Self.decode(data,url:url)
+        }
+    }
+}
+
+@MainActor final class TasteStore:ObservableObject {
+    static let shared=TasteStore()
+    @Published private(set) var snapshot:TasteSnapshot
+    @Published private(set) var revision=0
+    private let defaults:UserDefaults
+    init(defaults:UserDefaults = .standard) {
+        self.defaults=defaults
+        snapshot=defaults.data(forKey:"blackbox.taste.v1").flatMap {try? JSONDecoder().decode(TasteSnapshot.self,from:$0)} ?? TasteSnapshot()
+    }
+    func set(_ opinion:TasteOpinion,for item:MediaItem) {
+        if opinion == .tonight {snapshot.snoozed[item.id]=Date().addingTimeInterval(12*3600)}
+        else {
+            var entry=snapshot.entries.first(where:{$0.id==item.id}) ?? TasteEntry(item:item,opinion:opinion)
+            entry.opinion=opinion;entry.rating=nil;entry.updated=Date()
+            snapshot.entries.removeAll {$0.id==item.id};snapshot.entries.insert(entry,at:0)
+        }
+        save();revision += 1
+    }
+    func remove(_ id:String) {snapshot.entries.removeAll {$0.id==id};snapshot.snoozed.removeValue(forKey:id);save();revision += 1}
+    func exposed(_ items:[MediaItem]) {
+        let cutoff=Date().addingTimeInterval(-7*86400)
+        snapshot.seen=snapshot.seen.filter {$0.value>cutoff}
+        for item in items {snapshot.seen[item.id]=Date()};save()
+    }
+    func enrich(using api:MediaAPI) async {
+        let pending=snapshot.entries.filter {$0.weight>0 && ($0.item.description == nil || $0.item.genres == nil)}.prefix(12)
+        for entry in pending {
+            guard !Task.isCancelled else {return}
+            guard let metadata=try? await api.metadata(entry.item),let index=snapshot.entries.firstIndex(where:{$0.id==entry.id}) else {continue}
+            snapshot.entries[index].item=metadata
+        }
+        save()
+    }
+    private func save() {
+        if let data=try? JSONEncoder().encode(snapshot) {defaults.set(data,forKey:"blackbox.taste.v1")}
+    }
+}
+
+@MainActor final class ForYouStore:ObservableObject {
+    @Published private(set) var session:RecommendationSession
+    @Published private(set) var loading=false
+    @Published private(set) var error:String?
+    @Published private(set) var usedLanguageModel=false
+    private var task:Task<Void,Never>?
+    private var generation=UUID()
+    private var pendingPrompt:String?
+    private let defaults:UserDefaults
+    init(defaults:UserDefaults = .standard) {
+        self.defaults=defaults
+        session=defaults.data(forKey:"blackbox.foryou.v2").flatMap {try? JSONDecoder().decode(RecommendationSession.self,from:$0)} ?? RecommendationSession()
+        session.repairLegacyIntent()
+        if session.conversationID==nil {session.conversationID=UUID().uuidString}
+    }
+    func startIfNeeded(_ library:MediaLibrary) {
+        session.picks.removeAll {TasteStore.shared.snapshot.excludes($0.id)}
+        if (session.picks.isEmpty || Date().timeIntervalSince(session.updated)>86400) && !loading {refresh(library)}
+    }
+    func refresh(_ library:MediaLibrary,prompt:String?=nil,newConversation:Bool=false,fresh:Bool=false,useLocal:Bool=false) {
+        task?.cancel();let id=UUID();generation=id;error=nil;loading=true
+        if newConversation {pendingPrompt=nil;session.intent=WatchIntent();session.turns=[];session.assistantReply=nil;session.notice=nil;session.conversationID=UUID().uuidString}
+        if fresh {TasteStore.shared.exposed(session.picks)}
+        if let prompt {pendingPrompt=prompt;session.turns.append(RecommendationTurn(text:prompt));session.turns=Array(session.turns.suffix(12))}
+        let requestPrompt=prompt ?? pendingPrompt
+        persist()
+        task=Task { @MainActor in
+            var intent=session.intent
+            if fresh {intent.avoidIDs=Array(Set(intent.avoidIDs+session.picks.map(\.id))).sorted();session.intent=intent;persist()}
+            do {
+            if let prompt=requestPrompt,ChatGPTConnection.shared.usesPlan,!useLocal {
+                let reply=try await ChatGPTConnection.shared.interpret(prompt,previous:intent,turns:session.turns,taste:TasteStore.shared.snapshot)
+                guard !Task.isCancelled,generation==id else {return}
+                intent=reply.intent;session.intent=intent;session.assistantReply=reply.message;usedLanguageModel=true;persist()
+            } else if let prompt=requestPrompt {
+                session.assistantReply=nil
+                let interpretation=await IntentInterpreter.refine(prompt,previous:intent)
+                guard !Task.isCancelled,generation==id else {return}
+                intent=interpretation.0;usedLanguageModel=interpretation.1
+                session.intent=intent;persist()
+            }
+            await TasteStore.shared.enrich(using:library.api)
+                let taste=TasteStore.shared.snapshot
+                let result=try await RecommendationEngine.shared.recommendations(api:library.api,history:library.history,bookmarks:library.bookmarks,taste:taste,intent:intent)
+                try Task.checkCancellation();guard generation==id else {return}
+                let picks=Array(result.prefix(8))
+                let reasons=await RecommendationEngine.shared.reasons(for:picks,history:library.history,bookmarks:library.bookmarks,taste:taste,intent:intent)
+                guard !Task.isCancelled,generation==id else {return}
+                session.applyPicks(picks,reasons:reasons);pendingPrompt=nil;persist()
+                if picks.isEmpty && session.picks.isEmpty {
+                    // Keep requested constraints intact; label broader personal picks explicitly.
+                    let broader=try await RecommendationEngine.shared.recommendations(api:library.api,history:library.history,bookmarks:library.bookmarks,taste:taste,intent:WatchIntent())
+                    guard !Task.isCancelled,generation==id else {return}
+                    let fallback=Array(broader.prefix(8))
+                    if !fallback.isEmpty {
+                        let fallbackReasons=await RecommendationEngine.shared.reasons(for:fallback,history:library.history,bookmarks:library.bookmarks,taste:taste,intent:WatchIntent())
+                        guard !Task.isCancelled,generation==id else {return}
+                        session.picks=fallback;session.reasons=fallbackReasons
+                        session.notice="No matches for that request. These are broader picks from your taste, not matches to the current filters."
+                        persist()
+                    }
+                }
+            } catch {if !Task.isCancelled,generation==id {self.error=error.localizedDescription;PlaybackLog.record("FOR YOU failed: \((error as? BBPlanFailure)?.diagnostic ?? String(describing:type(of:error)))")}}
+            if generation==id {loading=false}
+        }
+    }
+    func feedback(_ opinion:TasteOpinion,item:MediaItem,library:MediaLibrary) {
+        TasteStore.shared.set(opinion,for:item)
+        session.picks.removeAll {$0.id==item.id};persist()
+        if session.picks.count<4 {refresh(library)}
+    }
+    private func persist() {
+        session.updated=Date()
+        if let data=try? JSONEncoder().encode(session) {defaults.set(data,forKey:"blackbox.foryou.v2")}
+    }
+}
+
+struct TasteMenu:View {
+    let item:MediaItem
+    var onSelect:((TasteOpinion)->Void)?
+    @ObservedObject private var taste=TasteStore.shared
+    var body:some View {
+        Menu {
+            ForEach(TasteOpinion.allCases.filter {$0 != .unrated},id:\.rawValue) {opinion in
+                Button {if let onSelect {onSelect(opinion)} else {taste.set(opinion,for:item)}} label: {Label(opinion.label,systemImage:opinion.icon)}
+            }
+            if taste.snapshot.entries.contains(where:{$0.id==item.id}) || taste.snapshot.snoozed[item.id] != nil {Button("Clear feedback") {taste.remove(item.id)}}
+        } label: {Image(systemName:"ellipsis").font(.body.weight(.semibold)).frame(width:44,height:44).background(.ultraThinMaterial,in:Circle())}
+            .accessibilityLabel("Feedback for \(item.name)")
+    }
+}

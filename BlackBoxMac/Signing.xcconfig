@@ -1,0 +1,3 @@
+// Keep the developer team selection local; certificate/private key remain in Keychain.
+// CI uses CODE_SIGNING_ALLOWED=NO and does not require this optional file.
+#include? "Signing.local.xcconfig"

@@ -1,0 +1,555 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 46;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		17748C26F9CE503EC3AD222D /* PlayerSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B37A37D33E9BB37F66F4314 /* PlayerSupport.swift */; };
+		038E054969F1726F53106B7C /* Recommendations.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02589C63D7C1EEADCBBA7829 /* Recommendations.swift */; };
+		05FE2556DDB710157A8A89CF /* MacPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A64715A94AC06F1A89457B4 /* MacPlayer.swift */; };
+		12CEBAA5E1AEBB380089E90D /* ChatGPTPlanTypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 88E59847988059E71620A8BB /* ChatGPTPlanTypes.swift */; };
+		25091BDECF4ACA3CA75F9169 /* Licenses in Resources */ = {isa = PBXBuildFile; fileRef = 40A7FFE2E4E6A7404B3418A4 /* Licenses */; };
+		3087FFE891D4C21C19492B38 /* Personalization.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14320C29CF0658BB160EAE54 /* Personalization.swift */; };
+		37808E59A37EDD0BC98BA037 /* ChatGPTPlanProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = B01FD14552D96F767785071F /* ChatGPTPlanProvider.swift */; };
+		3CCBBC2F093914B355BC9E19 /* Network.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59B48CEE400DE95929EF8498 /* Network.swift */; };
+		4833BD93465B0E678202D11A /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE9DE391247704C3E1C07FC1 /* Models.swift */; };
+		A8975CE7D5F59DB381112623 /* Streamed.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C8563C196D69D74C50A0097 /* Streamed.swift */; };
+		498981836DB2CCF4138F66DD /* IntentModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A1427AA555DD6DC7735D1D0 /* IntentModel.swift */; };
+		5F6E968C8F2923F4AD585900 /* Library.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30E8AAE0102CDE308D364255 /* Library.swift */; };
+		6EB5F62318CAA588D173EDA4 /* Pods_BlackBoxMac.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A493D9E0E999B147929BD891 /* Pods_BlackBoxMac.framework */; };
+		70A7D61788384B5C853ACEA2 /* ChatGPTPlanCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6596BBCB6ABAC4464F72F702 /* ChatGPTPlanCatalog.swift */; };
+		72B6A456BE6BCAA9AF604DC7 /* BlackBox.icns in Resources */ = {isa = PBXBuildFile; fileRef = 7FD116A1A0A752889408A785 /* BlackBox.icns */; };
+		8A4F63106C215F351B60FB74 /* ChatGPTCallback.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42F28EDDACAD056680F72441 /* ChatGPTCallback.swift */; };
+		91F919F50C4F3A196CCADC5B /* Player.swift in Sources */ = {isa = PBXBuildFile; fileRef = E69C76B8B24345FBABFE1BBE /* Player.swift */; };
+		99DA162B73ACA2FF11BF96B3 /* Cloud.swift in Sources */ = {isa = PBXBuildFile; fileRef = BDDE4647BE562A1415DD2FE3 /* Cloud.swift */; };
+		9B205717A255B7CF372B286F /* ChatGPTConnection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04B2BEC81D718B53CC719363 /* ChatGPTConnection.swift */; };
+		9F2E22A2CC25FA7212D63964 /* Cocoa.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 22FF11CECB2C7B7E4992B2E8 /* Cocoa.framework */; };
+		A67CE966639BAF2ECB93E578 /* ChatGPTPlanAuth.swift in Sources */ = {isa = PBXBuildFile; fileRef = 231E9D5114C343D45FF24938 /* ChatGPTPlanAuth.swift */; };
+		AC68F6C165099671F1BA8DDB /* ChatGPTPlanOIDC.swift in Sources */ = {isa = PBXBuildFile; fileRef = C340A91CE50F7176A4031E6D /* ChatGPTPlanOIDC.swift */; };
+		B9AF0676BBFAF301C8236184 /* MovieNeighbours.json in Resources */ = {isa = PBXBuildFile; fileRef = A20E5CA1713CA797533F15DE /* MovieNeighbours.json */; };
+		BC2F38ACC2A1167CB38497DC /* Watched.swift in Sources */ = {isa = PBXBuildFile; fileRef = 03E03EC2D7F3EC3AEC519D09 /* Watched.swift */; };
+		C7AE7BF8F3A7C2F06F923259 /* MacViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38373FC4962DA45CE6E0560B /* MacViews.swift */; };
+		B1ACB0C0C0A0000000000002 /* MacComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1ACB0C0C0A0000000000001 /* MacComponents.swift */; };
+		B1ACB0C0C0A0000000000004 /* MacLive.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1ACB0C0C0A0000000000003 /* MacLive.swift */; };
+		CFF42B223C14F18126780202 /* MacApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91DFAD88FF9353853B71B6DE /* MacApp.swift */; };
+		D746CE0E7A2F7B6BB53F1AAC /* ChatGPTRecommendations.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF9612B9ECF9ADD68E23202B /* ChatGPTRecommendations.swift */; };
+		FEC5C1816317D37138C4CD35 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = BACB38164771823B778D914B /* Assets.xcassets */; };
+		42D343BE09134B4090283833 /* SkipSegments.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABC343BE09134B4090283833 /* SkipSegments.swift */; };
+		42D343BE09134B4090283831 /* AnimeDiscovery.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABC343BE09134B4090283831 /* AnimeDiscovery.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		1B37A37D33E9BB37F66F4314 /* PlayerSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../Streamline/Sources/PlayerSupport.swift"; sourceTree = "<group>"; };
+		BB0516A10000000000000001 /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
+		02589C63D7C1EEADCBBA7829 /* Recommendations.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Recommendations.swift; sourceTree = "<group>"; };
+		03E03EC2D7F3EC3AEC519D09 /* Watched.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Watched.swift; sourceTree = "<group>"; };
+		04B2BEC81D718B53CC719363 /* ChatGPTConnection.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ChatGPTConnection.swift; sourceTree = "<group>"; };
+		14320C29CF0658BB160EAE54 /* Personalization.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Personalization.swift; sourceTree = "<group>"; };
+		22FF11CECB2C7B7E4992B2E8 /* Cocoa.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Cocoa.framework; path = Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.0.sdk/System/Library/Frameworks/Cocoa.framework; sourceTree = DEVELOPER_DIR; };
+		231E9D5114C343D45FF24938 /* ChatGPTPlanAuth.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ChatGPTPlanAuth.swift; sourceTree = "<group>"; };
+		30E8AAE0102CDE308D364255 /* Library.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Library.swift; sourceTree = "<group>"; };
+		38373FC4962DA45CE6E0560B /* MacViews.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MacViews.swift; sourceTree = "<group>"; };
+		B1ACB0C0C0A0000000000001 /* MacComponents.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MacComponents.swift; sourceTree = "<group>"; };
+		B1ACB0C0C0A0000000000003 /* MacLive.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MacLive.swift; sourceTree = "<group>"; };
+		3A1427AA555DD6DC7735D1D0 /* IntentModel.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = IntentModel.swift; sourceTree = "<group>"; };
+		40A7FFE2E4E6A7404B3418A4 /* Licenses */ = {isa = PBXFileReference; includeInIndex = 1; path = Licenses; sourceTree = "<group>"; };
+		42F28EDDACAD056680F72441 /* ChatGPTCallback.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ChatGPTCallback.swift; sourceTree = "<group>"; };
+		59B48CEE400DE95929EF8498 /* Network.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Network.swift; sourceTree = "<group>"; };
+		64B9953F1259A00F86F22C04 /* Pods-BlackBoxMac.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-BlackBoxMac.release.xcconfig"; path = "Target Support Files/Pods-BlackBoxMac/Pods-BlackBoxMac.release.xcconfig"; sourceTree = "<group>"; };
+		6596BBCB6ABAC4464F72F702 /* ChatGPTPlanCatalog.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ChatGPTPlanCatalog.swift; sourceTree = "<group>"; };
+		7FD116A1A0A752889408A785 /* BlackBox.icns */ = {isa = PBXFileReference; includeInIndex = 1; path = BlackBox.icns; sourceTree = "<group>"; };
+		88E59847988059E71620A8BB /* ChatGPTPlanTypes.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ChatGPTPlanTypes.swift; sourceTree = "<group>"; };
+		91DFAD88FF9353853B71B6DE /* MacApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MacApp.swift; sourceTree = "<group>"; };
+		9A64715A94AC06F1A89457B4 /* MacPlayer.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MacPlayer.swift; sourceTree = "<group>"; };
+		A20E5CA1713CA797533F15DE /* MovieNeighbours.json */ = {isa = PBXFileReference; includeInIndex = 1; path = MovieNeighbours.json; sourceTree = "<group>"; };
+		A493D9E0E999B147929BD891 /* Pods_BlackBoxMac.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_BlackBoxMac.framework; sourceTree = BUILT_PRODUCTS_DIR; };
+		B01FD14552D96F767785071F /* ChatGPTPlanProvider.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ChatGPTPlanProvider.swift; sourceTree = "<group>"; };
+		BACB38164771823B778D914B /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		BDDE4647BE562A1415DD2FE3 /* Cloud.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Cloud.swift; sourceTree = "<group>"; };
+		C340A91CE50F7176A4031E6D /* ChatGPTPlanOIDC.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ChatGPTPlanOIDC.swift; sourceTree = "<group>"; };
+		CE9DE391247704C3E1C07FC1 /* Models.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
+		2C8563C196D69D74C50A0097 /* Streamed.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Streamed.swift; sourceTree = "<group>"; };
+		D0A04FE701D42204643DD224 /* Pods-BlackBoxMac.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-BlackBoxMac.debug.xcconfig"; path = "Target Support Files/Pods-BlackBoxMac/Pods-BlackBoxMac.debug.xcconfig"; sourceTree = "<group>"; };
+		E69C76B8B24345FBABFE1BBE /* Player.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Player.swift; sourceTree = "<group>"; };
+		FCA5F74B08337E3453D1AAC1 /* BlackBoxMac.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = BlackBoxMac.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		FF9612B9ECF9ADD68E23202B /* ChatGPTRecommendations.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ChatGPTRecommendations.swift; sourceTree = "<group>"; };
+		ABC343BE09134B4090283833 /* SkipSegments.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SkipSegments.swift; sourceTree = "<group>"; };
+		ABC343BE09134B4090283831 /* AnimeDiscovery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnimeDiscovery.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		88D99BE358F0D6623B10CACA /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				9F2E22A2CC25FA7212D63964 /* Cocoa.framework in Frameworks */,
+				6EB5F62318CAA588D173EDA4 /* Pods_BlackBoxMac.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		0C8744CD6F6793878A1DF359 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				7FD116A1A0A752889408A785 /* BlackBox.icns */,
+			);
+			name = Resources;
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		158E231D8E46B153AD28162F /* Pods */ = {
+			isa = PBXGroup;
+			children = (
+				64B9953F1259A00F86F22C04 /* Pods-BlackBoxMac.release.xcconfig */,
+				D0A04FE701D42204643DD224 /* Pods-BlackBoxMac.debug.xcconfig */,
+			);
+			name = Pods;
+			path = Pods;
+			sourceTree = "<group>";
+		};
+		30162177C33585C890C56930 /* Shared sources */ = {
+			isa = PBXGroup;
+			children = (
+				CE9DE391247704C3E1C07FC1 /* Models.swift */,
+				2C8563C196D69D74C50A0097 /* Streamed.swift */,
+				59B48CEE400DE95929EF8498 /* Network.swift */,
+				BDDE4647BE562A1415DD2FE3 /* Cloud.swift */,
+				03E03EC2D7F3EC3AEC519D09 /* Watched.swift */,
+				02589C63D7C1EEADCBBA7829 /* Recommendations.swift */,
+				3A1427AA555DD6DC7735D1D0 /* IntentModel.swift */,
+				30E8AAE0102CDE308D364255 /* Library.swift */,
+				ABC343BE09134B4090283833 /* SkipSegments.swift */,
+				ABC343BE09134B4090283831 /* AnimeDiscovery.swift */,
+				14320C29CF0658BB160EAE54 /* Personalization.swift */,
+				E69C76B8B24345FBABFE1BBE /* Player.swift */,
+				42F28EDDACAD056680F72441 /* ChatGPTCallback.swift */,
+				04B2BEC81D718B53CC719363 /* ChatGPTConnection.swift */,
+				231E9D5114C343D45FF24938 /* ChatGPTPlanAuth.swift */,
+				6596BBCB6ABAC4464F72F702 /* ChatGPTPlanCatalog.swift */,
+				C340A91CE50F7176A4031E6D /* ChatGPTPlanOIDC.swift */,
+				B01FD14552D96F767785071F /* ChatGPTPlanProvider.swift */,
+				88E59847988059E71620A8BB /* ChatGPTPlanTypes.swift */,
+				FF9612B9ECF9ADD68E23202B /* ChatGPTRecommendations.swift */,
+			);
+			name = "Shared sources";
+			path = ../Streamline/Sources;
+			sourceTree = "<group>";
+		};
+		359C3B00BE86FC7137F7B854 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				E045617DD4813C5AA65EDA57 /* OS X */,
+				A493D9E0E999B147929BD891 /* Pods_BlackBoxMac.framework */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		4619AA2F229D197F4CE056BE /* Shared resources */ = {
+			isa = PBXGroup;
+			children = (
+				BACB38164771823B778D914B /* Assets.xcassets */,
+				A20E5CA1713CA797533F15DE /* MovieNeighbours.json */,
+				40A7FFE2E4E6A7404B3418A4 /* Licenses */,
+			);
+			name = "Shared resources";
+			path = ../Streamline/Resources;
+			sourceTree = "<group>";
+		};
+		471F6A21C5BFAB0DC5BACC3D = {
+			isa = PBXGroup;
+			children = (
+				1B37A37D33E9BB37F66F4314 /* PlayerSupport.swift */,
+				BB0516A10000000000000001 /* Signing.xcconfig */,
+				FF6956E1751730F1EDBBE876 /* Products */,
+				359C3B00BE86FC7137F7B854 /* Frameworks */,
+				77E01DE3B30EB593106C8641 /* Sources */,
+				30162177C33585C890C56930 /* Shared sources */,
+				0C8744CD6F6793878A1DF359 /* Resources */,
+				4619AA2F229D197F4CE056BE /* Shared resources */,
+				158E231D8E46B153AD28162F /* Pods */,
+			);
+			sourceTree = "<group>";
+		};
+		77E01DE3B30EB593106C8641 /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				91DFAD88FF9353853B71B6DE /* MacApp.swift */,
+				38373FC4962DA45CE6E0560B /* MacViews.swift */,
+				B1ACB0C0C0A0000000000001 /* MacComponents.swift */,
+				B1ACB0C0C0A0000000000003 /* MacLive.swift */,
+				9A64715A94AC06F1A89457B4 /* MacPlayer.swift */,
+			);
+			name = Sources;
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		E045617DD4813C5AA65EDA57 /* OS X */ = {
+			isa = PBXGroup;
+			children = (
+				22FF11CECB2C7B7E4992B2E8 /* Cocoa.framework */,
+			);
+			name = "OS X";
+			sourceTree = "<group>";
+		};
+		FF6956E1751730F1EDBBE876 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				FCA5F74B08337E3453D1AAC1 /* BlackBoxMac.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		F593EA1B6AE3A657AB32E148 /* BlackBoxMac */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 13A7499A301799B342C9ACC9 /* Build configuration list for PBXNativeTarget "BlackBoxMac" */;
+			buildPhases = (
+				51FBDE6DAE00777CD5D36BBD /* [CP] Check Pods Manifest.lock */,
+				FEEC73EC538B9FCA5A063CB9 /* Sources */,
+				88D99BE358F0D6623B10CACA /* Frameworks */,
+				F037C69037983ED7B3448D82 /* Resources */,
+				924C139BB86BBB938570A8D4 /* [CP] Embed Pods Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = BlackBoxMac;
+			productName = BlackBoxMac;
+			productReference = FCA5F74B08337E3453D1AAC1 /* BlackBoxMac.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		4CAF6038FA985BD621CADF10 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+			};
+			buildConfigurationList = E220218CE1E2933383594DC9 /* Build configuration list for PBXProject "BlackBoxMac" */;
+			compatibilityVersion = "Xcode 3.2";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 471F6A21C5BFAB0DC5BACC3D;
+			minimizedProjectReferenceProxies = 0;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = FF6956E1751730F1EDBBE876 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				F593EA1B6AE3A657AB32E148 /* BlackBoxMac */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		F037C69037983ED7B3448D82 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				72B6A456BE6BCAA9AF604DC7 /* BlackBox.icns in Resources */,
+				FEC5C1816317D37138C4CD35 /* Assets.xcassets in Resources */,
+				B9AF0676BBFAF301C8236184 /* MovieNeighbours.json in Resources */,
+				25091BDECF4ACA3CA75F9169 /* Licenses in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		51FBDE6DAE00777CD5D36BBD /* [CP] Check Pods Manifest.lock */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"${PODS_PODFILE_DIR_PATH}/Podfile.lock",
+				"${PODS_ROOT}/Manifest.lock",
+			);
+			name = "[CP] Check Pods Manifest.lock";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(DERIVED_FILE_DIR)/Pods-BlackBoxMac-checkManifestLockResult.txt",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "diff \"${PODS_PODFILE_DIR_PATH}/Podfile.lock\" \"${PODS_ROOT}/Manifest.lock\" > /dev/null\nif [ $? != 0 ] ; then\n    # print error to STDERR\n    echo \"error: The sandbox is not in sync with the Podfile.lock. Run 'pod install' or update your CocoaPods installation.\" >&2\n    exit 1\nfi\n# This output is used by Xcode 'outputs' to avoid re-running this script phase.\necho \"SUCCESS\" > \"${SCRIPT_OUTPUT_FILE_0}\"\n";
+			showEnvVarsInLog = 0;
+		};
+		924C139BB86BBB938570A8D4 /* [CP] Embed Pods Frameworks */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+				"${PODS_ROOT}/Target Support Files/Pods-BlackBoxMac/Pods-BlackBoxMac-frameworks.sh",
+				"${PODS_XCFRAMEWORKS_BUILD_DIR}/VLCKit/VLCKit.framework/VLCKit",
+			);
+			name = "[CP] Embed Pods Frameworks";
+			outputPaths = (
+				"${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}/VLCKit.framework",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "\"${PODS_ROOT}/Target Support Files/Pods-BlackBoxMac/Pods-BlackBoxMac-frameworks.sh\"\n";
+			showEnvVarsInLog = 0;
+		};
+/* End PBXShellScriptBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		FEEC73EC538B9FCA5A063CB9 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				17748C26F9CE503EC3AD222D /* PlayerSupport.swift in Sources */,
+				CFF42B223C14F18126780202 /* MacApp.swift in Sources */,
+				C7AE7BF8F3A7C2F06F923259 /* MacViews.swift in Sources */,
+				B1ACB0C0C0A0000000000002 /* MacComponents.swift in Sources */,
+				B1ACB0C0C0A0000000000004 /* MacLive.swift in Sources */,
+				05FE2556DDB710157A8A89CF /* MacPlayer.swift in Sources */,
+				4833BD93465B0E678202D11A /* Models.swift in Sources */,
+				A8975CE7D5F59DB381112623 /* Streamed.swift in Sources */,
+				3CCBBC2F093914B355BC9E19 /* Network.swift in Sources */,
+				99DA162B73ACA2FF11BF96B3 /* Cloud.swift in Sources */,
+				BC2F38ACC2A1167CB38497DC /* Watched.swift in Sources */,
+				038E054969F1726F53106B7C /* Recommendations.swift in Sources */,
+				498981836DB2CCF4138F66DD /* IntentModel.swift in Sources */,
+				5F6E968C8F2923F4AD585900 /* Library.swift in Sources */,
+				42D343BE09134B4090283833 /* SkipSegments.swift in Sources */,
+				42D343BE09134B4090283831 /* AnimeDiscovery.swift in Sources */,
+				3087FFE891D4C21C19492B38 /* Personalization.swift in Sources */,
+				91F919F50C4F3A196CCADC5B /* Player.swift in Sources */,
+				8A4F63106C215F351B60FB74 /* ChatGPTCallback.swift in Sources */,
+				9B205717A255B7CF372B286F /* ChatGPTConnection.swift in Sources */,
+				A67CE966639BAF2ECB93E578 /* ChatGPTPlanAuth.swift in Sources */,
+				70A7D61788384B5C853ACEA2 /* ChatGPTPlanCatalog.swift in Sources */,
+				AC68F6C165099671F1BA8DDB /* ChatGPTPlanOIDC.swift in Sources */,
+				37808E59A37EDD0BC98BA037 /* ChatGPTPlanProvider.swift in Sources */,
+				12CEBAA5E1AEBB380089E90D /* ChatGPTPlanTypes.swift in Sources */,
+				D746CE0E7A2F7B6BB53F1AAC /* ChatGPTRecommendations.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		7D5452269D236174E95D4FC3 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = BB0516A10000000000000001 /* Signing.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		8A418DBA995C22A4559B0AA0 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = D0A04FE701D42204643DD224 /* Pods-BlackBoxMac.debug.xcconfig */;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = BlackBoxMac.entitlements;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Manual;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 37;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = BlackBox;
+				INFOPLIST_KEY_CFBundleIconFile = BlackBox;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 1.9.0;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-lz",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = ca.milan.blackbox.mac;
+				PRODUCT_NAME = BlackBox;
+				SDKROOT = macosx;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		A083ED7B2FBC725D420F921A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = BB0516A10000000000000001 /* Signing.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		F221B0E89165DA1CDB74D885 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 64B9953F1259A00F86F22C04 /* Pods-BlackBoxMac.release.xcconfig */;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = BlackBoxMac.entitlements;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Manual;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 37;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				EXCLUDED_SOURCE_FILE_NAMES = (
+				);
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = BlackBox;
+				INFOPLIST_KEY_CFBundleIconFile = BlackBox;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 1.9.0;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-lz",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = ca.milan.blackbox.mac;
+				PRODUCT_NAME = BlackBox;
+				SDKROOT = macosx;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		13A7499A301799B342C9ACC9 /* Build configuration list for PBXNativeTarget "BlackBoxMac" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F221B0E89165DA1CDB74D885 /* Release */,
+				8A418DBA995C22A4559B0AA0 /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		E220218CE1E2933383594DC9 /* Build configuration list for PBXProject "BlackBoxMac" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A083ED7B2FBC725D420F921A /* Debug */,
+				7D5452269D236174E95D4FC3 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 4CAF6038FA985BD621CADF10 /* Project object */;
+}
