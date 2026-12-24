@@ -2,7 +2,7 @@
 
 Use a test profile you control. No streaming subscription, match feed or title is bundled. You can browse some catalogues without a source. Playback requires an authorized direct video stream that your TV can decode. Web-only players in the Mac and phone Live tabs won't open on these TV players.
 
-[Download the TV update](https://github.com/cashmoneymilan/BlackBox-Public/releases/tag/v1.9.1-preview.2) · [Mac and iOS preview](https://github.com/cashmoneymilan/BlackBox-Public/releases/tag/v1.9.1-preview.1)
+[Roku 1.0.5](https://github.com/cashmoneymilan/BlackBox-Public/releases/tag/roku-v1.0.5-preview) · [Apple TV preview](https://github.com/cashmoneymilan/BlackBox-Public/releases/tag/v1.9.1-preview.2) · [Mac and iOS preview](https://github.com/cashmoneymilan/BlackBox-Public/releases/tag/v1.9.1-preview.1)
 
 ## Install
 
@@ -29,7 +29,7 @@ Apple TV also accepts a compatible HTTPS add-on manifest in Settings. On either 
 }
 ```
 
-Optional fields include `poster` and `description`. Use HTTPS for artwork and media. Roku also accepts `format` set to `hls` for an HLS address without an extension. Keep private URLs out of source control and screenshots.
+Optional fields include `poster` and `description`. Use HTTPS for artwork and media. If the video address has no file extension, set `format` to `hls`, `dash`, `mkv` or `mp4` for Roku. For a linked account, Roku can try up to four different direct links from the same provider when playback fails to start. Each attempt has a 15-second startup limit. Keep private URLs out of source control and screenshots.
 
 ## Match day
 

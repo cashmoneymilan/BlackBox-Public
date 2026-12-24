@@ -185,3 +185,57 @@ function homeShelves(rows as object, series as object, movies as object, state a
     if watchlist.count() > 0 then rails.push(shelfGroup("Watchlist",watchlist))
     return rails
 end function
+
+' Signed URLs can have opaque paths. Only inspect complete container extensions
+' and never let a query parameter override the actual filename.
+function mediaExtension(text as dynamic) as string
+    if not validLabel(text) then return ""
+    match = CreateObject("roRegex","[.](m3u8|mpd|mkv|webm|mp4|mov|m4v)([^a-z0-9]|$)","i").match(text)
+    if match.count() < 2 then return ""
+    ext = lcase(match[1])
+    if ext = "m3u8" then return "hls"
+    if ext = "mpd" then return "dash"
+    if ext = "mkv" or ext = "webm" then return "mkv"
+    return "mp4"
+end function
+
+function streamFormatFor(entry as object) as string
+    if validLabel(entry.format)
+        declared = lcase(entry.format)
+        if declared = "mp4" or declared = "mkv" or declared = "hls" or declared = "dash" then return declared
+    end if
+    path = CreateObject("roRegex","[?#].*$","").replace(entry.url,"")
+    part = CreateObject("roRegex","^.*/","").replace(path,"")
+    container = mediaExtension(part)
+    if container <> "" then return container
+    if type(entry.behaviorHints) = "roAssociativeArray"
+        container = mediaExtension(entry.behaviorHints.filename)
+        if container <> "" then return container
+    end if
+    for each hint in [entry.description,entry.title,entry.name,entry.url]
+        container = mediaExtension(hint)
+        if container <> "" then return container
+    end for
+    return "mp4"
+end function
+
+' Keep only ephemeral playback fields. Preserve the source's preference order
+' and cap startup attempts so a bad provider cannot create an endless loop.
+function playbackChoices(streams as object) as object
+    choices = []
+    seen = {}
+    seen.SetModeCaseSensitive()
+    for each stream in streams
+        if type(stream) = "roAssociativeArray" and safeAddress(stream.url)
+            hints = stream.behaviorHints
+            if hints = invalid or (type(hints) = "roAssociativeArray" and hints.proxyHeaders = invalid)
+                if not seen.doesExist(stream.url)
+                    seen[stream.url] = true
+                    choices.push({url:stream.url,format:streamFormatFor(stream)})
+                    if choices.count() >= 4 then exit for
+                end if
+            end if
+        end if
+    end for
+    return choices
+end function

@@ -1,13 +1,27 @@
-sub playItem(row as object)
+sub playItem(row as object, choices = invalid as dynamic)
     m.message = ""
     m.switcher.visible = false
-    m.player.control = "stop"
     m.selected = row
+    m.alternates = []
+    if choices <> invalid then m.alternates.append(choices)
+    if m.alternates.count() = 0
+        m.alternates.push({url:row.url,format:streamFormatFor(row)})
+    end if
+    startChoice()
+end sub
+
+sub startChoice()
+    m.startTimeout.control = "stop"
+    m.checkpoint.control = "stop"
+    m.player.control = "stop"
+    row = m.selected
+    choice = m.alternates.shift()
+    row.url = choice.url
+    row.format = choice.format
     content = CreateObject("roSGNode","ContentNode")
     content.title = row.label
-    content.url = row.url
-    content.streamFormat = "mp4"
-    if instr(1,lcase(row.url),".m3u8") > 0 or row.format = "hls" then content.streamFormat = "hls"
+    content.url = choice.url
+    content.streamFormat = choice.format
     if row.type = "live"
         content.live = true
     else if m.state.resumeAt[row.id] <> invalid
@@ -17,12 +31,47 @@ sub playItem(row as object)
     m.player.content = content
     m.player.visible = true
     m.player.setFocus(true)
+    m.starting = true
     m.player.control = "play"
-    m.checkpoint.control = "start"
+    m.startTimeout.control = "start"
+end sub
+
+sub startupTimeout()
+    if m.selected = invalid or not m.starting then return
+    if m.player.state = "playing" or m.player.state = "paused" then return
+    failedChoice()
+end sub
+
+' Some Roku players emit "finished" immediately after an error. Detach the
+' failed player before starting another URL so stale callbacks cannot advance
+' the episode, mark it watched, or stop the replacement player.
+sub failedChoice()
+    m.startTimeout.control = "stop"
+    if (m.starting and m.alternates.count() > 0) or m.fallback <> invalid
+        layer = m.top.findNode("videoLayer")
+        m.player.unobserveField("state")
+        m.player.control = "stop"
+        layer.removeChild(m.player)
+        m.player = layer.createChild("Video")
+        m.player.id = "player"
+        m.player.width = 1920
+        m.player.height = 1080
+        m.player.observeField("state","videoState")
+        if m.starting and m.alternates.count() > 0
+            startChoice()
+        else
+            old = m.fallback
+            m.fallback = invalid
+            playItem(old)
+        end if
+    else
+        m.message = "This source didn’t play. Press OK to retry."
+        leaveVideo()
+    end if
 end sub
 
 sub savePosition()
-    if m.selected = invalid then return
+    if m.selected = invalid or m.starting then return
     if m.selected.type = "live" then return
     cursor = int(m.player.position)
     if cursor <= 0 then return
@@ -48,6 +97,9 @@ sub savePosition()
 end sub
 
 sub leaveVideo()
+    m.startTimeout.control = "stop"
+    m.alternates = []
+    m.starting = false
     m.checkpoint.control = "stop"
     m.player.control = "stop"
     m.player.visible = false
@@ -66,18 +118,16 @@ end sub
 
 sub videoState(event as object)
     if m.selected = invalid then return
+    if not event.getRoSGNode().isSameNode(m.player) then return
     status = event.getData()
     if status = "playing"
+        m.startTimeout.control = "stop"
+        m.starting = false
+        m.alternates = []
         m.fallback = invalid
-    else if status = "error"
-        if m.fallback <> invalid
-            old = m.fallback
-            m.fallback = invalid
-            playItem(old)
-        else
-            m.message = "This source didn’t play. Press OK to retry."
-            leaveVideo()
-        end if
+        m.checkpoint.control = "start"
+    else if status = "error" or (status = "finished" and m.starting)
+        failedChoice()
     else if status = "finished"
         savePosition()
         m.nextUp = following(m.rows,m.selected)

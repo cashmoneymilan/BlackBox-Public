@@ -23,6 +23,9 @@ sub init()
     m.fallback = invalid
     m.pending = ""
     m.job = invalid
+    m.startTimeout = m.top.findNode("startTimeout")
+    m.startTimeout.observeField("fire","startupTimeout")
+    m.alternates = []
     m.player.observeField("state","videoState")
     m.checkpoint.observeField("fire","savePosition")
     m.top.setFocus(true)

@@ -108,7 +108,7 @@ sub onAccount(event as object)
         end if
     else if req.kind = "resolve"
         if m.player.visible then m.fallback = m.selected
-        playItem(data.row)
+        playItem(data.row,data.choices)
         return
     end if
     showShelf()

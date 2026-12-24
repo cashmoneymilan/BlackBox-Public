@@ -39,5 +39,27 @@ sub Main()
     seasons = seasonNumbers([episode,rows[1],{season:2}])
     if seasons.count() <> 2 or seasons[1] <> 10 then stop
     if episodesIn(rows,10)[0].episode <> 4 then stop
+    ' The reported 1080p episode had an opaque HTTPS link and an MKV hint.
+    ' Use only reserved URLs. Exercise the order the actual player consumes.
+    offers = [
+        {externalUrl:"https://video.invalid/service"}
+        {url:"https://video.invalid/opaque",behaviorHints:{filename:"Show.S03E01.1080p.MKV"}}
+        {url:"https://video.invalid/opaque"}
+        {url:"https://video.invalid/protected",behaviorHints:{proxyHeaders:{request:{}}}}
+        {url:"https://video.invalid/next",description:"Show.S03E01.720p.mkv"+chr(10)+"English"}
+        {url:"https://video.invalid/index.m3u8?token=file.mp4",title:"video.mkv"}
+        {url:"https://video.invalid/master.mpd"}
+        {url:"https://video.invalid/extra.mp4"}
+    ]
+    options = playbackChoices(offers)
+    if options.count() <> 4 then stop
+    first = options.shift()
+    if first.format <> "mkv" or first.url <> offers[1].url then stop
+    second = options.shift()
+    if second.format <> "mkv" or second.url <> offers[4].url then stop
+    if options[0].format <> "hls" or options[1].format <> "dash" then stop
+    if streamFormatFor({url:"https://video.invalid/video.MP4?file=film.mkv"}) <> "mp4" then stop
+    if streamFormatFor({url:"https://video.invalid/channel",format:"hls"}) <> "hls" then stop
+    if streamFormatFor({url:"https://video.invalid/file"}) <> "mp4" then stop
     print "PASS Roku weekend"
 end sub

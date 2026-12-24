@@ -169,17 +169,12 @@ sub runRequest()
         for each base in sources
             data = fetchJSON(base + "/stream/" + category + "/" + encode(row.id) + ".json")
             if data <> invalid and type(data.streams) = "roArray"
-                for each stream in data.streams
-                    if safeAddress(stream.url)
-                        if stream.behaviorHints = invalid or stream.behaviorHints.proxyHeaders = invalid
-                            row.url = stream.url
-                            outcome = {success:true,row:row}
-                            exit for
-                        end if
-                    end if
-                end for
+                choices = playbackChoices(data.streams)
+                if choices.count() > 0
+                    outcome = {success:true,row:row,choices:choices}
+                    exit for
+                end if
             end if
-            if outcome.success then exit for
         end for
     end if
     m.top.result = outcome

@@ -25,11 +25,14 @@
       <Group id="toast"/>
     </Group>
     <Timer id="debounce" duration="0.50" repeat="false"/>
-    <Video id="player" width="1920" height="1080" visible="false"/>
+    <Group id="videoLayer">
+      <Video id="player" width="1920" height="1080" visible="false"/>
+    </Group>
     <Group id="switcher" visible="false" translation="[96,810]">
       <Rectangle width="1728" height="156" color="0x101114ee"/>
       <Label id="pin" width="1728" height="156" horizAlign="center" vertAlign="center" font="font:MediumBoldSystemFont"/>
     </Group>
+    <Timer id="startTimeout" duration="15" repeat="false"/>
     <Timer id="checkpoint" duration="15" repeat="true"/>
   </children>
 </component>
