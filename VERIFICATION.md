@@ -18,3 +18,15 @@ Release scope and test limits for the 24 December 2026 preview.
 - [TV checks](scripts/verify-tv.sh) compile shared Swift models, test feed sorting, progress conflicts and profile state, then run the BrightScript catalogue scenarios, compile SceneGraph code and check ZIP integrity.
 - Simulator tests used silent, local media. The Apple TV test used a launch argument and direct state changes. It does not prove remote focus behavior on hardware.
 - Inspect the [download notes](TV.md) before installing. The uploaded archives passed integrity checks and were re-downloaded without authentication. Real-world account synchronization and sideload updates have not been signed off.
+
+## Roku 1.0.6 navigation
+
+Compared two instrumented packages on the same 3830CA. Each run exercised 32 Home inputs and ten tab changes through the actual key handler. Figures are synchronous handler time in milliseconds, rounded to the timer’s precision. The measurements exclude physical remote transport, display latency and subsequent animation frames.
+
+| Input | Sample count | 1.0.5 median | 1.0.6 median |
+| --- | ---: | ---: | ---: |
+| Horizontal moves shifting the row | 22 | 32 ms | 3 ms |
+| Vertical moves between rows | 4 | 30 ms | 20 ms |
+| Two cycles through the five tabs | 10 | 25 ms | 0.5 ms |
+
+The old layout discarded 16 cards on every horizontal shift. The new layout reused 17 including neighbors off screen. The first visits to Live, Library, Settings and Search still took 9–22 ms in the final run. Revisited tabs took 0–1 ms. The test observed intermediate positions, a fixed outline and a settled row after reversing direction. The separate browse test selected Archer S10 E4. Captures confirmed the Search and episode selections. The regular 1.0.6 ZIP reopened Home with Resume and Continue Watching. Physical remote behavior and sustained frame rate remain unmeasured.

@@ -81,7 +81,6 @@ sub toggleSaved(row as object)
             m.state.titles[row.id] = {id:row.id,title:row.title,label:row.label,poster:row.poster,type:row.type,cloud:true}
         end if
     end if
-    m.layoutKey = ""
     persist()
 end sub
 
@@ -94,7 +93,6 @@ sub changePage(idx as integer)
     m.action = 0
     m.cursor = 0
     m.debounce.control = "stop"
-    m.layoutKey = ""
     m.shown = []
 end sub
 
@@ -113,6 +111,8 @@ end sub
 
 function navigate(key as string) as boolean
     m.message = ""
+    oldZone = m.zone
+    oldRail = m.rail
     dx = 0
     dy = 0
     if key = "right" then dx = 1
@@ -138,7 +138,8 @@ function navigate(key as string) as boolean
     else if m.zone = "nav"
         if dx <> 0
             idx = (positionOf(m.nav,m.sectionIndex)+dx+5) mod 5
-            changePage(m.nav[idx])
+            selectTab(m.nav[idx])
+            return true
         else if enter or dy = 1
             if m.sectionIndex = 1 then m.zone = "hero"
             if m.sectionIndex = 0 then m.zone = "keys"
@@ -301,7 +302,6 @@ function navigate(key as string) as boolean
         else if m.sectionIndex = 1
             if (key = "replay" or key = "instantreplay") and m.rails[m.rail].name = "For You"
                 m.state.hidden[m.shown[m.cursor].id] = true
-                m.layoutKey = ""
                 persist()
             end if
             m.cursor = bounded(m.cursor+dx,m.shown.count())
@@ -322,6 +322,10 @@ function navigate(key as string) as boolean
             m.cursor = bounded(m.cursor+dx+dy*m.columns,m.shown.count())
         end if
     end if
-    showShelf()
+    if oldZone=m.zone and (m.zone="rows" or m.zone="episodes") and (dx<>0 or dy<>0) and m.shown.count()>0
+        scrollCards(oldRail)
+    else
+        showShelf((dx<>0 or dy<>0 or key="back") and m.detail=invalid)
+    end if
     return true
 end function

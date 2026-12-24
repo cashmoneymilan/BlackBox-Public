@@ -90,7 +90,6 @@ sub onAccount(event as object)
         m.channels = data.channels
         m.rows.append(m.channels)
         if not m.holdHome and m.zone = "hero" and m.detail = invalid then m.feature = invalid
-        if not m.holdHome then m.layoutKey = ""
         if m.rows.count() = 0 and not m.startup then m.message = "Linked. Go to Search to find a show."
     else if req.kind = "search"
         if m.sectionIndex <> 0 or req.query <> m.query or req.genre <> m.genre then return

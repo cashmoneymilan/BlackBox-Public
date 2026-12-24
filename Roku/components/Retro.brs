@@ -72,7 +72,7 @@ sub capsule(parent as object,x as integer,y as integer,w as integer,h as integer
     picture(b,uri,0,0,h,h)
 end sub
 
-sub pill(parent as object,x as integer,y as integer,w as integer,h as integer,title as string,active as boolean,shade="Active" as string,icon="" as string)
+function pill(parent as object,x as integer,y as integer,w as integer,h as integer,title as string,active as boolean,shade="Active" as string,icon="" as string) as dynamic
     ink = "0xffffffff"
     if active
         shade = "Focus"
@@ -85,13 +85,15 @@ sub pill(parent as object,x as integer,y as integer,w as integer,h as integer,ti
         if title <> "" then ix = 24
         picture(parent,"pkg:/images/"+icon+".png",x+ix,y+(h-30)/2,30,30)
     end if
-    if title = "" then return
-    if icon <> ""
-        words(parent,title,x+44,y,w-56,h,23,"Strong",ink,"center")
-    else
-        words(parent,title,x,y,w,h,23,"Strong",ink,"center")
-    end if
-end sub
+    if title = "" then return invalid
+    if icon <> "" then return words(parent,title,x+44,y,w-56,h,23,"Strong",ink,"center")
+    return words(parent,title,x,y,w,h,23,"Strong",ink,"center")
+end function
+
+function episodeLabel(ep as object) as string
+    if m.state.resumeAt[ep.id]<>invalid then return "Resume"
+    return "Play S"+ep.season.toStr()+", E"+ep.episode.toStr()
+end function
 
 sub navigationBar()
     picture(m.chrome,"pkg:/images/Word.png",92,56,180,40)
@@ -187,15 +189,13 @@ sub heroPanel(row as dynamic,detail as boolean)
     primary = "Play"
     if row.type = "series" then primary = "Play S1, E1"
     if row.episode <> invalid then primary = "Play S"+row.season.toStr()+", E"+row.episode.toStr()
-    if detail and m.shown.count()>0
-        ep = m.shown[m.cursor]
-        primary = "Play S"+ep.season.toStr()+", E"+ep.episode.toStr()
-        if m.state.resumeAt[ep.id] <> invalid then primary = "Resume"
+    if detail and m.seasonRows<>invalid and m.shown.count()>0
+        primary = episodeLabel(m.shown[m.cursor])
     else if m.state.resumeAt[row.id] <> invalid or validLabel(row.lastEpisode)
         primary = "Resume"
     end if
     if row.type = "live" then primary = "Watch live"
-    pill(m.chrome,96,542+offset,236,64,primary,m.zone="hero" and m.action=0,"Active","play.fill")
+    m.playCaption = pill(m.chrome,96,542+offset,236,64,primary,m.zone="hero" and m.action=0,"Active","play.fill")
     if detail
         label = "Watchlist"
         icon = "plus"
@@ -209,17 +209,7 @@ sub heroPanel(row as dynamic,detail as boolean)
     end if
 end sub
 
-sub beginCards(layout as string)
-    m.redraw = m.layoutKey <> layout
-    if m.redraw
-        m.layoutKey = layout
-        clearGroup(m.cards)
-        m.slots = []
-    end if
-end sub
-
 sub card(row as object,x as integer,y as integer,wide as boolean,idx as integer)
-    if not m.redraw then return
     w = 220
     h = 330
     shape = "Poster"
@@ -228,7 +218,30 @@ sub card(row as object,x as integer,y as integer,wide as boolean,idx as integer)
         h = 227
         shape = "Wide"
     end if
-    g = groupAt(m.cards,x,y)
+    parent = m.cards
+    if idx>=0 and m.band<>invalid then parent = m.tray
+    key = shape+row.id
+    ' Only reuse an unchanged presentation, including when a provider
+    ' refreshes a title or poster in place.
+    if m.pool[key]<>invalid and m.pool[key].count()>0
+        slot = m.pool[key].pop()
+        if slot.poster=row.poster and slot.background=row.background and slot.title=row.title and slot.caption=row.label and slot.description=row.description and slot.episodeName=row.episodeName and slot.kind=row.type and slot.cloud=row.cloud and slot.episode=row.episode
+            if not parent.isSameNode(slot.parent)
+                slot.parent.removeChild(slot.group)
+                parent.appendChild(slot.group)
+                slot.parent = parent
+            end if
+            if x<>slot.x or y<>slot.y then slot.group.translation = [x,y]
+            slot.x = x
+            slot.y = y
+            slot.idx = idx
+            m.slots.push(slot)
+            if m.startup and x=96 then m.firstArt = slot.art
+            return
+        end if
+        slot.parent.removeChild(slot.group)
+    end if
+    g = groupAt(parent,x,y)
     g.scaleRotateCenter = [w/2,h/2]
     area = g.createChild("MaskGroup")
     area.maskUri = "pkg:/images/"+shape+"Mask.png"
@@ -240,6 +253,7 @@ sub card(row as object,x as integer,y as integer,wide as boolean,idx as integer)
         art = "https://images.metahub.space/background/medium/"+row.id+"/img"
     end if
     if wide and safeAddress(row.background) then art = row.background
+    img = invalid
     if safeAddress(art)
         img = picture(area,art,0,0,w,h,"scaleToFit")
         if m.startup and x=96 then m.firstArt = img
@@ -254,33 +268,55 @@ sub card(row as object,x as integer,y as integer,wide as boolean,idx as integer)
     if validLabel(row.episodeName) then caption = row.episode.toStr()+". "+row.episodeName
     words(g,caption,0,h+12,w,36,22,"Strong")
     if wide then words(g,row.description,0,h+44,w,30,19,"Text","0xb8bbc4ff")
-    m.slots.push({group:g,ring:ring,idx:idx})
+    m.slots.push({
+        group:g, ring:ring, idx:idx, key:key, parent:parent, x:x, y:y, art:img
+        poster:row.poster, background:row.background, title:row.title, caption:row.label
+        description:row.description, episodeName:row.episodeName, kind:row.type
+        cloud:row.cloud, episode:row.episode
+    })
 end sub
 
 sub focusCards()
+    ' Keep the outline stationary when the row slides beneath the same
+    ' column. It uses the same center, scale and artwork as the selected card.
+    if m.focusedSlot<>invalid
+        m.focusedSlot.ring.visible = false
+        m.focusedSlot.group.scale = [1,1]
+        clearGroup(m.marker)
+        m.focusedSlot.group.appendChild(m.focusedSlot.ring)
+        m.focusedSlot = invalid
+    end if
+    if m.zone<>"rows" and m.zone<>"episodes" then return
     for each slot in m.slots
-        highlight = (m.zone = "rows" or m.zone = "episodes") and slot.idx = m.cursor
-        if highlight <> slot.ring.visible
-            slot.ring.visible = highlight
-            if highlight
-                slot.group.scale = [1.06,1.06]
-            else
-                slot.group.scale = [1,1]
-            end if
+        if slot.idx=m.cursor
+            slot.group.scale = m.marker.scale
+            m.marker.translation = [slot.x,slot.y]
+            m.marker.scaleRotateCenter = slot.group.scaleRotateCenter
+            slot.group.removeChild(slot.ring)
+            m.marker.appendChild(slot.ring)
+            slot.ring.visible = true
+            m.focusedSlot = slot
+            return
         end if
     end for
 end sub
 
-sub strip(rail as object, start as integer, y as integer, active as boolean)
-    if not m.redraw then return
-    if rail.name <> "" then words(m.cards,rail.name,96,y-72,1600,48,33,"Strong")
+sub strip(rail as object, start as integer, y as integer, active as boolean, heading=true as boolean)
+    if heading and rail.name <> "" then words(m.headings,rail.name,96,y-72,1600,48,33,"Strong")
     stepX = 252
     limit = 7
     if rail.wide
         stepX = 436
         limit = 4
     end if
-    for i = 0 to limit
+    low = 0
+    if active and (m.zone="rows" or m.zone="episodes")
+        m.band = {first:start,rail:rail,y:y,stride:stepX}
+        ' Keep one neighbor ready at either edge of the moving row.
+        if start>0 then low = -1
+        limit++
+    end if
+    for i = low to limit
         if start+i >= rail.items.count() then exit for
         idx = -1
         if active then idx = start+i
@@ -294,7 +330,9 @@ function bounded(value as integer,count as integer) as integer
     return value
 end function
 
-sub showShelf()
+sub showShelf(keepTabs=false as boolean)
+    if not keepTabs then discardTabs()
+    beginCards()
     clearGroup(m.chrome)
     clearGroup(m.toast)
     m.copy.visible = false
@@ -304,6 +342,7 @@ sub showShelf()
     m.copy.translation = [0,0]
     if m.linkCode <> ""
         m.cards.visible = false
+        finishCards()
         words(m.chrome,"Link Stremio",96,260,1728,94,46,"Strong","0xffffffff","center")
         words(m.chrome,m.linkCode,96,382,1728,158,108,"Display","0xffffffff","center")
         words(m.chrome,"Open link.stremio.com on your phone and enter this code.",96,576,1728,64,30,"Text","0xc2c4ccff","center")
@@ -323,7 +362,7 @@ sub showShelf()
             drawGrid()
         end if
     end if
-    focusCards()
+    finishCards()
     if m.message <> ""
         capsule(m.toast,424,956,1072,70,"Black")
         words(m.toast,m.message,448,956,1024,70,24,"Strong","0xffffffff","center")
@@ -356,14 +395,15 @@ sub drawHome()
         else
             m.firstRail = first
         end if
-        beginCards("home/"+first.name+first.items[0].id+first.items.count().toStr())
         strip(first,0,774,false)
         return
     end if
+    homeRows()
+end sub
+
+sub homeRows()
     current = m.rails[m.rail]
     start = windowStart(m.cursor,m.shown.count(),current.wide)
-    layout = "rail/"+current.name+start.toStr()+m.shown[start].id+m.rails.count().toStr()
-    beginCards(layout)
     strip(current,start,242,true)
     if m.rail+1 < m.rails.count()
         yy = 748
@@ -385,8 +425,11 @@ sub drawDetail()
         m.cards.visible = false
         if m.movies.count() > 0 and m.detail.type = "movie"
             m.cards.visible = true
-            beginCards("movies/"+m.detail.id)
-            strip(shelfGroup("Worth a Look",m.movies),0,706,true)
+            if m.zone="rows"
+                m.shown = m.movies
+                m.cursor = bounded(m.cursor,m.shown.count())
+            end if
+            strip(shelfGroup("Worth a Look",m.movies),windowStart(m.cursor,m.movies.count(),false),706,true)
         end if
         return
     end if
@@ -398,7 +441,6 @@ sub drawDetail()
         pill(m.chrome,96+i*158,620,146,54,"Season "+m.seasons[i+idx].toStr(),m.zone="seasons" and i+idx=m.seasonIndex,shade)
     end for
     start = windowStart(m.cursor,m.shown.count(),true)
-    beginCards("episode/"+m.shown[start].id)
     strip(shelfGroup("",m.shown,true),start,716,true)
     words(m.chrome,m.shown.count().toStr()+" episodes",96,1030,680,40,20,"Text","0xb8bbc4ff")
 end sub
@@ -464,16 +506,18 @@ sub drawGrid()
         return
     end if
     m.columns = 7
-    stride = 432
-    if live or m.chip = 2
-        m.columns = 4
-        stride = 324
-    end if
-    first = int(m.cursor/m.columns)*m.columns
+    if live or m.chip = 2 then m.columns = 4
     heading = m.filters[m.chip]
     if live then heading = "On Now"
     words(m.chrome,heading,96,246,1300,56,32,"Strong")
-    beginCards(title+m.chip.toStr()+"/"+first.toStr()+m.shown[first].id+"/"+m.shown.count().toStr())
+    gridCards()
+end sub
+
+sub gridCards()
+    stride = 432
+    if m.columns=4 then stride = 324
+    first = int(m.cursor/m.columns)*m.columns
+    m.gridStart = first
     for i = 0 to m.columns*3-1
         if first+i >= m.shown.count() then exit for
         yy = 322+int(i/m.columns)*stride
@@ -482,40 +526,74 @@ sub drawGrid()
     end for
 end sub
 
+' Prepare local-only artwork and keys while the initial feeds load. No
+' query, account information or network images go into these controls.
+sub prepareSearch()
+    m.letters = "abcdefghijklmnopqrstuvwxyz"
+    m.numbers = "1234567890"
+    m.genres = ["Action","Comedy","Crime","Drama","Animation","Sci-Fi","Horror","Thriller","Documentary","Romance"]
+    m.letterKeys = keyboardLayout(m.letters,"123")
+    m.numberKeys = keyboardLayout(m.numbers,"abc")
+    m.tiles = CreateObject("roSGNode","Group")
+    words(m.tiles,"Browse",96,340,800,62,34,"Strong")
+    for i = 0 to 9
+        x = 96+(i mod 5)*350
+        y = 438+int(i/5)*152
+        picture(m.tiles,"pkg:/images/Genre"+i.toStr()+".png",x,y,324,132)
+        words(m.tiles,m.genres[i],x+22,y+68,280,48,27,"Strong")
+    end for
+end sub
+
+function keyboardLayout(alphabet as string, toggle as string) as object
+    group = CreateObject("roSGNode","Group")
+    for i = 0 to len(alphabet)+3
+        searchKey(group,alphabet,toggle,i,false)
+    end for
+    return group
+end function
+
+sub searchKey(parent as object,alphabet as string,toggle as string,i as integer,active as boolean)
+    n = len(alphabet)
+    xx = 104+n*50
+    if i<n
+        pill(parent,96+i*50,260,48,48,mid(alphabet,i+1,1),active,"")
+    else if i=n
+        pill(parent,xx,258,116,52,"space",active)
+    else if i=n+1
+        pill(parent,xx+126,258,56,52,"",active,"Active","delete.left")
+    else if i=n+2
+        pill(parent,xx+192,258,82,52,toggle,active)
+    else
+        pill(parent,xx+284,258,96,52,"Clear",active)
+    end if
+end sub
+
 sub drawSearch()
-    m.alphabet = "abcdefghijklmnopqrstuvwxyz"
+    m.alphabet = m.letters
     numeric = "123"
+    keys = m.letterKeys
     if m.digits
-        m.alphabet = "1234567890"
+        m.alphabet = m.numbers
         numeric = "abc"
+        keys = m.numberKeys
     end if
     query = m.query
     if m.genre <> "" then query = m.genre
     if query = "" then query = "Shows, movies, anime"
     picture(m.chrome,"pkg:/images/magnifyingglass.png",96,176,38,38)
     words(m.chrome,query,158,150,1560,82,54,"Strong")
-    for i = 0 to len(m.alphabet)-1
-        pill(m.chrome,96+i*50,260,48,48,mid(m.alphabet,i+1,1),m.zone="keys" and m.letter=i,"")
-    end for
-    n = len(m.alphabet)
-    xx = 104+n*50
-    pill(m.chrome,xx,258,116,52,"space",m.zone="keys" and m.letter=n)
-    pill(m.chrome,xx+126,258,56,52,"",m.zone="keys" and m.letter=n+1,"Active","delete.left")
-    pill(m.chrome,xx+192,258,82,52,numeric,m.zone="keys" and m.letter=n+2)
-    pill(m.chrome,xx+284,258,96,52,"Clear",m.zone="keys" and m.letter=n+3)
-    m.genres = ["Action","Comedy","Crime","Drama","Animation","Sci-Fi","Horror","Thriller","Documentary","Romance"]
+    m.chrome.appendChild(keys)
+    if m.zone="keys" then searchKey(m.chrome,m.alphabet,numeric,m.letter,true)
     yy = 440
     heading = "Results"
     if m.query = "" and m.genre = ""
         if m.zone <> "rows"
-            words(m.chrome,"Browse",96,340,800,62,34,"Strong")
-            for i = 0 to 9
-                x = 96+(i mod 5)*350
-                y = 438+int(i/5)*152
-                picture(m.chrome,"pkg:/images/Genre"+i.toStr()+".png",x,y,324,132)
-                if m.zone="genres" and m.chip=i then picture(m.chrome,"pkg:/images/TileRing.png",x-10,y-10,344,152)
-                words(m.chrome,m.genres[i],x+22,y+68,280,48,27,"Strong")
-            end for
+            m.chrome.appendChild(m.tiles)
+            if m.zone="genres"
+                x = 96+(m.chip mod 5)*350
+                y = 438+int(m.chip/5)*152
+                picture(m.chrome,"pkg:/images/TileRing.png",x-10,y-10,344,152)
+            end if
             yy = 842
         end if
         heading = "Worth a Look"
@@ -531,7 +609,6 @@ sub drawSearch()
     end if
     m.cursor = bounded(m.cursor,m.shown.count())
     start = windowStart(m.cursor,m.shown.count(),false)
-    beginCards("search/"+yy.toStr()+m.shown[start].id+m.shown.count().toStr())
     strip(shelfGroup(heading,m.shown),start,yy,true)
 end sub
 

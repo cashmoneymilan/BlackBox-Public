@@ -8,6 +8,7 @@
   <script type="text/brightscript" uri="pkg:/components/Playback.brs"/>
   <script type="text/brightscript" uri="pkg:/components/Account.brs"/>
   <script type="text/brightscript" uri="pkg:/components/Retro.brs"/>
+  <script type="text/brightscript" uri="pkg:/components/Browsing.brs"/>
   <script type="text/brightscript" uri="pkg:/components/Navigation.brs"/>
   <children>
     <Timer id="linkTimer" duration="3" repeat="false"/>
@@ -20,8 +21,14 @@
       <Poster id="hero" width="1244" height="700" loadWidth="1280" loadHeight="720" loadDisplayMode="scaleToFit"/>
       <Poster id="scrim" width="1244" height="700" uri="pkg:/images/Scrim.png"/>
       <Group id="copy"/>
-      <Group id="cards"/>
-      <Group id="chrome"/>
+      <Group id="pages"/>
+      <Group clippingRect="[68,0,1852,1080]">
+        <Group id="tray"/>
+      </Group>
+      <Group id="marker" scale="[1.06,1.06]"/>
+      <Animation id="slide" duration="0.10" easeFunction="outQuad">
+        <Vector2DFieldInterpolator id="glide" key="[0,1]" keyValue="[[0,0],[0,0]]" fieldToInterp="tray.translation"/>
+      </Animation>
       <Group id="toast"/>
     </Group>
     <Timer id="debounce" duration="0.50" repeat="false"/>

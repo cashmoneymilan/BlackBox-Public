@@ -2,7 +2,7 @@
 
 Use a test profile you control. No streaming subscription, match feed or title is bundled. You can browse some catalogues without a source. Playback requires an authorized direct video stream that your TV can decode. Web-only players in the Mac and phone Live tabs won't open on these TV players.
 
-[Roku 1.0.5](https://github.com/cashmoneymilan/BlackBox-Public/releases/tag/roku-v1.0.5-preview) · [Apple TV preview](https://github.com/cashmoneymilan/BlackBox-Public/releases/tag/v1.9.1-preview.2) · [Mac and iOS preview](https://github.com/cashmoneymilan/BlackBox-Public/releases/tag/v1.9.1-preview.1)
+[Roku 1.0.6](https://github.com/cashmoneymilan/BlackBox-Public/releases/tag/roku-v1.0.6-preview) · [Apple TV preview](https://github.com/cashmoneymilan/BlackBox-Public/releases/tag/v1.9.1-preview.2) · [Mac and iOS preview](https://github.com/cashmoneymilan/BlackBox-Public/releases/tag/v1.9.1-preview.1)
 
 ## Install
 
@@ -42,3 +42,5 @@ Optional fields include `poster` and `description`. Use HTTPS for artwork and me
 The Apple TV app uses Keychain for connections and local preferences for playback state. The Roku app uses its registry. Disconnect removes the selected profile's local connection and state. An already linked Stremio account can receive watch progress. Direct feeds stay local. Keep a backup of your own library. Cross-device sync, login persistence, live recovery, subtitles, 4K HDR and real remotes need hardware checks.
 
 The Swift tests and Roku catalogue tests run with `bash scripts/verify-tv.sh`. The script installs pinned build tools under the ignored build directory when needed. It creates the ZIP under `build/tv-checks`. The off-device BrightScript interpreter covers catalogue and progress logic. The optional [navigation test](Roku/tests/Browse.brs), packaged by the [debug packager](scripts/roku-browse-check.py), runs on a Roku in a separate test build and is excluded from the regular ZIP. It exercises navigation without playing media. XcodeGen can regenerate the Apple TV project from [project.yml](AppleTV/project.yml).
+
+Use `python3 scripts/roku-browse-check.py --scroll` after verification to package the optional [scrolling test](Roku/tests/Scroll.brs). This test needs at least 18 discovery titles in each Home row it exercises. It checks focus, timing, poster reuse, tab cycling, direction changes and the final selection. It does not start playback. Restore the regular ZIP after testing.

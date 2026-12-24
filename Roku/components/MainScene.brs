@@ -1,7 +1,7 @@
 sub init()
     m.top.backgroundColor = "0x101114ff"
     m.top.backgroundURI = "pkg:/images/Splash.png"
-    for each id in ["firstFrame","reveal","browse","chrome","hero","scrim","copy","cards","toast","player","switcher","pin","checkpoint","debounce"]
+    for each id in ["firstFrame","reveal","browse","pages","hero","scrim","copy","tray","marker","slide","glide","toast","player","switcher","pin","checkpoint","debounce"]
         m[id] = m.top.findNode(id)
     end for
     m.firstFrame.observeField("fire","checkFirstFrame")
@@ -10,7 +10,7 @@ sub init()
     m.signaled = false
     m.series = []
     m.movies = []
-    m.slots = []
+    m.tabs = {}
     m.fonts = {}
     m.nav = [0,1,3,4,5]
     m.linkTimer = m.top.findNode("linkTimer")
@@ -35,6 +35,7 @@ sub init()
     m.seriesJob = discover("series")
     m.movieJob = discover("movie")
     loadProfile(index)
+    prepareSearch()
 end sub
 
 function discover(category as string) as object
@@ -84,7 +85,10 @@ sub loadProfile(index as integer)
     m.letter = 0
     m.digits = false
     m.genre = ""
-    m.layoutKey = ""
+    discardTabs()
+    clearGroup(m.pages)
+    clearGroup(m.tray)
+    newPage()
     m.detailKey = ""
     m.controls = 0
     m.picks = {}

@@ -14,3 +14,5 @@ The FHD canvas uses #101114, #1b1d22, #262931 and #30343d with #3d8bff for the p
 Keep a full 16∶9 image on the right and fade the left and lower edges. This preserves the top of tall subjects in the original landscape artwork. Use separate 2∶3 covers in discovery. Roku holds the same wordmark during startup until the sources and first artwork settle, then fades to Home over 220 ms. The fallback deadline is 4.6 seconds.
 
 Review on the TV at normal viewing distance. Check the top edge of the featured image, two-line truncation, caption clearance, episode focus, restoration after Back and the change from an empty to a linked library. Keep personal library captures outside the repository. See [verification](VERIFICATION.md).
+
+On Roku, keep the outline in the selected column as the poster row slides beneath it. A one-card shift uses the existing ease-out curve for 100 ms. Prepare one adjacent card on each side of the moving row. Repeated keys retarget the row without queuing animations. Tab changes show the first viewport of each visited section and clear cached pages when the data or profile changes.
