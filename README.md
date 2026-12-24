@@ -1,6 +1,10 @@
 # BlackBox
 
-A native video player for Mac and iPhone. Bring your own files and sources.
+A native video player for Mac, iPhone and iPad. Bring your own files and sources.
+
+**TV preview** — [Apple TV and Roku installation, account linking and controls](TV.md) · [Preview downloads](https://github.com/cashmoneymilan/BlackBox-Public/releases/tag/v1.9.1-preview.1)
+
+The preview is for testing. Real TV playback and signed-in sync still need verification. The links below point to the stable release.
 
 [Download BlackBox for Mac](https://github.com/cashmoneymilan/BlackBox-Public/releases/latest/download/BlackBox.dmg) · [All downloads and checksums](https://github.com/cashmoneymilan/BlackBox-Public/releases/latest)
 
