@@ -2,7 +2,7 @@
 
 Use a test profile you control. No streaming subscription, match feed or title is bundled. You can browse some catalogues without a source. Playback requires an authorized direct video stream that your TV can decode. Web-only players in the Mac and phone Live tabs won't open on these TV players.
 
-[Roku 1.0.7](https://github.com/cashmoneymilan/BlackBox-Public/releases/tag/roku-v1.0.7-preview) · [Apple TV preview](https://github.com/cashmoneymilan/BlackBox-Public/releases/tag/v1.9.1-preview.2) · [Mac and iOS preview](https://github.com/cashmoneymilan/BlackBox-Public/releases/tag/v1.9.1-preview.1)
+[Roku 1.0.8](https://github.com/cashmoneymilan/BlackBox-Public/releases/tag/roku-v1.0.8-preview) · [Apple TV preview](https://github.com/cashmoneymilan/BlackBox-Public/releases/tag/v1.9.1-preview.2) · [Mac and iOS preview](https://github.com/cashmoneymilan/BlackBox-Public/releases/tag/v1.9.1-preview.1)
 
 ## Install
 

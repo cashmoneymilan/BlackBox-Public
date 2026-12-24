@@ -36,7 +36,7 @@
       <Animation id="slide" duration="0.10" easeFunction="outQuad">
         <Vector2DFieldInterpolator id="glide" key="[0,1]" keyValue="[[0,0],[0,0]]" fieldToInterp="tray.translation"/>
       </Animation>
-      <VoiceTextEditBox id="searchField" visible="false" translation="[96,142]" width="1728" height="78" maxTextLength="75" hintText="Shows, movies, anime" hintTextColor="0xc2c4ccff" voiceEntryType="generic"/>
+      <VoiceTextEditBox id="searchField" visible="false" translation="[135,142]" width="1650" height="78" backgroundUri="pkg:/images/ActiveCenter.png" maxTextLength="75" hintText="Shows, movies, anime" hintTextColor="0xc2c4ccff" voiceEntryType="generic"/>
       <Group id="toast"/>
     </Group>
     <Timer id="debounce" duration="0.50" repeat="false"/>

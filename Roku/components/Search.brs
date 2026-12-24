@@ -7,6 +7,8 @@ sub prepareSearch()
     m.alphabet="abcdefghijklmnopqrstuvwxyz1234567890"
     m.genres=["Action","Comedy","Crime","Drama","Animation","Sci-Fi","Horror","Thriller","Documentary","Romance"]
     m.keys=CreateObject("roSGNode","Group")
+    ' Keep the native editor between the two half-height end caps.
+    capsule(m.keys,96,142,1728,78,"Active")
     for i=0 to 38
         searchKey(m.keys,i,false)
     end for
