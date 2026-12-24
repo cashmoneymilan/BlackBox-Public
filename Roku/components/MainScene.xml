@@ -13,10 +13,11 @@
   <script type="text/brightscript" uri="pkg:/components/Navigation.brs"/>
   <script type="text/brightscript" uri="pkg:/components/Controls.brs"/>
   <script type="text/brightscript" uri="pkg:/components/Search.brs"/>
+  <script type="text/brightscript" uri="pkg:/components/PlayerMenu.brs"/>
   <children>
     <Timer id="heldArrow" duration="0.34" repeat="false"/>
     <Timer id="hideControls" duration="4" repeat="false"/>
-    <Timer id="checkAudio" duration="4" repeat="false"/>
+    <Timer id="checkAudio" duration="2" repeat="false"/>
     <Timer id="clockTick" duration="0.5" repeat="true"/>
     <Timer id="linkTimer" duration="3" repeat="false"/>
     <Timer id="firstFrame" duration="0.10" repeat="true"/>
@@ -43,12 +44,20 @@
     <Group id="videoLayer">
       <Video id="player" width="1920" height="1080" visible="false"/>
     </Group>
-    <Group id="playerBar" visible="false" translation="[0,774]">
-      <Rectangle width="1920" height="306" color="0x101114ee"/>
+    <Group id="loadingVideo" visible="false">
+      <Rectangle width="1920" height="1080" color="0x101114ff"/>
+    </Group>
+    <Group id="playerBar" visible="false" translation="[0,576]">
+      <Poster uri="pkg:/images/PlayerFade.png" width="1920" height="504" loadDisplayMode="scaleToFill"/>
       <Group id="nowPlaying"/>
-      <Rectangle translation="[96,110]" width="1728" height="6" color="0x30343dff"/>
-      <Rectangle id="played" translation="[96,110]" width="0" height="6" color="0xffffffff"/>
+      <Rectangle id="durationBar" translation="[86,318]" width="1748" height="7" color="0xffffff55"/>
+      <Rectangle id="played" translation="[86,318]" width="0" height="7" color="0x3d8bffff"/>
       <Group id="actions"/>
+    </Group>
+    <Group id="playerMenu" visible="false">
+      <Rectangle width="1920" height="1080" color="0x00000099"/>
+      <Poster uri="pkg:/images/Menu.png" translation="[504,198]" width="912" height="684"/>
+      <Group id="menuRows" translation="[504,198]"/>
     </Group>
     <Group id="switcher" visible="false" translation="[96,810]">
       <Rectangle width="1728" height="156" color="0x101114ee"/>

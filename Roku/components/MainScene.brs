@@ -4,7 +4,7 @@ sub init()
     for each id in ["firstFrame","reveal","browse","pages","hero","scrim","copy","tray","marker","slide","glide","toast","player","switcher","pin","checkpoint","debounce"]
         m[id] = m.top.findNode(id)
     end for
-    for each id in ["heldArrow","checkAudio","playerBar","nowPlaying","played","actions","hideControls","clockTick"]
+    for each id in ["heldArrow","checkAudio","playerBar","nowPlaying","played","durationBar","actions","playerMenu","menuRows","loadingVideo","hideControls","clockTick"]
         m[id] = m.top.findNode(id)
     end for
     m.heldArrow.observeField("fire","repeatArrow")
@@ -32,7 +32,9 @@ sub init()
     m.job = invalid
     m.startTimeout = m.top.findNode("startTimeout")
     m.startTimeout.observeField("fire","startupTimeout")
-    m.alternates = []
+    m.streams = []
+    m.loadTitle=words(m.loadingVideo,"",96,456,1728,86,46,"Strong","0xffffffff","center")
+    m.loadHint=words(m.loadingVideo,"",96,542,1728,56,27,"Text","0xc2c4ccff","center")
     m.player.observeField("state","videoState")
     m.checkpoint.observeField("fire","savePosition")
     m.top.setFocus(true)
@@ -106,6 +108,7 @@ sub loadProfile(index as integer)
     m.rows = []
     m.shown = []
     m.query = ""
+    m.missingArt = {}
     m.message = ""
     m.sectionIndex = 1
     m.cursor = 0

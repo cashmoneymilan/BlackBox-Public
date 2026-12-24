@@ -4,11 +4,18 @@ sub playItem(row as object, choices = invalid as dynamic)
     cancelRepeat()
     m.retryAt=invalid
     m.selected = row
-    m.alternates = []
-    if choices <> invalid then m.alternates.append(choices)
-    if m.alternates.count() = 0
-        m.alternates.push({url:row.url,format:streamFormatFor(row)})
+    m.streams = []
+    if choices<>invalid then m.streams.append(choices)
+    if m.streams.count()=0
+        fmt=streamFormatFor(row)
+        m.streams.push({url:row.url,format:fmt,label:ucase(fmt)})
     end if
+    m.nextItem=following(m.rows,row)
+    if m.seasonRows<>invalid then m.nextItem=following(m.seasonRows,row)
+    m.streamPos=0
+    m.rejected={}
+    m.manualChoice=false
+    m.attempt=0
     startChoice()
 end sub
 
@@ -17,14 +24,18 @@ sub startChoice()
     m.checkpoint.control = "stop"
     m.player.control = "stop"
     m.checkAudio.control="stop"
-    m.audioChecked=false
-    m.actionMode=false
+    dismissControls()
+    m.playerMenu.visible=false
+    m.attempt++
+    m.triedTrack=false
+    m.loadingVideo.visible=true
+    m.loadTitle.text=m.selected.label
+    m.loadHint.text="Loading…"
+    if m.attempt>1 then m.loadHint.text="Trying source "+(m.streamPos+1).toStr()+" of "+m.streams.count().toStr()
     m.actionIndex=0
     m.player.enableUI=false
     row = m.selected
-    choice = m.alternates.shift()
-    row.url = choice.url
-    row.format = choice.format
+    choice=m.streams[m.streamPos]
     content = CreateObject("roSGNode","ContentNode")
     content.title = row.label
     content.url = choice.url
@@ -42,7 +53,6 @@ sub startChoice()
     m.player.visible = true
     m.top.setFocus(true)
     m.starting = true
-    showControls()
     m.player.control = "play"
     m.startTimeout.control = "start"
 end sub
@@ -56,29 +66,95 @@ end sub
 ' Some Roku players emit "finished" immediately after an error. Detach the
 ' failed player before starting another URL so stale callbacks cannot advance
 ' the episode, mark it watched, or stop the replacement player.
-sub failedChoice()
-    m.startTimeout.control = "stop"
-    if (m.starting and m.alternates.count() > 0) or m.fallback <> invalid
-        layer = m.top.findNode("videoLayer")
-        m.player.unobserveField("state")
-        m.player.control = "stop"
-        layer.removeChild(m.player)
-        m.player = layer.createChild("Video")
-        m.player.id = "player"
-        m.player.width = 1920
-        m.player.height = 1080
-        m.player.observeField("state","videoState")
-        if m.starting and m.alternates.count() > 0
-            startChoice()
-        else
-            old = m.fallback
-            m.fallback = invalid
-            playItem(old)
-        end if
+sub renewVideo()
+    layer=m.top.findNode("videoLayer")
+    m.player.unobserveField("state")
+    m.player.control="stop"
+    layer.removeChild(m.player)
+    m.player=layer.createChild("Video")
+    m.player.id="player"
+    m.player.width=1920
+    m.player.height=1080
+    m.player.observeField("state","videoState")
+end sub
+
+sub failedChoice(reason="Could not play" as string)
+    m.startTimeout.control="stop"
+    m.checkAudio.control="stop"
+    m.checkpoint.control="stop"
+    m.rejected[m.streamPos.toStr()]=reason
+    if m.starting and not m.manualChoice and m.attempt<4
+        for i=0 to m.streams.count()-1
+            if m.rejected[i.toStr()]=invalid
+                m.streamPos=i
+                renewVideo()
+                startChoice()
+                return
+            end if
+        end for
+    end if
+    if m.fallback<>invalid
+        old=m.fallback
+        m.fallback=invalid
+        renewVideo()
+        playItem(old)
+        return
+    end if
+    if m.streams.count()>1
+        if not m.starting and m.selected.type<>"live" then m.retryAt=int(m.player.position)
+        m.starting=true
+        m.loadingVideo.visible=true
+        m.loadTitle.text=""
+        m.loadHint.text=""
+        m.player.control="stop"
+        showPlayerMenu("streams")
     else
-        m.message = "This source didn’t play. Press OK to retry."
+        m.message=reason+". Press OK to retry."
         leaveVideo()
     end if
+end sub
+
+sub selectStream(index as integer)
+    if index<0 or index>=m.streams.count() then return
+    if not m.starting then savePosition()
+    if m.selected.type<>"live" and not m.starting then m.retryAt=int(m.player.position)
+    m.manualChoice=true
+    m.streamPos=index
+    m.rejected.delete(index.toStr())
+    m.attempt=0
+    renewVideo()
+    startChoice()
+end sub
+
+sub verifyAudio()
+    if m.selected=invalid or m.player.state<>"playing" or not m.starting then return
+    if usableAudio(m.player.audioFormat,m.player.currentAudioTrack)
+        acceptChoice()
+    else if not m.triedTrack and m.player.availableAudioTracks.count()>0
+        m.triedTrack=true
+        tracks=m.player.availableAudioTracks
+        chosen=tracks[0]
+        for each track in tracks
+            if track.track<>m.player.currentAudioTrack
+                chosen=track
+                exit for
+            end if
+        end for
+        m.player.audioTrack=chosen.track
+        m.checkAudio.control="start"
+    else
+        failedChoice("No playable audio")
+    end if
+end sub
+
+sub acceptChoice()
+    m.checkAudio.control="stop"
+    m.startTimeout.control="stop"
+    m.starting=false
+    m.loadingVideo.visible=false
+    m.fallback=invalid
+    m.checkpoint.control="start"
+    showControls()
 end sub
 
 sub savePosition()
@@ -116,7 +192,9 @@ sub leaveVideo()
         m.accountJob=invalid
     end if
     m.startTimeout.control = "stop"
-    m.alternates = []
+    m.streams=[]
+    m.loadingVideo.visible=false
+    m.playerMenu.visible=false
     m.starting = false
     m.checkpoint.control = "stop"
     m.player.control = "stop"
@@ -138,13 +216,14 @@ sub videoState(event as object)
     if m.selected = invalid then return
     if not event.getRoSGNode().isSameNode(m.player) then return
     status = event.getData()
+    if m.playerMenu.visible and m.starting then return
     if status = "playing"
-        m.startTimeout.control = "stop"
-        m.starting = false
-        m.fallback = invalid
-        if not m.audioChecked then m.checkAudio.control="start"
-        m.checkpoint.control = "start"
-        showControls()
+        if m.starting and m.selected.type<>"live" and not usableAudio(m.player.audioFormat,m.player.currentAudioTrack)
+            m.loadHint.text="Checking audio…"
+            m.checkAudio.control="start"
+        else
+            acceptChoice()
+        end if
     else if status="paused"
         m.checkAudio.control="stop"
         m.checkpoint.control="stop"
@@ -168,7 +247,7 @@ end sub
 
 sub showPin()
     dismissControls()
-    m.actionMode=false
+    m.playerZone="buttons"
     m.pin.text = "‹     " + m.pins[m.choice].label + "     ›       OK   Switch      Back   Cancel"
     m.switcher.visible = true
     m.top.setFocus(true)
@@ -208,7 +287,14 @@ function onKeyEvent(key as string, press as boolean) as boolean
         end if
         return true
     end if
-    if m.player.visible then return playerKey(key)
+    if m.player.visible
+        if m.playerMenu.visible and (key="up" or key="down")
+            m.heldKey=key
+            m.heldArrow.duration=0.34
+            m.heldArrow.control="start"
+        end if
+        return playerKey(key)
+    end if
     if m.sectionIndex=0 and m.detail=invalid and (left(key,4)="Lit_" or key="backspace")
         m.zone="keys"
         if key="backspace"
@@ -234,8 +320,18 @@ sub cancelRepeat()
 end sub
 
 sub repeatArrow()
-    if m.heldKey="" or not m.top.hasFocus() or m.player.visible or m.linkCode<>""
+    if m.heldKey="" or not m.top.hasFocus() or m.linkCode<>""
         cancelRepeat()
+        return
+    end if
+    if m.player.visible
+        if m.playerMenu.visible
+            menuKey(m.heldKey)
+            m.heldArrow.duration=0.11
+            m.heldArrow.control="start"
+        else
+            cancelRepeat()
+        end if
         return
     end if
     zone=m.zone

@@ -61,5 +61,28 @@ sub Main()
     if streamFormatFor({url:"https://video.invalid/video.MP4?file=film.mkv"}) <> "mp4" then stop
     if streamFormatFor({url:"https://video.invalid/channel",format:"hls"}) <> "hls" then stop
     if streamFormatFor({url:"https://video.invalid/file"}) <> "mp4" then stop
+    ' A watched title can contain all three letters inside a word.
+    watched={id:"tt1486217",label:"Archer",cloud:true,lastEpisode:"tt1486217:10:4"}
+    partial={id:"tt0053604",label:"The Apartment",cloud:true}
+    prefix={id:"tt0244365",label:"Star Trek: Enterprise",cloud:true}
+    results=rankedSearch([partial],[prefix],"ENT")
+    if results.count()<>1 or results[0].id<>prefix.id then stop
+    results=rankedSearch([watched],[{id:"archer-film",label:"The Archer: Fugitive from the Empire"},title]," archer ")
+    if results.count()<>2 or results[0].id<>title.id or results[0].lastEpisode<>watched.lastEpisode then stop
+    if not validLabel(results[0].meta) then stop
+    missing={}
+    missing[title.id]=true
+    if rankedSearch([],[title,{id:"archer-film",label:"The Archer: Fugitive from the Empire"}],"arch",missing)[0].id=title.id then stop
+    offers.push({url:"https://video.invalid/audio",behaviorHints:{filename:"S03E01.x264.AAC.mkv"}})
+    if playbackChoices(offers)[0].url<>"https://video.invalid/audio" then stop
+    if playbackChoices(offers,4,false)[0].url<>offers[1].url then stop
+    if usableAudio("none","track 1") or usableAudio("",invalid) then stop
+    if not usableAudio("aac",invalid) or not usableAudio("eac3","eng") then stop
+    mixed=[
+        {url:"https://video.invalid/foreign",title:"ITA AAC"}
+        {url:"https://video.invalid/hd",title:"1080p ENG AC3"}
+    ]
+    if playbackChoices(mixed,4,true,true)[0].url<>mixed[1].url then stop
+    if playbackChoices(mixed,4,true,false)[0].url<>mixed[0].url then stop
     print "PASS Roku weekend"
 end sub

@@ -36,3 +36,11 @@ The old layout discarded 16 cards on every horizontal shift. The new layout reus
 Instrumented builds on a 3830CA used the app's key and transport handlers. The playback probe muted the test player and suppressed progress writes. An episode paused at 5.07 seconds, stayed paused, resumed with OK and reached 16.45 seconds after a ten-second skip. Injected Roku transport commands paused and resumed the player. A movie with no detected audio automatically switched to a link with an active English AC-3 track. The overlay showed a timeline and the available audio and source actions. Speaker output, physical remote buttons and microphone delivery remain unverified.
 
 The [browse test](Roku/tests/Browse.brs) held Right, verified that release stopped movement, typed a grid letter, deleted it, entered a query with simulated external keyboard events and opened the target episode from results. Closing the system keyboard restored focus. The native field and dialog both reported voice entry disabled. The [scroll test](Roku/tests/Scroll.brs) completed both tab cycles, reversals and the animation check. The installed distribution ZIP excluded the test drivers and reopened Home with Resume and Continue Watching.
+
+## Roku 1.0.9 player and search
+
+A Roku 3830CA reproduced repeated starts without remote input. The first two links played video while reporting no audio format and zero tracks. On the updated build a series episode and a movie selected English AC-3 on the first attempt. When a known failing link was placed first, the loading screen covered the audio check and the second link selected English AC-3. The track menu opened on that selection.
+
+Scripted key events exercised pause, both menus, held menu navigation, timeline seeking, a 30-second jump and playback of the next episode. A three-letter query returned the intended series first. A film sharing a name with other results appeared first with poster, year, backdrop and description after failed artwork was deprioritized. The distribution ZIP reopened the linked Home screen without the test driver.
+
+The Android TV layout was checked using local video on a temporary emulator, since removed. Roku playback probes ran muted with progress writes disabled. Speaker output, physical remote and microphone use, caption rendering, full episodes and live playback still need hardware checks.

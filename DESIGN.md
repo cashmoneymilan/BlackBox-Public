@@ -17,4 +17,4 @@ Review on the TV at normal viewing distance. Check the top edge of the featured 
 
 On Roku, keep the outline in the selected column as the poster row slides beneath it. A one-card shift uses the existing ease-out curve for 100 ms. Prepare one adjacent card on each side of the moving row. Repeated keys retarget the row without queuing animations. Tab changes show the first viewport of each visited section and clear cached pages when the data or profile changes.
 
-The Roku player shows the title and time above a progress bar. Use the existing pill buttons for playback and available track or source actions. Keep the bar visible on pause or while choosing an action. Hide it after four seconds of uninterrupted playback.
+Follow the Android TV player layout on Roku. Keep the episode line, title, round skip buttons, progress and action row together over the lower gradient. Use the existing Inter type, pill shapes and focus colors. Show the active source and format alongside the buttons. Open the track menu on the selected audio track. Center the search text and show type and year under the poster. Keep focus stable as artwork arrives.

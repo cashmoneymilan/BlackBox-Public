@@ -95,8 +95,15 @@ sub onAccount(event as object)
     else if req.kind = "search"
         if m.sectionIndex <> 0 or req.query <> m.query or req.genre <> m.genre then return
         m.searchRows = data.items
-        if m.zone<>"rows" then m.cursor = 0
-        if m.searchRows.count() = 0 and m.shown.count()=0 then m.message = "No matches. Try another title."
+        if m.zone="rows" and m.cursor<m.shown.count() and m.genre=""
+            oldId=m.shown[m.cursor].id
+            ranked=rankedSearch(m.rows,m.searchRows,m.query,m.missingArt)
+            for i=0 to ranked.count()-1
+                if ranked[i].id=oldId then m.cursor=i
+            end for
+        else
+            m.cursor=0
+        end if
     else if req.kind = "episodes"
         if m.detail = invalid or m.detail.id <> req.row.id then return
         if data.info <> invalid then m.detail.append(data.info)

@@ -138,7 +138,7 @@ sub heroPanel(row as dynamic,detail as boolean)
         end if
         return
     end if
-    if row.cloud=true and row.episode=invalid and row.type<>"live" and left(row.id,2)="tt" and not validLabel(row.meta) and row.requested<>true
+    if row.cloud=true and row.episode=invalid and row.type<>"live" and left(row.id,2)="tt" and (not validLabel(row.meta) or (detail and not validLabel(row.description))) and row.requested<>true
         row.requested = true
         if m.infoJob <> invalid then m.infoJob.unobserveField("result")
         m.infoJob = CreateObject("roSGNode","AccountTask")
@@ -159,6 +159,7 @@ sub heroPanel(row as dynamic,detail as boolean)
     end for
     artKey = row.id + offset.toStr()
     if validLabel(row.meta) then artKey += row.meta
+    if validLabel(row.description) then artKey += row.description
     if m.detailKey <> artKey
         m.detailKey = artKey
         clearGroup(m.copy)
@@ -221,11 +222,13 @@ sub card(row as object,x as integer,y as integer,wide as boolean,idx as integer)
     parent = m.cards
     if idx>=0 and m.band<>invalid then parent = m.tray
     key = shape+row.id
+    searchResult = m.sectionIndex=0 and m.detail=invalid and (m.query<>"" or m.genre<>"")
+    if searchResult then key = "Search"+key
     ' Only reuse an unchanged presentation, including when a provider
     ' refreshes a title or poster in place.
     if m.pool[key]<>invalid and m.pool[key].count()>0
         slot = m.pool[key].pop()
-        if slot.poster=row.poster and slot.background=row.background and slot.title=row.title and slot.caption=row.label and slot.description=row.description and slot.episodeName=row.episodeName and slot.kind=row.type and slot.cloud=row.cloud and slot.episode=row.episode
+        if slot.poster=row.poster and slot.background=row.background and slot.title=row.title and slot.caption=row.label and slot.description=row.description and slot.episodeName=row.episodeName and slot.kind=row.type and slot.cloud=row.cloud and slot.episode=row.episode and slot.year=row.year
             if not parent.isSameNode(slot.parent)
                 slot.parent.removeChild(slot.group)
                 parent.appendChild(slot.group)
@@ -247,16 +250,25 @@ sub card(row as object,x as integer,y as integer,wide as boolean,idx as integer)
     area.maskUri = "pkg:/images/"+shape+"Mask.png"
     area.maskSize = [w,h]
     fillArea(area,0,0,w,h,"0x262931ff")
-    if not safeAddress(row.poster) and not safeAddress(row.background) then words(area,row.title,12,0,w-24,h,24,"Strong","0xffffffff","center",2)
     art = row.poster
+    if not safeAddress(art) then art=row.background
     if wide and left(row.id,2)="tt" and row.cloud=true and row.episode=invalid
         art = "https://images.metahub.space/background/medium/"+row.id+"/img"
     end if
     if wide and safeAddress(row.background) then art = row.background
     img = invalid
+    if searchResult and m.missingArt[row.id]=true then art=invalid
     if safeAddress(art)
         img = picture(area,art,0,0,w,h,"scaleToFit")
         if m.startup and x=96 then m.firstArt = img
+    end if
+    fallbackText=invalid
+    if searchResult or img=invalid
+        fallbackText=words(area,row.title,12,0,w-24,h,24,"Strong","0xffffffff","center",2)
+        if img<>invalid
+            fallbackText.visible=img.loadStatus<>"ready"
+            img.observeField("loadStatus","searchArtStatus")
+        end if
     end if
     if row.type = "live"
         capsule(g,14,14,90,34,"Black")
@@ -268,8 +280,16 @@ sub card(row as object,x as integer,y as integer,wide as boolean,idx as integer)
     if validLabel(row.episodeName) then caption = row.episode.toStr()+". "+row.episodeName
     words(g,caption,0,h+12,w,36,22,"Strong")
     if wide then words(g,row.description,0,h+44,w,30,19,"Text","0xb8bbc4ff")
+    if searchResult
+        kind="Movie"
+        if row.type="series" then kind="Series"
+        if row.type="live" then kind="Live"
+        if validLabel(row.year) then kind+=" · "+left(row.year,4)
+        words(g,kind,0,h+44,w,30,19,"Text","0xb8bbc4ff")
+    end if
     m.slots.push({
         group:g, ring:ring, idx:idx, key:key, parent:parent, x:x, y:y, art:img
+        fallbackText:fallbackText, year:row.year, titleId:row.id
         poster:row.poster, background:row.background, title:row.title, caption:row.label
         description:row.description, episodeName:row.episodeName, kind:row.type
         cloud:row.cloud, episode:row.episode

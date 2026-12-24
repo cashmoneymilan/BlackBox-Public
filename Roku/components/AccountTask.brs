@@ -2,7 +2,7 @@ sub init()
     m.top.functionName = "runRequest"
 end sub
 
-function fetchJSON(address as string, body = invalid as dynamic) as dynamic
+function fetchJSON(address as string, body = invalid as dynamic, timeoutMs=12000 as integer) as dynamic
     if not safeAddress(address) then return invalid
     req = CreateObject("roUrlTransfer")
     port = CreateObject("roMessagePort")
@@ -17,7 +17,7 @@ function fetchJSON(address as string, body = invalid as dynamic) as dynamic
         ok = req.asyncGetToString()
     end if
     if not ok then return invalid
-    event = wait(12000,port)
+    event = wait(timeoutMs,port)
     if type(event) <> "roUrlEvent"
         req.asyncCancel()
         return invalid
@@ -166,16 +166,32 @@ sub runRequest()
             sources = [row.provider]
             category = row.streamType
         end if
+        offers=[]
+        extraTime=invalid
+        providerNumber=0
         for each base in sources
-            data = fetchJSON(base + "/stream/" + category + "/" + encode(row.id) + ".json")
-            if data <> invalid and type(data.streams) = "roArray"
-                choices = playbackChoices(data.streams)
-                if choices.count() > 0
-                    outcome = {success:true,row:row,choices:choices}
-                    exit for
+            timeoutMs=12000
+            if extraTime<>invalid
+                timeoutMs=4000-extraTime.totalMilliseconds()
+                if timeoutMs<100 then exit for
+            end if
+            data=fetchJSON(base+"/stream/"+category+"/"+encode(row.id)+".json",invalid,timeoutMs)
+            if data<>invalid and type(data.streams)="roArray"
+                providerNumber++
+                for each offer in data.streams
+                    if type(offer)="roAssociativeArray" then offer.providerNumber=providerNumber
+                end for
+                offers.append(data.streams)
+                if extraTime=invalid and playbackChoices(data.streams,1,false).count()>0
+                    extraTime=CreateObject("roTimespan")
+                    extraTime.mark()
                 end if
             end if
         end for
+        device=CreateObject("roDeviceInfo")
+        english=left(lcase(device.getCurrentLocale()),2)="en"
+        choices=playbackChoices(offers,24,row.type<>"live",english)
+        if choices.count()>0 then outcome={success:true,row:row,choices:choices}
     end if
     m.top.result = outcome
 end sub

@@ -9,6 +9,7 @@ sub prepareSearch()
     m.keys=CreateObject("roSGNode","Group")
     ' Keep the native editor between the two half-height end caps.
     capsule(m.keys,96,142,1728,78,"Active")
+    m.queryLabel=words(m.keys,"",135,142,1650,78,32,"Strong","0xffffffff","center")
     for i=0 to 38
         searchKey(m.keys,i,false)
     end for
@@ -30,7 +31,27 @@ sub syncSearch()
         m.searchField.active=active
         m.searchField.voiceEnabled=active
     end if
-    if active and not m.searchField.isDictating and m.searchField.text<>m.query then m.searchField.text=m.query
+    if not active then return
+    showQuery()
+    if not m.searchField.isDictating and m.searchField.text<>m.query then m.searchField.text=m.query
+end sub
+
+' Keep the native editor for dictation and the keyboard dialog. The D-pad
+' edits the entire string, so use the same centered Inter label as the keys.
+sub showQuery()
+    m.queryLabel.visible=not m.searchField.isDictating
+    m.searchField.opacity=0
+    if m.searchField.isDictating
+        m.searchField.opacity=1
+        return
+    end if
+    if m.query=""
+        m.queryLabel.text=m.searchField.hintText
+        m.queryLabel.color=m.searchField.hintTextColor
+    else
+        m.queryLabel.text=m.query
+        m.queryLabel.color="0xffffffff"
+    end if
 end sub
 
 sub searchClosed()
@@ -41,13 +62,16 @@ sub searchClosed()
 end sub
 
 sub voiceQuery()
-    if not m.searchField.visible or m.searchField.isDictating or m.searchField.text=m.query then return
+    if not m.searchField.visible then return
+    showQuery()
+    if m.searchField.isDictating or m.searchField.text=m.query then return
     m.zone="keys"
     updateQuery(m.searchField.text)
 end sub
 
 sub updateQuery(value as string)
     m.query=left(value,75)
+    m.missingArt={}
     m.genre=""
     m.cursor=0
     m.searchRows=[]
@@ -152,12 +176,12 @@ sub drawSearch()
         end if
         heading="Worth a Look"
     else
-        m.shown=shelfItems(m.rows,"Search",m.query,m.state)
         if m.genre<>""
             heading=m.genre
-            m.shown=[]
+            m.shown=m.searchRows
+        else
+            m.shown=rankedSearch(m.rows,m.searchRows,m.query,m.missingArt)
         end if
-        m.shown.append(m.searchRows)
     end if
     yy=242
     if empty then yy=548
@@ -167,11 +191,41 @@ sub drawSearch()
             m.zone="keys"
             highlightKey()
         end if
-        if m.debounce.control="start" or m.accountJob<>invalid then words(m.chrome,"Searching…",596,yy+72,1200,56,27,"Text","0xc2c4ccff")
+        if not empty
+            note="No matches. Try another title."
+            if m.debounce.control="start" or m.accountJob<>invalid then note="Searching…"
+            words(m.chrome,note,596,yy+72,1200,56,27,"Text","0xc2c4ccff")
+        end if
         return
     end if
     m.cursor=bounded(m.cursor,m.shown.count())
     gridCards()
+end sub
+
+' A catalogue can supply a well-formed poster URL that returns a 404.
+' Try the alternate artwork and keep a readable card if both are missing.
+sub searchArtStatus(event as object)
+    image=event.getRoSGNode()
+    status=image.loadStatus
+    if status<>"failed" and status<>"ready" then return
+    if m.sectionIndex<>0 or m.detail<>invalid then return
+    for each slot in m.slots
+        if slot.art<>invalid and slot.art.isSameNode(image) and slot.fallbackText<>invalid
+            slot.fallbackText.visible=status<>"ready"
+            if status="failed"
+                if safeAddress(slot.background) and image.uri<>slot.background
+                    image.uri=slot.background
+                    return
+                end if
+                ' Never change the selection under a user browsing results.
+                if m.zone<>"rows" and m.genre="" and m.missingArt[slot.titleId]<>true
+                    m.missingArt[slot.titleId]=true
+                    showShelf()
+                end if
+            end if
+            return
+        end if
+    end for
 end sub
 
 sub searchGrid()

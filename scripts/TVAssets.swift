@@ -23,6 +23,58 @@ func color(_ rgb:Int,_ alpha:CGFloat = 1)->CGColor {
 func gradient(_ colors:[CGColor],_ stops:[CGFloat])->CGGradient {
     CGGradient(colorsSpace:CGColorSpaceCreateDeviceRGB(),colors:colors as CFArray,locations:stops)!
 }
+// Player artwork follows the Android TV Retro controls at the same 20-unit scale.
+func playerAssets() {
+    asset(roku+"PlayerFade.png",4,504) { c,r in
+        c.drawLinearGradient(gradient([color(0,0),color(0,0.85)],[0,1]),start:CGPoint(x:0,y:r.height),end:.zero,options:[])
+    }
+    for (name,shade) in [("Surface",color(0x262931)),("Round",color(0xffffff,0.2))] {
+        asset(roku+name+".png",80,80) { c,r in c.setFillColor(shade); c.fillEllipse(in:r) }
+        if name=="Surface" { asset(roku+name+"Center.png",4,4) { c,r in c.setFillColor(shade); c.fill(r) } }
+    }
+    for (name,w,h,radius,shade) in [("Menu",912,684,24,color(0x1b1d22)),("MenuRow",864,90,14,color(0x262931)),("MenuFocus",864,90,14,color(0xffffff))] {
+        asset(roku+name+".png",w,h) { c,r in
+            c.addPath(CGPath(roundedRect:r,cornerWidth:CGFloat(radius),cornerHeight:CGFloat(radius),transform:nil))
+            c.setFillColor(shade); c.fillPath()
+        }
+    }
+    for name in ["pause","streams","subtitles","next","back10","forward30"] {
+        for dark in [false,true] {
+            asset(roku+name+(dark ? "-dark" : "")+".png",64,64) { c,_ in
+                c.scaleBy(x:3.2,y:3.2)
+                c.translateBy(x:0,y:20); c.scaleBy(x:1,y:-1)
+                let ink = color(dark ? 0x101114 : 0xffffff)
+                c.setStrokeColor(ink); c.setFillColor(ink)
+                c.setLineWidth(1.65); c.setLineCap(.round); c.setLineJoin(.round)
+                func line(_ x:CGFloat,_ y:CGFloat,_ x2:CGFloat,_ y2:CGFloat) {
+                    c.move(to:CGPoint(x:x,y:y)); c.addLine(to:CGPoint(x:x2,y:y2)); c.strokePath()
+                }
+                switch name {
+                case "pause": line(7,4.5,7,15.5); line(13,4.5,13,15.5)
+                case "streams":
+                    for y:CGFloat in [5,10,15] { line(7.2,y,16.4,y); line(3.6,y,3.7,y) }
+                case "subtitles":
+                    c.addPath(CGPath(roundedRect:CGRect(x:2.8,y:4.4,width:14.4,height:11.2),cornerWidth:2.6,cornerHeight:2.6,transform:nil))
+                    c.strokePath(); line(5.8,11,9,11); line(10.8,11,14.2,11); line(5.8,8.2,12,8.2)
+                case "next":
+                    c.addLines(between:[CGPoint(x:4.4,y:4.6),CGPoint(x:12.4,y:10),CGPoint(x:4.4,y:15.4)])
+                    c.closePath(); c.drawPath(using:.fillStroke); line(15.6,4.6,15.6,15.4)
+                default:
+                    if name=="forward30" { c.translateBy(x:20,y:0); c.scaleBy(x:-1,y:1) }
+                    c.move(to:CGPoint(x:4.6,y:7.2))
+                    c.addQuadCurve(to:CGPoint(x:10.4,y:3.6),control:CGPoint(x:6.4,y:3.6))
+                    c.addQuadCurve(to:CGPoint(x:16.6,y:10),control:CGPoint(x:16.6,y:3.6))
+                    c.addQuadCurve(to:CGPoint(x:10.4,y:16.4),control:CGPoint(x:16.6,y:16.4))
+                    c.addQuadCurve(to:CGPoint(x:4.2,y:12.2),control:CGPoint(x:5.6,y:16.4))
+                    c.strokePath(); line(4.4,3.4,4.6,7.2); line(4.6,7.2,8.3,6.8)
+                }
+            }
+        }
+    }
+}
+playerAssets()
+if CommandLine.arguments.contains("--player-only") { exit(0) }
+
 func backdrop(_ c:CGContext,_ r:CGRect) {
     c.drawLinearGradient(gradient([color(0x101114),color(0x262931)],[0,1]),start:.zero,end:CGPoint(x:0,y:r.height),options:[])
 }

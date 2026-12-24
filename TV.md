@@ -2,7 +2,7 @@
 
 Use a test profile you control. No streaming subscription, match feed or title is bundled. You can browse some catalogues without a source. Playback requires an authorized direct video stream that your TV can decode. Web-only players in the Mac and phone Live tabs won't open on these TV players.
 
-[Roku 1.0.8](https://github.com/cashmoneymilan/BlackBox-Public/releases/tag/roku-v1.0.8-preview) · [Apple TV preview](https://github.com/cashmoneymilan/BlackBox-Public/releases/tag/v1.9.1-preview.2) · [Mac and iOS preview](https://github.com/cashmoneymilan/BlackBox-Public/releases/tag/v1.9.1-preview.1)
+[Roku 1.0.9](https://github.com/cashmoneymilan/BlackBox-Public/releases/tag/roku-v1.0.9-preview) · [Apple TV preview](https://github.com/cashmoneymilan/BlackBox-Public/releases/tag/v1.9.1-preview.2) · [Mac and iOS preview](https://github.com/cashmoneymilan/BlackBox-Public/releases/tag/v1.9.1-preview.1)
 
 ## Install
 
@@ -29,7 +29,7 @@ Apple TV also accepts a compatible HTTPS add-on manifest in Settings. On either 
 }
 ```
 
-Optional fields include `poster` and `description`. Use HTTPS for artwork and media. If the video address has no file extension, set `format` to `hls`, `dash`, `mkv` or `mp4` for Roku. For a linked account, Roku can try up to four different direct links from the same provider when playback fails to start. Each attempt has a 15-second startup limit. Keep private URLs out of source control and screenshots.
+Optional fields include `poster` and `description`. Use HTTPS for artwork and media. If the video address has no file extension, set `format` to `hls`, `dash`, `mkv` or `mp4` for Roku. For a linked account, BlackBox combines eligible direct links from connected providers. It tries up to four automatically. The Streams menu offers up to 24 choices. Each attempt has a 15-second startup limit. Keep private URLs out of source control and screenshots.
 
 ## Match day
 
@@ -39,11 +39,19 @@ Optional fields include `poster` and `description`. Use HTTPS for artwork and me
 
 ### Roku player
 
-Press **Play/Pause** or **OK** to pause or resume. Press **Up** to see the title, progress and time. On a movie or episode, **Left / Right** skips 10 seconds and **Rewind / Fast Forward** skips 30 seconds. **Down** moves focus to the actions. Choose an action with Left or Right and press OK. **Start over** returns to the beginning. **Audio** cycles through multiple tracks when available. **Switch source** tries the next available link at the current position. Back dismisses action selection, then exits playback.
+Press **Play/Pause** at any time during playback. With the controls hidden, **OK** also toggles playback. Press **Up** to see the controls. Move left or right along the buttons and press **OK** to choose an action.
 
-If a movie or episode plays for four seconds and Roku detects no audio track or audio format, BlackBox tries another available source. This cannot detect silence inside a valid audio track or a muted TV.
+- **Streams** opens the source list. **Options (✱)** opens it directly. Switching sources keeps your position in a movie or episode.
+- **Audio & Subtitles** shows the available tracks. Subtitle display follows your Roku caption settings.
+- **Next Episode** appears when the following episode is available.
+
+For movies and episodes, press **Up** from the buttons to focus the timeline. **Left / Right** skips ten seconds on the timeline or with controls hidden. Press **Up** again to choose the round skip buttons. **Rewind** goes back ten seconds and **Fast Forward** jumps ahead thirty. **Down** returns to the timeline and buttons. **Back** closes a menu, hides controls during playback or exits the player.
+
+BlackBox keeps the loading screen up while checking for playable audio on a movie or episode. If Roku reports no usable audio, BlackBox tries another track when available, then another source during automatic startup. It cannot detect silence inside a valid track or a muted TV.
 
 ### Roku search and voice
+
+Exact titles and title prefixes rank ahead of matches later in a title. Check the year and type to distinguish titles with the same name. If a poster fails to load, the card tries the backdrop and keeps the title visible.
 
 Use the six-column keyboard. Hold an arrow to move through letters, then release it to stop. Press **Play** to jump to results or **Options (✱)** on the grid to open the system keyboard. The search field also accepts external keyboard input.
 

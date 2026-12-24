@@ -61,7 +61,62 @@ function following(rows as object, current as object) as dynamic
     return best
 end function
 
+' Match beginnings of words. The library supplies resume state, never a
+' ranking boost. Preserve catalogue relevance within each match tier.
+function rankedSearch(localRows as object, catalogue as object, query as string, unavailable=invalid as dynamic) as object
+    splitWords=CreateObject("roRegex","[- .,:;_!?()'&/]+","")
+    term=splitWords.replaceAll(lcase(query)," ").trim()
+    if term="" then return []
+    tiers=[[],[],[],[]]
+    library={}
+    library.setModeCaseSensitive()
+    seen={}
+    seen.setModeCaseSensitive()
+    for each row in localRows
+        library[row.id]=row
+    end for
+    for each group in [catalogue,localRows]
+        for each row in group
+            if not seen.doesExist(row.id)
+                name=splitWords.replaceAll(lcase(row.label)," ").trim()
+                rank=-1
+                if name=term
+                    rank=0
+                else if left(name,len(term))=term
+                    rank=1
+                else if instr(1,name," "+term)>0
+                    rank=2
+                end if
+                if rank>=0
+                    seen[row.id]=true
+                    item=row
+                    saved=library[row.id]
+                    if saved<>invalid
+                        item={}
+                        item.append(row)
+                        if saved.cloud<>true
+                            item=saved
+                        else
+                            item.bookmarked=saved.bookmarked
+                            item.lastEpisode=saved.lastEpisode
+                            if not safeAddress(item.poster) then item.poster=saved.poster
+                        end if
+                    end if
+                    if unavailable<>invalid and unavailable[row.id]=true then rank=3
+                    tiers[rank].push(item)
+                end if
+            end if
+        end for
+    end for
+    results=[]
+    for each tier in tiers
+        results.append(tier)
+    end for
+    return results
+end function
+
 function shelfItems(rows as object, mode as string, search as string, state as object) as object
+    if mode="Search" then return rankedSearch(rows,[],search)
     shown = []
     other = []
     for each row in rows
@@ -70,8 +125,6 @@ function shelfItems(rows as object, mode as string, search as string, state as o
             if row.type = "live" then shown.push(row)
         else if mode = "Library"
             if row.bookmarked = true or state.saved[key] = true or state.resumeAt[key] <> invalid or row.lastEpisode <> invalid then shown.push(row)
-        else if mode = "Search"
-            if instr(1, lcase(row.label), lcase(search)) > 0 then shown.push(row)
         else if mode = "For You"
             if state.hidden[key] <> true and row.type <> "live" and state.resumeAt[key] = invalid
                 if row.type = "series" and row.series = state.favorite
@@ -127,7 +180,7 @@ function catalogTitle(item as object, category as string) as object
         if genres.count() > 0 then info.push(genres.join(" · "))
     end if
     if validLabel(item.imdbRating) then info.push("IMDb " + item.imdbRating)
-    return {id:item.id,type:category,label:item.name,title:item.name,poster:item.poster,description:item.description,cloud:true,background:item.background,logo:item.logo,meta:info.join("     ")}
+    return {id:item.id,type:category,label:item.name,title:item.name,poster:item.poster,description:item.description,cloud:true,year:item.releaseInfo,background:item.background,logo:item.logo,meta:info.join("     ")}
 end function
 
 function seasonNumbers(items as object) as object
@@ -219,10 +272,62 @@ function streamFormatFor(entry as object) as string
     return "mp4"
 end function
 
-' Keep only ephemeral playback fields. Preserve the source's preference order
-' and cap startup attempts so a bad provider cannot create an endless loop.
-function playbackChoices(streams as object) as object
+' Keep private filenames and URLs out of picker labels. Codec tags are hints,
+' not proof of audio. Confirm the format on the actual Video node.
+function sourceHint(stream as object, fmt as string, preferEnglish as boolean) as object
+    hint=""
+    for each part in [stream.name,stream.title,stream.description]
+        if validLabel(part) then hint+=" "+lcase(part)
+    end for
+    if type(stream.behaviorHints)="roAssociativeArray" and validLabel(stream.behaviorHints.filename)
+        hint+=" "+lcase(stream.behaviorHints.filename)
+    end if
+    label=ucase(fmt)
+    for each res in ["2160p","1080p","720p","480p","360p","4k"]
+        if instr(1,hint,res)>0
+            label=res+" · "+label
+            exit for
+        end if
+    end for
+    surround=CreateObject("roRegex","(5[.]1|7[.]1|6ch|8ch)","").isMatch(hint)
+    english=CreateObject("roRegex","(^|[^a-z])(eng|english)([^a-z]|$)","").isMatch(hint)
+    flag=instr(1,hint,"🇬🇧")>0 or instr(1,hint,"🇺🇸")>0
+    other=CreateObject("roRegex","(^|[^a-z])(ita|italian|french|german|latino|russian|spanish)([^a-z]|$)","").isMatch(hint)
+    audioHint=""
+    if english then audioHint="English listed"
+    if other and not english then audioHint="Other language listed"
+    tier=5
+    if instr(1,hint,"aac")>0 or instr(1,hint,"stereo")>0 or instr(1,hint,"2ch")>0
+        tier=1
+        if surround then tier=5
+        if instr(1,hint,"aac")>0 then label+=" · AAC"
+    else if CreateObject("roRegex","(ac-?3|ddp|dd5|dd[+]|dolby)","").isMatch(hint)
+        tier=3
+        if instr(1,hint,"1080p")>0 then tier=2
+        label+=" · Dolby"
+    else if CreateObject("roRegex","(dts|truehd|opus|flac)","").isMatch(hint) or surround
+        tier=6
+        if instr(1,hint,"dts")>0 then label+=" · DTS"
+    else if instr(1,hint,".mp4")>0
+        tier=4
+    end if
+    if preferEnglish
+        if english and tier<>6
+            if flag or tier<=3
+                tier=0
+            else
+                tier=4
+            end if
+        else if other and not english
+            tier=7
+        end if
+    end if
+    return {tier:tier,label:label,audioHint:audioHint}
+end function
+
+function playbackChoices(streams as object, limit=4 as integer, rankAudio=true as boolean, preferEnglish=false as boolean) as object
     choices = []
+    tiers=[[],[],[],[],[],[],[],[]]
     seen = {}
     seen.SetModeCaseSensitive()
     for each stream in streams
@@ -231,11 +336,24 @@ function playbackChoices(streams as object) as object
             if hints = invalid or (type(hints) = "roAssociativeArray" and hints.proxyHeaders = invalid)
                 if not seen.doesExist(stream.url)
                     seen[stream.url] = true
-                    choices.push({url:stream.url,format:streamFormatFor(stream)})
-                    if choices.count() >= 4 then exit for
+                    fmt=streamFormatFor(stream)
+                    info=sourceHint(stream,fmt,preferEnglish)
+                    if not rankAudio then info.tier=0
+                    tiers[info.tier].push({url:stream.url,format:fmt,label:info.label,providerNumber:stream.providerNumber,audioHint:info.audioHint})
                 end if
             end if
         end if
     end for
+    for each tier in tiers
+        for each source in tier
+            choices.push(source)
+            if choices.count()>=limit then return choices
+        end for
+    end for
     return choices
+end function
+
+function usableAudio(fmt as dynamic, activeTrack as dynamic) as boolean
+    if not validLabel(fmt) or fmt="unknown" then return validLabel(activeTrack)
+    return lcase(fmt)<>"none"
 end function
