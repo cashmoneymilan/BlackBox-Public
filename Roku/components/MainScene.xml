@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<component name="MainScene" extends="Scene">
+  <interface>
+    <field id="link" type="string" alwaysNotify="true" onChange="openLink"/>
+  </interface>
+  <script type="text/brightscript" uri="pkg:/source/Catalog.brs"/>
+  <script type="text/brightscript" uri="pkg:/components/MainScene.brs"/>
+  <script type="text/brightscript" uri="pkg:/components/Playback.brs"/>
+  <script type="text/brightscript" uri="pkg:/components/Account.brs"/>
+  <children>
+    <Timer id="linkTimer" duration="3" repeat="false"/>
+    <Group id="browse">
+      <Label text="B L A C K B O X" translation="[96,60]" font="font:MediumBoldSystemFont" color="0xffffffff"/>
+      <Group id="tabs" translation="[496,54]"/>
+      <Label id="profile" width="208" horizAlign="right" translation="[1616,64]" color="0x7fb2ffff"/>
+      <Poster id="hero" translation="[960,166]" width="864" height="486" loadDisplayMode="scaleToZoom"/>
+      <Label id="eyebrow" translation="[96,194]" width="800" color="0x7fb2ffff"/>
+      <Label id="title" translation="[96,256]" width="800" height="146" wrap="true" numLines="2" font="font:LargeBoldSystemFont"/>
+      <Label id="description" translation="[96,412]" width="800" height="148" wrap="true" numLines="3" color="0xddddddff"/>
+      <Label id="hint" translation="[96,562]" width="846" height="90" wrap="true" numLines="2" font="font:SmallSystemFont"/>
+      <Group id="cards" translation="[96,720]"/>
+      <Label id="counter" translation="[96,660]" width="1728" font="font:MediumBoldSystemFont"/>
+    </Group>
+    <Video id="player" width="1920" height="1080" visible="false"/>
+    <Group id="switcher" visible="false" translation="[96,810]">
+      <Rectangle width="1728" height="156" color="0x101114ee"/>
+      <Label id="pin" width="1728" height="156" horizAlign="center" vertAlign="center" font="font:MediumBoldSystemFont"/>
+    </Group>
+    <Timer id="checkpoint" duration="15" repeat="true"/>
+  </children>
+</component>

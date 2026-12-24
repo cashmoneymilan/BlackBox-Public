@@ -1,0 +1,151 @@
+sub resetAccount()
+    if m.syncJob <> invalid then m.syncJob.unobserveField("result")
+    m.syncJob = invalid
+    m.linkTimer.control = "stop"
+    if m.accountJob <> invalid then m.accountJob.unobserveField("result")
+    m.accountJob = invalid
+    m.seasonRows = invalid
+    m.searchRows = []
+    m.sources = []
+    m.libraryRows = []
+    m.channels = []
+    m.linkCode = ""
+    m.token = ""
+end sub
+
+sub accountRequest(req as object)
+    if m.accountJob <> invalid then m.accountJob.unobserveField("result")
+    req.token = m.token
+    m.accountJob = CreateObject("roSGNode","AccountTask")
+    m.accountJob.request = req
+    m.accountJob.observeField("result","onAccount")
+    m.accountJob.control = "run"
+    if req.kind <> "poll"
+        m.message = "Connecting…"
+        showShelf()
+    end if
+end sub
+
+sub pollAccount()
+    m.linkTimer.control = "stop"
+    if m.linkCode <> "" then accountRequest({kind:"poll",code:m.linkCode})
+end sub
+
+sub onAccount(event as object)
+    if m.accountJob = invalid then return
+    if not event.getRoSGNode().isSameNode(m.accountJob) then return
+    req = m.accountJob.request
+    m.accountJob = invalid
+    data = event.getData()
+    m.message = ""
+    if not data.success
+        if req.kind = "poll" and m.remaining > 0
+            m.remaining -= 1
+            m.linkTimer.control = "start"
+            return
+        end if
+        m.linkCode = ""
+        m.message = "Couldn’t connect. Try again from Settings."
+        if req.kind = "resolve"
+            m.message = "No compatible stream. Check your sources in Settings."
+            if m.player.visible
+                m.switcher.visible = false
+                m.player.setFocus(true)
+            end if
+        end if
+    else if req.kind = "link"
+        m.remaining = 60
+        m.linkCode = data.code
+        m.linkTimer.control = "start"
+    else if req.kind = "poll"
+        m.linkCode = ""
+        m.token = data.token
+        m.registry.write(m.key+"Auth",m.token)
+        m.registry.flush()
+        accountRequest({kind:"library"})
+        return
+    else if req.kind = "library"
+        m.sources = data.sources
+        sendProgress()
+        m.libraryRows = []
+        for each item in data.library
+            if validLabel(item._id) and validLabel(item.name) and (item.type = "series" or item.type = "movie")
+                offset = 0
+                if item.state <> invalid and item.state.timeOffset <> invalid then offset = int(item.state.timeOffset/1000)
+                if item.removed <> true or offset > 0
+                    row = {id:item._id,title:item.name,label:item.name,type:item.type,poster:item.poster,description:"",cloud:true,bookmarked:item.removed<>true}
+                    if offset > 0
+                        key = item._id
+                        if validLabel(item.state.video_id) then key = item.state.video_id
+                        row.lastEpisode = key
+                        if m.state.pending[item._id] = invalid then m.state.resumeAt[key] = offset
+                    end if
+                    m.libraryRows.push(row)
+                end if
+            end if
+        end for
+        m.rows = []
+        m.rows.append(m.feedRows)
+        m.rows.append(m.libraryRows)
+        m.channels = data.channels
+        m.rows.append(m.channels)
+        m.sectionIndex = 1
+        m.cursor = 0
+        if m.rows.count() = 0 then m.message = "Linked. Go to Search to find a show."
+    else if req.kind = "search"
+        m.searchRows = data.items
+        m.cursor = 0
+        if m.searchRows.count() = 0 then m.message = "No matches. Try another title."
+    else if req.kind = "episodes"
+        m.seasonRows = data.items
+        m.titleCursor = m.cursor
+        m.cursor = 0
+        m.topRow = false
+        for i = 0 to m.seasonRows.count()-1
+            if m.seasonRows[i].id = req.row.lastEpisode then m.cursor = i
+        end for
+    else if req.kind = "resolve"
+        if m.player.visible then m.fallback = m.selected
+        playItem(data.row)
+        return
+    end if
+    showShelf()
+    if req.kind = "library" and m.pending <> "" then openLink()
+end sub
+
+sub choose(row as object)
+    if row.cloud = true
+        if row.type = "series" and row.episode = invalid
+            accountRequest({kind:"episodes",row:row})
+        else
+            accountRequest({kind:"resolve",row:row,sources:m.sources})
+        end if
+    else
+        playItem(row)
+    end if
+end sub
+
+sub sendProgress()
+    if m.token = "" or m.syncJob <> invalid then return
+    for each name in m.state.pending
+        task = CreateObject("roSGNode","AccountTask")
+        task.request = {kind:"progress",token:m.token,change:m.state.pending[name]}
+        task.observeField("result","progressSent")
+        m.syncJob = task
+        task.control = "run"
+        return
+    end for
+end sub
+
+sub progressSent(event as object)
+    if m.syncJob = invalid or not event.getRoSGNode().isSameNode(m.syncJob) then return
+    change = m.syncJob.request.change
+    m.syncJob = invalid
+    if not event.getData().success then return
+    pending = m.state.pending[change.id]
+    if pending <> invalid and pending.at = change.at
+        m.state.pending.delete(change.id)
+        persist()
+    end if
+    sendProgress()
+end sub

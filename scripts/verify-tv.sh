@@ -1,0 +1,13 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+mkdir -p build/tv-checks
+swiftc Streamline/Sources/{Models,Network,Cloud,Watched}.swift AppleTV/Sources/Library.swift AppleTV/Tests/Weekend.swift -lz -o build/tv-checks/weekend
+build/tv-checks/weekend
+tools="$PWD/build/roku-tools/node_modules/.bin"
+if [[ ! -x "$tools/bsc" || ! -x "$tools/brs" ]]; then
+    npm install --prefix "$PWD/build/roku-tools" --no-save brighterscript@0.73.10 brs@0.45.0
+fi
+"$tools/brs" -r Roku Roku/source/Catalog.brs Roku/tests/Weekend.brs
+"$tools/bsc" --rootDir Roku --outFile build/tv-checks/BlackBox-Roku.zip --no-project
+unzip -tq build/tv-checks/BlackBox-Roku.zip

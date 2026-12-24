@@ -1,0 +1,61 @@
+name: BlackBoxTV
+options:
+  deploymentTarget:
+    tvOS: "17.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: 1.9.1
+    CURRENT_PROJECT_VERSION: 39
+    TARGETED_DEVICE_FAMILY: 3
+    CODE_SIGN_STYLE: Automatic
+targets:
+  BlackBoxTV:
+    type: application
+    platform: tvOS
+    sources:
+      - Sources
+      - ../Streamline/Sources/Models.swift
+      - ../Streamline/Sources/Network.swift
+      - ../Streamline/Sources/Watched.swift
+      - ../Streamline/Sources/Cloud.swift
+    dependencies:
+      - sdk: libz.tbd
+      - target: Shelf
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ca.blackbox.player.tv
+        ASSETCATALOG_COMPILER_APPICON_NAME: Brand
+    info:
+      path: Info.plist
+      properties:
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleDisplayName: BlackBox
+        CFBundleURLTypes:
+          - CFBundleURLSchemes: [blackboxtv]
+        BlackBoxKeychainService: ca.blackbox.player.tv
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        UILaunchScreen: {}
+  Shelf:
+    type: app-extension
+    platform: tvOS
+    sources: [Shelf]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ca.blackbox.player.tv.shelf
+    info:
+      path: ShelfInfo.plist
+      properties:
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleDisplayName: BlackBox
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.tv-top-shelf
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShelfProvider
+schemes:
+  BlackBoxTV:
+    build:
+      targets:
+        BlackBoxTV: all

@@ -1,0 +1,494 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		114D6B476A3E070E82CB3780 /* BlackBox.png in Resources */ = {isa = PBXBuildFile; fileRef = F8538EAF809845EFE058DEDB /* BlackBox.png */; };
+		178060533996C0328DC70E50 /* TitleView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 296C17EE3A0A88F77ECBBE56 /* TitleView.swift */; };
+		1A2BD19E9A0817AD3556DD31 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1F72EDE26FE4CEDBC0E71AE /* Models.swift */; };
+		3AC66F3FDE4A9E30A06A94A7 /* libz.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = 7E7F242FFB8E5B1699E4A38A /* libz.tbd */; };
+		48291234C18C1CA4010D8EF0 /* Media.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 90916D2E6F30B43602DE78BC /* Media.xcassets */; };
+		6013072EE7E7E69BF8F183AF /* Network.swift in Sources */ = {isa = PBXBuildFile; fileRef = F791BCD6C06DF156CD3DE6DE /* Network.swift */; };
+		64C100D67920081C9E5BF45C /* Cloud.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3CE2117F31E15B68B875BB0 /* Cloud.swift */; };
+		8DA055A4E5ED9667ECDCB234 /* Player.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E8928F3A66C6BA0D6E225F5 /* Player.swift */; };
+		8DC78812D8E2623C80C37042 /* ShelfProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = B51BBA885D56A34F2C44EC89 /* ShelfProvider.swift */; };
+		92E522E41516EB4CB00D09A2 /* Library.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5F746AE7FC1360DF0AC7132 /* Library.swift */; };
+		A9FA6B732A34159C871247E4 /* Shelf.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = E7092DDC18F57D5E5E2471ED /* Shelf.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		ECB331D0527525164519B204 /* BlackBox.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D8235CA490883258FD71F32 /* BlackBox.swift */; };
+		FEDAE1C9EB7F5D82F1D8FED8 /* Watched.swift in Sources */ = {isa = PBXBuildFile; fileRef = 690A57C869140E5CF224250D /* Watched.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		B2C66E9F54AAE5E862478AD4 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = C95822BEA045BFAB6BA1F422 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 6EBDE3C2AEDF80BFD73ABEAE;
+			remoteInfo = Shelf;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		2493A7630A755B3945E70081 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				A9FA6B732A34159C871247E4 /* Shelf.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		0E8928F3A66C6BA0D6E225F5 /* Player.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Player.swift; sourceTree = "<group>"; };
+		296C17EE3A0A88F77ECBBE56 /* TitleView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TitleView.swift; sourceTree = "<group>"; };
+		3D8235CA490883258FD71F32 /* BlackBox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BlackBox.swift; sourceTree = "<group>"; };
+		690A57C869140E5CF224250D /* Watched.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Watched.swift; sourceTree = "<group>"; };
+		7E7F242FFB8E5B1699E4A38A /* libz.tbd */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.text-based-dylib-definition"; name = libz.tbd; path = usr/lib/libz.tbd; sourceTree = SDKROOT; };
+		90916D2E6F30B43602DE78BC /* Media.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Media.xcassets; sourceTree = "<group>"; };
+		A5F746AE7FC1360DF0AC7132 /* Library.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Library.swift; sourceTree = "<group>"; };
+		B51BBA885D56A34F2C44EC89 /* ShelfProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShelfProvider.swift; sourceTree = "<group>"; };
+		B972AE0650219727C601EEC5 /* BlackBoxTV.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = BlackBoxTV.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		C1F72EDE26FE4CEDBC0E71AE /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
+		D3CE2117F31E15B68B875BB0 /* Cloud.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cloud.swift; sourceTree = "<group>"; };
+		E7092DDC18F57D5E5E2471ED /* Shelf.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = Shelf.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		F791BCD6C06DF156CD3DE6DE /* Network.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Network.swift; sourceTree = "<group>"; };
+		F8538EAF809845EFE058DEDB /* BlackBox.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = BlackBox.png; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		7BE187C9DA94FFB346A673CD /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				3AC66F3FDE4A9E30A06A94A7 /* libz.tbd in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		08A25D2380024AC0C895EA8C /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				3D8235CA490883258FD71F32 /* BlackBox.swift */,
+				A5F746AE7FC1360DF0AC7132 /* Library.swift */,
+				90916D2E6F30B43602DE78BC /* Media.xcassets */,
+				0E8928F3A66C6BA0D6E225F5 /* Player.swift */,
+				296C17EE3A0A88F77ECBBE56 /* TitleView.swift */,
+			);
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		20C45B3ED82EE150D3CFD55A /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				7E7F242FFB8E5B1699E4A38A /* libz.tbd */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		620E624E68D4E228E1349BD2 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				B972AE0650219727C601EEC5 /* BlackBoxTV.app */,
+				E7092DDC18F57D5E5E2471ED /* Shelf.appex */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		9C5BAABDE9DDDD51848643D0 /* Shelf */ = {
+			isa = PBXGroup;
+			children = (
+				F8538EAF809845EFE058DEDB /* BlackBox.png */,
+				B51BBA885D56A34F2C44EC89 /* ShelfProvider.swift */,
+			);
+			path = Shelf;
+			sourceTree = "<group>";
+		};
+		B668448452A4227436E7F779 = {
+			isa = PBXGroup;
+			children = (
+				9C5BAABDE9DDDD51848643D0 /* Shelf */,
+				08A25D2380024AC0C895EA8C /* Sources */,
+				F3BD13443CBAA283B86E3149 /* Sources */,
+				20C45B3ED82EE150D3CFD55A /* Frameworks */,
+				620E624E68D4E228E1349BD2 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		F3BD13443CBAA283B86E3149 /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				D3CE2117F31E15B68B875BB0 /* Cloud.swift */,
+				C1F72EDE26FE4CEDBC0E71AE /* Models.swift */,
+				F791BCD6C06DF156CD3DE6DE /* Network.swift */,
+				690A57C869140E5CF224250D /* Watched.swift */,
+			);
+			name = Sources;
+			path = ../Streamline/Sources;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		5812FFB27285B4D0EB390A79 /* BlackBoxTV */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 8669965FC4D6C752311F8657 /* Build configuration list for PBXNativeTarget "BlackBoxTV" */;
+			buildPhases = (
+				BE74E42978ADC51109A4163B /* Sources */,
+				A96D2FDE6DE9D3E3F8D824C9 /* Resources */,
+				7BE187C9DA94FFB346A673CD /* Frameworks */,
+				2493A7630A755B3945E70081 /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				35A680BA80AC519079AA71C7 /* PBXTargetDependency */,
+			);
+			name = BlackBoxTV;
+			packageProductDependencies = (
+			);
+			productName = BlackBoxTV;
+			productReference = B972AE0650219727C601EEC5 /* BlackBoxTV.app */;
+			productType = "com.apple.product-type.application";
+		};
+		6EBDE3C2AEDF80BFD73ABEAE /* Shelf */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = DC7FDB62D462B52CFAA151CE /* Build configuration list for PBXNativeTarget "Shelf" */;
+			buildPhases = (
+				C273833C45EC52D8AF7D3B3F /* Sources */,
+				A8EE34A71DEC01F1DB605462 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Shelf;
+			packageProductDependencies = (
+			);
+			productName = Shelf;
+			productReference = E7092DDC18F57D5E5E2471ED /* Shelf.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		C95822BEA045BFAB6BA1F422 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1430;
+				TargetAttributes = {
+					5812FFB27285B4D0EB390A79 = {
+						ProvisioningStyle = Automatic;
+					};
+					6EBDE3C2AEDF80BFD73ABEAE = {
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = D4E855478AD834874A2A5897 /* Build configuration list for PBXProject "BlackBoxTV" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = B668448452A4227436E7F779;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 620E624E68D4E228E1349BD2 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				5812FFB27285B4D0EB390A79 /* BlackBoxTV */,
+				6EBDE3C2AEDF80BFD73ABEAE /* Shelf */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		A8EE34A71DEC01F1DB605462 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				114D6B476A3E070E82CB3780 /* BlackBox.png in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A96D2FDE6DE9D3E3F8D824C9 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				48291234C18C1CA4010D8EF0 /* Media.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		BE74E42978ADC51109A4163B /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				ECB331D0527525164519B204 /* BlackBox.swift in Sources */,
+				64C100D67920081C9E5BF45C /* Cloud.swift in Sources */,
+				92E522E41516EB4CB00D09A2 /* Library.swift in Sources */,
+				1A2BD19E9A0817AD3556DD31 /* Models.swift in Sources */,
+				6013072EE7E7E69BF8F183AF /* Network.swift in Sources */,
+				8DA055A4E5ED9667ECDCB234 /* Player.swift in Sources */,
+				178060533996C0328DC70E50 /* TitleView.swift in Sources */,
+				FEDAE1C9EB7F5D82F1D8FED8 /* Watched.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C273833C45EC52D8AF7D3B3F /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				8DC78812D8E2623C80C37042 /* ShelfProvider.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		35A680BA80AC519079AA71C7 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 6EBDE3C2AEDF80BFD73ABEAE /* Shelf */;
+			targetProxy = B2C66E9F54AAE5E862478AD4 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		A3E53558D54B65D8497EFFB8 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				INFOPLIST_FILE = ShelfInfo.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = ca.blackbox.player.tv.shelf;
+				SDKROOT = appletvos;
+				TARGETED_DEVICE_FAMILY = 3;
+			};
+			name = Debug;
+		};
+		AD71D660C06BC80563F71F63 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = Brand;
+				ASSETCATALOG_COMPILER_LAUNCHIMAGE_NAME = LaunchImage;
+				INFOPLIST_FILE = Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = ca.blackbox.player.tv;
+				SDKROOT = appletvos;
+				TARGETED_DEVICE_FAMILY = 3;
+			};
+			name = Debug;
+		};
+		BE3E84E11868BF9D53F0C397 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 39;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MARKETING_VERSION = 1.9.1;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = appletvos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 3;
+				TVOS_DEPLOYMENT_TARGET = 17.0;
+			};
+			name = Release;
+		};
+		C10FA4A27EDC3593CBE24C93 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = Brand;
+				ASSETCATALOG_COMPILER_LAUNCHIMAGE_NAME = LaunchImage;
+				INFOPLIST_FILE = Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = ca.blackbox.player.tv;
+				SDKROOT = appletvos;
+				TARGETED_DEVICE_FAMILY = 3;
+			};
+			name = Release;
+		};
+		D4A5D46557FE8096C6A7F4CA /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 39;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MARKETING_VERSION = 1.9.1;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = appletvos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 3;
+				TVOS_DEPLOYMENT_TARGET = 17.0;
+			};
+			name = Debug;
+		};
+		E389CE971A6FDB05D68FC39F /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				INFOPLIST_FILE = ShelfInfo.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = ca.blackbox.player.tv.shelf;
+				SDKROOT = appletvos;
+				TARGETED_DEVICE_FAMILY = 3;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		8669965FC4D6C752311F8657 /* Build configuration list for PBXNativeTarget "BlackBoxTV" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AD71D660C06BC80563F71F63 /* Debug */,
+				C10FA4A27EDC3593CBE24C93 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		D4E855478AD834874A2A5897 /* Build configuration list for PBXProject "BlackBoxTV" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D4A5D46557FE8096C6A7F4CA /* Debug */,
+				BE3E84E11868BF9D53F0C397 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		DC7FDB62D462B52CFAA151CE /* Build configuration list for PBXNativeTarget "Shelf" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A3E53558D54B65D8497EFFB8 /* Debug */,
+				E389CE971A6FDB05D68FC39F /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = C95822BEA045BFAB6BA1F422 /* Project object */;
+}

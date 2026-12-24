@@ -1,0 +1,271 @@
+import SwiftUI
+
+struct TVFeed: Decodable {
+    struct Row: Decodable {
+        let id, title, type, url: String
+        let poster, description, series: String?
+        let season, episode: Int?
+    }
+    var items: [Row]
+
+    static func source(_ text: String) -> URL? {
+        guard let u = URL(string: text), u.host != nil, u.user == nil, u.password == nil else { return nil }
+        #if DEBUG
+        if u.host == "127.0.0.1", u.scheme == "http" { return u }
+        #endif
+        return u.scheme == "https" ? u : nil
+    }
+    func catalogue() -> (items:[MediaItem], links:[String:URL]) {
+        var list = [MediaItem](), links = [String:URL]()
+        for row in items.prefix(2000) {
+            let id = "feed:\(row.id)"
+            guard !row.id.isEmpty, !row.title.isEmpty, links[id] == nil,
+                  let url = Self.source(row.url), ["live","movie","series"].contains(row.type) else { continue }
+            if row.type == "series" {
+                guard let name = row.series, let season = row.season, let number = row.episode else { continue }
+                let key = "show:" + name
+                if !list.contains(where: { $0.id == key }) {
+                    list.append(MediaItem(id:key,type:"series",name:name,poster:row.poster,videos:[]))
+                }
+                let i = list.firstIndex { $0.id == key }!
+                list[i].videos?.append(Episode(id:id,title:row.title,season:season,episode:number,description:row.description))
+            } else {
+                list.append(MediaItem(id:id,type:row.type == "live" ? "tv" : "movie",name:row.title,poster:row.poster,description:row.description))
+            }
+            links[id] = url
+        }
+        for i in list.indices {
+            list[i].videos?.sort { ($0.season ?? 0,$0.episode ?? 0) < ($1.season ?? 0,$1.episode ?? 0) }
+        }
+        return (list,links)
+    }
+}
+
+extension MediaItem {
+    var live: Bool { ["tv","channel","live"].contains(type) || behaviorHints?.isLive == true }
+    var fromFeed: Bool { id.hasPrefix("feed:") || id.hasPrefix("show:") }
+}
+
+struct Viewer: Codable {
+    var history = [WatchEntry]()
+    var saved = [MediaItem]()
+    var hidden = Set<String>()
+    var pending = Set<String>()
+    var edits = [String:Bool]()
+    var recent: [MediaItem] { ContinueWatchingPolicy.entries(history).map(\.item) }
+    mutating func merge(_ rows: [[String:Any]]) {
+        for entry in CloudPolicy.entries(rows) {
+            if let local = history.first(where: { $0.item.id == entry.item.id }), local.updated > entry.updated { continue }
+            history.removeAll { $0.item.id == entry.item.id }
+            history.append(entry)
+            pending.remove(entry.item.id)
+        }
+        saved = saved.filter { $0.fromFeed || edits[$0.id] == true }
+        for row in rows where row["removed"] as? Bool != true && row["temp"] as? Bool != true {
+            guard let id = row["_id"] as? String, let title = row["name"] as? String,
+                  edits[id] == nil, !saved.contains(where: { $0.id == id }) else { continue }
+            saved.append(MediaItem(id:id,type:row["type"] as? String ?? "movie", name:title,poster:row["poster"] as? String))
+        }
+    }
+    func picks(_ items:[MediaItem]) -> [MediaItem] {
+        let watched = Set(history.map { $0.item.id })
+        let genres = Set((history.map(\.item) + saved).flatMap { $0.genres ?? [] })
+        return items.filter { !$0.live && !hidden.contains($0.id) && !watched.contains($0.id) }
+            .sorted { genres.intersection($0.genres ?? []).count > genres.intersection($1.genres ?? []).count }
+    }
+}
+
+@MainActor final class TVLibrary: ObservableObject {
+    let cloud = StremioAPI(), media = MediaAPI()
+    let profile: String
+    private var addons = [AddonDescriptor]()
+    private var links = [String:URL]()
+    private var sending = false
+    private var revision = 0
+    @Published var catalogue = [MediaItem]()
+    @Published var viewer: Viewer
+    @Published var notice = ""
+    @Published var busy = false
+    @Published var connected = false
+    @Published var code = ""
+    var token: String { SecretStore.read("cloud." + profile) }
+    var feedKey: String { "feed." + profile }
+    var cache: String { "viewer." + profile }
+    init(_ profile:String) {
+        self.profile = profile
+        viewer = (try? JSONDecoder().decode(Viewer.self, from:UserDefaults.standard.data(forKey:"viewer." + profile) ?? Data())) ?? Viewer()
+    }
+    func persist() {
+        if let data = try? JSONEncoder().encode(viewer) { UserDefaults.standard.set(data,forKey:cache) }
+    }
+    func link() async {
+        do {
+            let link = try await cloud.createLoginLink()
+            code = link.code
+            defer { code = "" }
+            for _ in 0..<90 {
+                try await Task.sleep(for:.seconds(3))
+                if let account = try await cloud.linkedAccount(link.code) {
+                    try Task.checkCancellation()
+                    try SecretStore.save(account.token,account:"cloud." + profile)
+                    await load()
+                    return
+                }
+            }
+            notice = "Link expired. Try again."
+        } catch { if !Task.isCancelled { notice = "Couldn’t connect. Try again." } }
+    }
+    func disconnect() {
+        revision += 1
+        SecretStore.remove("cloud." + profile)
+        SecretStore.remove(feedKey)
+        SecretStore.remove("addon." + profile)
+        viewer = Viewer()
+        addons = []; links = [:]; catalogue = []; connected = false; notice = ""; persist()
+    }
+    func connect(_ text:String) async throws {
+        let current = revision
+        let input = text.trimmingCharacters(in:.whitespacesAndNewlines)
+        if TVFeed.source(input)?.lastPathComponent == "manifest.json" {
+            let addon = try await media.addon(input)
+            try Task.checkCancellation()
+            guard current == revision else { return }
+            try SecretStore.save(addon.transportUrl,account:"addon." + profile)
+            await load()
+        } else {
+            try await setFeed(input)
+        }
+    }
+    func setFeed(_ text:String) async throws {
+        let current = revision
+        let input = text.trimmingCharacters(in:.whitespacesAndNewlines)
+        guard let url = TVFeed.source(input) else { throw AppFailure(message:"Use an HTTPS feed.") }
+        let feed = try await media.decode(TVFeed.self,url:url,cachePolicy:.reloadIgnoringLocalCacheData)
+        let result = feed.catalogue()
+        guard !result.items.isEmpty else { throw AppFailure(message:"No compatible titles found.") }
+        try Task.checkCancellation()
+        guard current == revision else { return }
+        try SecretStore.save(input,account:feedKey)
+        accept(result)
+    }
+    private func accept(_ result: (items:[MediaItem], links:[String:URL])) {
+        links = result.links
+        catalogue = result.items + catalogue.filter { !$0.fromFeed }
+        notice = ""
+    }
+    func load() async {
+        guard !busy else { return }
+        busy = true
+        defer { busy = false }
+        notice = ""
+        let feed = SecretStore.read(feedKey)
+        #if DEBUG
+        if let test = ProcessInfo.processInfo.environment["BB_QA"], let url = TVFeed.source(test) {
+            if let items = try? await media.decode(TVFeed.self,url:url) { accept(items.catalogue()) }
+            return
+        }
+        #endif
+        if !feed.isEmpty {
+            do { try await setFeed(feed) } catch { notice = "Feed unavailable. Try Refresh." }
+        }
+        guard !Task.isCancelled else { return }
+        let key = token
+        connected = !key.isEmpty
+        if connected {
+            do {
+                async let sources = cloud.addons(key:key)
+                let remote = try await cloud.library(key:key)
+                guard key == token else { return }
+                viewer.merge(remote); persist()
+                let newAddons = try await sources
+                guard key == token else { return }
+                addons = newAddons
+                await flush()
+            } catch { notice = "Offline. Your library is saved on this TV." }
+        }
+        let manifest = SecretStore.read("addon." + profile)
+        if !manifest.isEmpty, let addon = try? await media.addon(manifest) {
+            guard key == token, !Task.isCancelled else { return }
+            addons.removeAll { $0.id == addon.id }
+            addons.insert(addon,at:0)
+        }
+        async let series = try? media.browse("series")
+        async let movies = try? media.browse("movie")
+        var featured = (await series ?? []).prefix(24).map { $0 }
+        featured += (await movies ?? []).prefix(24)
+        guard key == token else { return }
+        if !featured.isEmpty { catalogue = catalogue.filter(\.fromFeed) + featured }
+        if catalogue.isEmpty && notice.isEmpty { notice = "Couldn’t load titles. Try Refresh." }
+        let choices = addons.flatMap { a in (a.manifest.catalogs ?? []).map { CatalogChoice(addon:a,catalog:$0) } }
+        for choice in choices.filter(SportsPolicy.isLiveCatalog).prefix(6) {
+            let genre = choice.catalog.extra?.first { $0.name == "genre" }?.options?.first { $0.lowercased().contains("sport") } ?? ""
+            if let channels = try? await media.catalog(choice,genre:genre) {
+                guard key == token, !Task.isCancelled else { return }
+                for var channel in channels.prefix(150) where !catalogue.contains(where: { $0.id == channel.id }) {
+                    channel.sourceID = choice.addon.id
+                    channel.behaviorHints = MetadataHints(isLive:true)
+                    catalogue.append(channel)
+                }
+            }
+        }
+    }
+    func enriched(_ item:MediaItem) async -> MediaItem {
+        if item.fromFeed { return catalogue.first { $0.id == item.id } ?? item }
+        if item.live { return item }
+        return (try? await media.metadata(item)) ?? item
+    }
+    func streams(_ item:MediaItem, _ id:String) async -> [URL] {
+        if let local = links[id] { return [local] }
+        guard !item.fromFeed else { return [] }
+        var urls = [MediaStream]()
+        let candidates = addons.filter { $0.manifest.supports("stream",type:item.type,videoID:id) }
+        let preferred = candidates.filter { $0.id == item.sourceID }
+        for a in preferred + candidates.filter({ $0.id != item.sourceID }) {
+            if Task.isCancelled { break }
+            if let streams = try? await media.streams(manifest:a.transportUrl,type:item.type,videoID:id) {
+                urls += streams.filter { ($0.behaviorHints?.proxyHeaders?.request ?? [:]).isEmpty && $0.playableURL != nil }
+                if urls.contains(where:PlaybackEfficiencyPolicy.isNative) { break }
+            }
+        }
+        return PlaybackEfficiencyPolicy.candidates(StreamPolicy.candidates(urls)).compactMap(\.playableURL)
+    }
+    func toggle(_ item: MediaItem) {
+        let add = !viewer.saved.contains { $0.id == item.id }
+        viewer.saved.removeAll { $0.id == item.id }
+        if add { viewer.saved.insert(summary(item),at:0) }
+        if connected && !item.fromFeed && !item.live { viewer.edits[item.id] = add }
+        persist()
+        Task { await flush() }
+    }
+    private func summary(_ item:MediaItem) -> MediaItem {
+        MediaItem(id:item.id,type:item.type,name:item.name,poster:item.fromFeed ? nil : item.poster,
+                  genres:item.genres,sourceID:item.sourceID,behaviorHints:item.behaviorHints)
+    }
+    func progress(_ item:MediaItem, id:String, seconds:Double, duration:Double) {
+        guard !item.live, seconds.isFinite, seconds > 0, duration.isFinite, duration > 0 else { return }
+        let entry = WatchEntry(id:id,item:summary(item),videoID:id,label:item.name,seconds:seconds,duration:duration,updated:Date())
+        viewer.history.removeAll { $0.item.id == item.id }
+        viewer.history.insert(entry,at:0)
+        if connected && !item.fromFeed { viewer.pending.insert(item.id) }
+        persist()
+        Task { await flush() }
+    }
+    func flush() async {
+        guard connected, !sending else { return }
+        sending = true
+        defer { sending = false }
+        let key = token
+        while !key.isEmpty, key == token, !viewer.pending.isEmpty || !viewer.edits.isEmpty {
+            let entries = viewer.history.filter { viewer.pending.contains($0.item.id) }
+            let edits = viewer.edits
+            guard !entries.isEmpty || !edits.isEmpty else { return }
+            do {
+                try await cloud.save(key:key,entries:entries,bookmarks:viewer.saved.filter { edits[$0.id] == true },bookmarkChanges:edits)
+                guard key == token else { return }
+                for e in entries where viewer.history.contains(where: { $0.item.id == e.item.id && $0.updated == e.updated }) { viewer.pending.remove(e.item.id) }
+                for (id,value) in edits where viewer.edits[id] == value { viewer.edits[id] = nil }
+                persist()
+            } catch { notice = "Sync paused. Refresh to retry."; return }
+        }
+    }
+}

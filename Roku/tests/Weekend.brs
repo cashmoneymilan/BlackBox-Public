@@ -1,0 +1,33 @@
+sub Main()
+    data = ParseJson("{""items"":[]}")
+    data.items.push({id:"tt1486217:10:5",type:"series",title:"Episode 5",series:"Archer",season:10,episode:5,url:"https://video.invalid/5.mp4"})
+    data.items.push({id:"tt1486217:10:4",type:"series",title:"Dining with the Zarglorp",series:"Archer",season:10,episode:4,url:"https://video.invalid/4.mp4"})
+    data.items.push({id:"nfl",type:"live",title:"NFL Network",url:"https://video.invalid/nfl.m3u8"})
+    data.items.push({id:"nhl",type:"live",title:"NHL Network",url:"https://video.invalid/nhl.m3u8"})
+    data.items.push({id:"nfl",type:"live",title:"Duplicate",url:"https://video.invalid/nfl.m3u8"})
+    data.items.push({id:"reject",type:"live",title:"Invalid",url:"http://invalid"})
+    rows = catalogRows(data)
+    if rows.count() <> 4 then stop
+    episode = following(rows,rows[1])
+    if episode.id <> "tt1486217:10:5" then stop
+    if following(rows,episode) <> invalid then stop
+    viewer = {saved:{nfl:true},resumeAt:{},hidden:{},favorite:"Archer"}
+    viewer.resumeAt["tt1486217:10:4"] = 257
+    if shelfItems(rows,"Search","archer",viewer).count() <> 2 then stop
+    if shelfItems(rows,"Home","",viewer)[0].episode <> 4 then stop
+    if shelfItems(rows,"Library","",viewer).count() <> 2 then stop
+    if shelfItems(rows,"Pinned","",viewer)[0].id <> "nfl" then stop
+    if shelfItems(rows,"Live","",viewer).count() <> 2 then stop
+    viewer.hidden[episode.id] = true
+    if shelfItems(rows,"For You","",viewer).count() <> 0 then stop
+    guest = {saved:{},resumeAt:{},hidden:{},favorite:""}
+    if shelfItems(rows,"Library","",guest).count() <> 0 then stop
+    change = {id:"tt1486217",video:"tt1486217:10:4",kind:"series",title:"Archer",seconds:257,duration:1200,at:"2026-12-24T10:00:00Z"}
+    old = {_id:"tt1486217", _mtime:"2026-12-23T09:00:00Z",state:{watched:"keep",timeOffset:547000}}
+    revised = cloudProgress(change,old)
+    if revised.state.watched <> "keep" or revised.state.timeOffset <> 257000 then stop
+    if revised.state.video_id <> change.video then stop
+    revised._mtime = "2026-12-25T09:00:00Z"
+    if cloudProgress(change,revised) <> invalid then stop
+    print "PASS Roku weekend"
+end sub

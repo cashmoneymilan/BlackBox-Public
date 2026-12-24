@@ -1,0 +1,166 @@
+sub init()
+    m.top.functionName = "runRequest"
+end sub
+
+function fetchJSON(address as string, body = invalid as dynamic) as dynamic
+    if not safeAddress(address) then return invalid
+    req = CreateObject("roUrlTransfer")
+    port = CreateObject("roMessagePort")
+    req.setMessagePort(port)
+    req.SetCertificatesFile("common:/certs/ca-bundle.crt")
+    req.InitClientCertificates()
+    req.setUrl(address)
+    if body <> invalid
+        req.addHeader("Content-Type","application/json")
+        ok = req.asyncPostFromString(formatJson(body))
+    else
+        ok = req.asyncGetToString()
+    end if
+    if not ok then return invalid
+    event = wait(12000,port)
+    if type(event) <> "roUrlEvent"
+        req.asyncCancel()
+        return invalid
+    end if
+    if event.getResponseCode() <> 200 then return invalid
+    text = event.getString()
+    if len(text) > 8000000 then return invalid
+    return parseJson(text)
+end function
+
+function api(method as string, body as object) as dynamic
+    reply = fetchJSON("https://api.strem.io/api/" + method,body)
+    if type(reply) <> "roAssociativeArray" then return invalid
+    return reply.result
+end function
+
+function encode(value as string) as string
+    return CreateObject("roUrlTransfer").escape(value)
+end function
+
+sub runRequest()
+    req = m.top.request
+    outcome = {success:false}
+    if req.kind = "link"
+        data = fetchJSON("https://link.stremio.com/api/v2/create?type=Create")
+        if data <> invalid and data.result <> invalid and validLabel(data.result.code)
+            outcome = {success:true, code:data.result.code}
+        end if
+    else if req.kind = "poll"
+        data = fetchJSON("https://link.stremio.com/api/v2/read?type=Read&code=" + encode(req.code))
+        if data <> invalid and data.result <> invalid and validLabel(data.result.authKey)
+            account = api("loginWithToken",{type:"LoginWithToken",token:data.result.authKey})
+            if account <> invalid and validLabel(account.authKey) then outcome = {success:true,token:account.authKey}
+        end if
+    else if req.kind = "progress"
+        update = req.change
+        records = api("datastoreGet",{authKey:req.token,collection:"libraryItem",ids:[update.id],all:false})
+        if type(records) = "roArray"
+            existing = invalid
+            for each record in records
+                if record._id = update.id then existing = record
+            end for
+            change = cloudProgress(update,existing)
+            if change = invalid
+                outcome = {success:true}
+            else
+                saved = fetchJSON("https://api.strem.io/api/datastorePut",{authKey:req.token,collection:"libraryItem",changes:[change]})
+                if saved <> invalid and saved.error = invalid and saved.doesExist("result") then outcome = {success:true}
+            end if
+        end if
+    else if req.kind = "library"
+        addons = api("addonCollectionGet",{type:"AddonCollectionGet",authKey:req.token,update:true})
+        library = api("datastoreGet",{authKey:req.token,collection:"libraryItem",ids:[],all:true})
+        if addons <> invalid and type(library) = "roArray"
+            sources = []
+            channels = []
+            if type(addons.addons) = "roArray"
+                for each addon in addons.addons
+                    if safeAddress(addon.transportUrl) and right(addon.transportUrl,14) = "/manifest.json"
+                        base = left(addon.transportUrl,len(addon.transportUrl)-14)
+                        if addon.manifest <> invalid
+                            if type(addon.manifest.resources) = "roArray"
+                                for each resource in addon.manifest.resources
+                                    if type(resource) = "roAssociativeArray"
+                                        if resource.name = "stream" then sources.push(base)
+                                    else if resource = "stream"
+                                        sources.push(base)
+                                    end if
+                                end for
+                            end if
+                            if type(addon.manifest.catalogs) = "roArray" and channels.count() < 200
+                                for each cat in addon.manifest.catalogs
+                                    if cat.type = "tv" or cat.type = "channel"
+                                        result = fetchJSON(base + "/catalog/" + cat.type + "/" + encode(cat.id) + ".json")
+                                        if result <> invalid and type(result.metas) = "roArray"
+                                            for each channel in result.metas
+                                                if validLabel(channel.id) and validLabel(channel.name)
+                                                    channels.push({id:channel.id,type:"live",title:channel.name,label:channel.name,poster:channel.poster,description:"",provider:base,streamType:cat.type,cloud:true})
+                                                end if
+                                                if channels.count() >= 200 then exit for
+                                            end for
+                                        end if
+                                        exit for
+                                    end if
+                                end for
+                            end if
+                        end if
+                    end if
+                end for
+            end if
+            outcome = {success:true,library:library,sources:sources,channels:channels}
+        end if
+    else if req.kind = "search"
+        items = []
+        for each category in ["series","movie"]
+            data = fetchJSON("https://v3-cinemeta.strem.io/catalog/" + category + "/top/search=" + encode(req.query) + ".json")
+            if data <> invalid and type(data.metas) = "roArray"
+                for each item in data.metas
+                    if validLabel(item.id) and validLabel(item.name)
+                        items.push({id:item.id, type:category, label:item.name, title:item.name, poster:item.poster, description:item.description, cloud:true})
+                    end if
+                end for
+            end if
+        end for
+        outcome = {success:true,items:items}
+    else if req.kind = "episodes"
+        data = fetchJSON("https://v3-cinemeta.strem.io/meta/series/" + encode(req.row.id) + ".json")
+        if data <> invalid and data.meta <> invalid and type(data.meta.videos) = "roArray"
+            items = []
+            for each ep in data.meta.videos
+                if validNumber(ep.season) and validNumber(ep.episode) and validLabel(ep.id)
+                    if ep.season > 0
+                        label = "S" + ep.season.toStr() + " E" + ep.episode.toStr()
+                        if validLabel(ep.title) then label = label + "   " + ep.title
+                        items.push({id:ep.id, series:req.row.title, showId:req.row.id, type:"series",season:ep.season,episode:ep.episode,label:label,title:label,poster:ep.thumbnail,description:ep.description,cloud:true})
+                    end if
+                end if
+            end for
+            outcome = {success:items.count()>0,items:items}
+        end if
+    else if req.kind = "resolve"
+        row = req.row
+        sources = req.sources
+        category = row.type
+        if row.type = "live"
+            sources = [row.provider]
+            category = row.streamType
+        end if
+        for each base in sources
+            data = fetchJSON(base + "/stream/" + category + "/" + encode(row.id) + ".json")
+            if data <> invalid and type(data.streams) = "roArray"
+                for each stream in data.streams
+                    if safeAddress(stream.url)
+                        if stream.behaviorHints = invalid or stream.behaviorHints.proxyHeaders = invalid
+                            row.url = stream.url
+                            outcome = {success:true,row:row}
+                            exit for
+                        end if
+                    end if
+                end for
+            end if
+            if outcome.success then exit for
+        end for
+    end if
+    m.top.result = outcome
+end sub

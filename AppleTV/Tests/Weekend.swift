@@ -1,0 +1,40 @@
+import Foundation
+
+@main struct Weekend {
+    @MainActor static func main() throws {
+        let json = """
+        {"items":[
+          {"id":"tt1486217:10:5","type":"series","title":"Episode 5","series":"Archer","episode":5,"season":10,"url":"https://example.invalid/5.mp4"},
+          {"id":"tt1486217:10:4","type":"series","title":"Dining with the Zarglorp","series":"Archer","episode":4,"season":10,"url":"https://example.invalid/4.mp4"},
+          {"id":"nfl","type":"live","title":"NFL Network","url":"https://example.invalid/nfl.m3u8"},
+          {"id":"nfl","type":"live","title":"Repeat","url":"https://example.invalid/other.m3u8"},
+          {"id":"nhl","type":"live","title":"NHL Network","url":"https://example.invalid/nhl.m3u8"},
+          {"id":"bad","type":"live","title":"Insecure","url":"http://example.invalid/unsafe.m3u8"}
+        ]}
+        """
+        let feed = try JSONDecoder().decode(TVFeed.self, from:Data(json.utf8)).catalogue()
+        precondition(feed.items.count == 3 && feed.links.count == 4)
+        precondition(feed.items.filter(\.live).count == 2)
+        precondition(feed.links["feed:nfl"]?.lastPathComponent == "nfl.m3u8")
+        let series = feed.items[0]
+        precondition(series.videos?.first?.episode == 4)
+        precondition(EpisodePolicy.next(in:series,after:"feed:tt1486217:10:4")?.episode == 5)
+        precondition(EpisodePolicy.next(in:series,after:"feed:tt1486217:10:5") == nil)
+        let archive:[String:Any] = ["_id":"tt1486217","type":"series","name":"Archer","removed":false,
+            "_mtime":"2026-12-01T12:30:00.000Z",
+            "state":["video_id":"tt1486217:10:4","timeOffset":540000,"duration":1200000]]
+        var viewer = Viewer()
+        viewer.merge([archive])
+        precondition(viewer.recent.first?.name == "Archer" && viewer.history.first?.seconds == 540)
+        viewer.history[0].seconds = 310
+        viewer.history[0].updated = Date(timeIntervalSince1970:1_800_000_000)
+        viewer.pending.insert("tt1486217")
+        viewer.merge([archive])
+        precondition(viewer.history.first?.seconds == 310 && viewer.pending.contains("tt1486217"))
+        viewer.hidden.insert(series.id)
+        let restored = try JSONDecoder().decode(Viewer.self,from:JSONEncoder().encode(viewer))
+        precondition(restored.picks(feed.items).isEmpty)
+        precondition(Viewer().recent.isEmpty && Viewer().saved.isEmpty && Viewer().picks(feed.items).count == 1)
+        print("PASS TV feed, two live sources, episode order, finale, sync conflict, persisted picks and guest isolation")
+    }
+}
