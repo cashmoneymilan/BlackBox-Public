@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 
 struct MediaItem: Codable, Identifiable, Hashable {
     let id: String
@@ -926,4 +927,20 @@ struct AnimeInfo:Codable,Hashable {
     var id:Int
     var aliases:[String]
     var tags:[String]
+}
+
+/// The parent has already removed the measured toolbar and window title bar.
+enum MatchLayout {
+    static func tile(_ index:Int, count:Int, size:CGSize) -> CGRect {
+        let gap:CGFloat=8
+        guard count>1 else { return CGRect(origin:.zero,size:size) }
+        let w=max(0,size.width-gap), h=max(0,size.height-gap)
+        if count==3 {
+            let hero=(w*0.66).rounded(.down)
+            if index==0 {return CGRect(x:0,y:0,width:hero,height:size.height)}
+            return CGRect(x:hero+gap,y:index==1 ? 0:h/2+gap,width:w-hero,height:h/2)
+        }
+        return CGRect(x:index%2==0 ? 0:w/2+gap,y:index<2 ? 0:h/2+gap,
+                      width:w/2,height:count==2 ? size.height:h/2)
+    }
 }

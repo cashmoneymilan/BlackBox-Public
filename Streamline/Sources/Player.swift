@@ -1088,6 +1088,30 @@ struct NativeVideoSurface: UIViewControllerRepresentable {
     }
     static func dismantleUIViewController(_ view:AVPlayerViewController,coordinator:()) { /* Playback ownership stays with PlayerController during PiP. */ }
 }
+/// Let the presenting scene finish changing size before revealing the controls.
+/// A denied rotation must never strand the user behind the transition.
+struct PlayerEntrance: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @State private var ready = false
+    func body(content: Content) -> some View {
+        content.overlay {
+            if !ready {
+                GeometryReader { proxy in
+                    Color.black.ignoresSafeArea()
+                        .task(id: proxy.size) {
+                            let size = proxy.size
+                            if UIDevice.current.userInterfaceIdiom == .phone,
+                               !PlayerOrientationPolicy.isLarge(size), size.width < size.height {
+                                try? await Task.sleep(for:.milliseconds(800))
+                            }
+                            guard !Task.isCancelled else {return}
+                            withAnimation(reduced ? nil : .easeOut(duration:0.15)) {ready=true}
+                        }
+                }.allowsHitTesting(false).accessibilityHidden(true)
+            }
+        }
+    }
+}
 @MainActor enum PlayerOrientation {
     private static var playerIsLarge:Bool?
     private static var activeScene:UIWindowScene? {
@@ -1252,6 +1276,7 @@ struct PlayerScreen: View {
             .onChange(of:geometry.size) { _, _ in PlayerOrientation.sizeChanged() }
           }.ignoresSafeArea()
         }
+        .modifier(PlayerEntrance())
         .statusBarHidden(true).persistentSystemOverlays(.hidden)
         .foregroundStyle(.white).tint(.white)
         .onAppear {
@@ -1268,11 +1293,6 @@ struct PlayerScreen: View {
                 try? await Task.sleep(for:.seconds(2)); controller.debugCastPreview("Living Room TV")
             }
             #endif
-            if UIDevice.current.userInterfaceIdiom == .phone {
-                try? await Task.sleep(for:.milliseconds(550))
-                guard !Task.isCancelled else { return }
-                PlayerOrientation.enterPlayer()
-            }
             await loadSubtitles()
         }
         .onChange(of: controller.playing) { _, playing in if playing { scheduleHide() } else { controls = true } }

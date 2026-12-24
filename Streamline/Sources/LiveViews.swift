@@ -17,7 +17,7 @@ struct LiveView: View {
             ScrollView {
                 VStack(alignment:.leading,spacing:layout.sectionSpacing(24)) {
                     PageHeading(title:"Live").pageInset(layout,-1)
-                    sportChips.pageInset(layout,-1)
+                    sportChips.padding(.horizontal,-layout.pagePadding)
                     let live=filtered(store.live),later=filtered(store.today)
                     if store.loading && store.live.isEmpty && store.today.isEmpty {ProgressView().frame(maxWidth:.infinity).padding(.top,60).accessibilityLabel("Loading live matches")}
                     else if let error=store.error,store.live.isEmpty {StatusCard(title:"Live listings didn’t load",detail:error,symbol:"wifi.exclamationmark") {Task {await store.load(force:true)}}}
@@ -45,7 +45,7 @@ struct LiveView: View {
                     }
                     Text("Listings and streams come from ppv.st. Streams play in BlackBox’s web player.").font(.footnote).foregroundStyle(.white.opacity(0.35))
                 }.pageInset(layout).padding(.bottom,24)
-            }.fullBleed().background(.black).toolbar(.hidden,for:.navigationBar)
+            }.fullBleed().accountRail(side).background(.black).toolbar(.hidden,for:.navigationBar)
             .refreshable {await store.load(force:true)}
             .task {await store.load()}
         }
@@ -65,7 +65,7 @@ struct LiveView: View {
                         .frame(minHeight:44).contentShape(Capsule())
                     }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
                 }
-            }.pageInset(layout)
+            }.padding(.horizontal,layout.pagePadding)
         }.scrollIndicators(.hidden)
     }
 }
@@ -191,6 +191,7 @@ struct LivePlayerScreen: View {
         .animation(.easeOut(duration:0.2),value:shown)
         .animation(.easeOut(duration:0.2),value:tile?.notice)
         .environment(\.colorScheme,.dark)
+        .modifier(PlayerEntrance())
         .statusBarHidden(true).persistentSystemOverlays(.hidden)
         .background {
             GeometryReader { geometry in

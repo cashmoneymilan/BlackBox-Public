@@ -21,6 +21,9 @@ extension EnvironmentValues {
 }
 // Backgrounds, artwork and shelves run under the column; text and controls use `pageInset`/`BBLayout.padLeading`.
 // Read once around the TabView: inside a tab the side column is already taken out, so it reads as zero.
+extension EdgeInsets {
+    var hasPhoneRail:Bool { UIDevice.current.userInterfaceIdiom == .phone && max(leading,trailing) >= 44 }
+}
 struct BBSideColumn: ViewModifier {
     func body(content:Content) -> some View {
         GeometryReader { geometry in content.environment(\.sideInsets,EdgeInsets(top:0,leading:geometry.safeAreaInsets.leading,bottom:0,trailing:geometry.safeAreaInsets.trailing)) }
@@ -28,6 +31,17 @@ struct BBSideColumn: ViewModifier {
 }
 extension View {
     func sideColumn() -> some View {modifier(BBSideColumn())}
+    func accountRail(_ side:EdgeInsets) -> some View {
+        overlay {
+            if side.hasPhoneRail {
+                GeometryReader { geo in
+                    ProfileButton()
+                        .position(x:side.leading>side.trailing ? side.leading/2 : geo.size.width-side.trailing/2,
+                                  y:geo.size.height/3)
+                }.ignoresSafeArea(.container,edges:.horizontal)
+            }
+        }
+    }
     func fullBleed() -> some View {ignoresSafeArea(.container,edges:.horizontal)}
     func pageInset(_ layout:BBLayout,_ sign:CGFloat = 1) -> some View {padding(.leading,sign*layout.padLeading).padding(.trailing,sign*layout.padTrailing)}
 }
@@ -173,7 +187,7 @@ struct PageHeading: View {
     private var even:CGFloat {max(side.leading,side.trailing)}
     private var layout:BBLayout {BBLayout(regular:horizontalSizeClass == .regular,side:side)}
     let title:String
-    var body: some View { HStack { Text(title).font(.system(size:34,weight:.bold)); Spacer(); ProfileButton() }.pageInset(layout).padding(.top,12).padding(.bottom,12) }
+    var body: some View { HStack { Text(title).font(.system(size:34,weight:.bold)); Spacer(); if !side.hasPhoneRail {ProfileButton()} }.pageInset(layout).padding(.top,12).padding(.bottom,12) }
 }
 struct PosterCard: View {
     let item:MediaItem
@@ -261,7 +275,7 @@ struct DiscoverView: View {
                         if !library.bookmarks.isEmpty { PosterShelf(title:"Your Watchlist",items:library.bookmarks) }
                         ForEach(feed.shelves.filter {$0.id != "personal"}) { shelf in PosterShelf(title:shelf.title,items:shelf.items) }
                     }.padding(.bottom,30)
-                }.ignoresSafeArea(.container,edges:[.top,.horizontal]).background(.black).overlay(alignment:.top) { StatusScrim(height:geometry.safeAreaInsets.top) }.toolbar(.hidden,for:.navigationBar).refreshable { await load(refresh:true) }
+                }.ignoresSafeArea(.container,edges:[.top,.horizontal]).accountRail(side).background(.black).overlay(alignment:.top) { StatusScrim(height:geometry.safeAreaInsets.top) }.toolbar(.hidden,for:.navigationBar).refreshable { await load(refresh:true) }
             }.task(id:HomeFeedPolicy.key(history:library.history,bookmarks:library.bookmarks,revision:taste.revision)) { await load() }
         }
     }
@@ -327,7 +341,7 @@ struct SearchView: View {
                         }.padding(.horizontal,16).frame(height:48).background(.ultraThinMaterial,in:Capsule()).pageInset(layout).padding(.bottom,8)
                     }
                 }.padding(.bottom,30)
-            }.fullBleed().background(.black).toolbar(.hidden,for:.navigationBar).scrollDismissesKeyboard(.interactively)
+            }.fullBleed().accountRail(side).background(.black).toolbar(.hidden,for:.navigationBar).scrollDismissesKeyboard(.interactively)
                 .task { if pool.isEmpty { async let s = library.api.browse("series"); async let m = library.api.browse("movie"); pool = (try? await Array(s.prefix(30)) + Array(m.prefix(30))) ?? [] } }
                 .task(id:query) { guard !query.isEmpty else { results = [];loading = false;error = nil;return }; try? await Task.sleep(for:.milliseconds(350)); guard !Task.isCancelled else { return }; await search() }
         }
@@ -369,11 +383,11 @@ struct LibraryView: View {
                     if tab == "Downloads" {DownloadsView().pageInset(layout)}
                     else {
                         if !library.continueWatching.isEmpty {ContinueShelf()}
-                        if library.bookmarks.isEmpty {ContentUnavailableView("Your Watchlist Is Empty",systemImage:"rectangle.stack",description:Text("Save shows and movies with the + button."))}
+                        if library.bookmarks.isEmpty {ContentUnavailableView("Your Watchlist Is Empty",systemImage:"rectangle.stack",description:Text("Save shows and movies with the + button.")).pageInset(layout)}
                         else {LazyVGrid(columns:layout.posterColumns,spacing:layout.regular ? 16 : 20) {ForEach(library.bookmarks) {item in NavigationLink {DetailView(item:item)} label: {PosterCard(item:item,showTitle:true)}.buttonStyle(.plain)}}.pageInset(layout)}
                     }
-                }.padding(.bottom,30)}.fullBleed()
-            }.background(.black).toolbar(.hidden,for:.navigationBar)
+                }.padding(.bottom,30)}
+            }.fullBleed().accountRail(side).background(.black).toolbar(.hidden,for:.navigationBar)
         }
     }
 }
@@ -602,7 +616,7 @@ struct DownloadsView: View {
     }
     var body: some View {
         VStack(alignment:.leading,spacing:20) {
-            HStack { Text("On this iPhone").font(.title2.bold()); Spacer(); Button { importFile = true } label: { Image(systemName:"folder.badge.plus").frame(width:44,height:44) }.accessibilityLabel("Import video") }
+            HStack { Text(UIDevice.current.userInterfaceIdiom == .pad ? "On this iPad" : "On this iPhone").font(.title2.bold()); Spacer(); Button { importFile = true } label: { Image(systemName:"folder.badge.plus").frame(width:44,height:44) }.accessibilityLabel("Import video") }
             if downloads.items.isEmpty { ContentUnavailableView("Watch anywhere",systemImage:"arrow.down.circle",description:Text("Download an episode or movie to keep it here for offline viewing.")) }
             ForEach(groups) { group in
                 NavigationLink { DownloadEpisodesView(group:group) } label: {

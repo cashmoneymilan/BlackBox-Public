@@ -118,7 +118,7 @@ struct ForYouView: View {
                         Button("Reset this request") {store.refresh(library,newConversation:true)}.frame(maxWidth:.infinity)
                     }
                 }.pageInset(layout).padding(.bottom,24).modifier(BBReadableColumn(regular:layout.regular))
-            }.fullBleed().scrollDismissesKeyboard(.interactively)
+            }.fullBleed().accountRail(side).scrollDismissesKeyboard(.interactively)
                 .safeAreaInset(edge:.bottom,spacing:0) {composer}
                 .background(Theme.background).toolbar(.hidden,for:.navigationBar)
                 .task {store.startIfNeeded(library)}

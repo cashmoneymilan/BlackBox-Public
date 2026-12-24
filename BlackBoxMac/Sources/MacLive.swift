@@ -154,6 +154,7 @@ struct MacEmbedPlayer:View {
     @State private var options=false
     @State private var lastReveal=Date.distantPast
     @State private var monitor:Any?
+    @State private var expanded:UUID?
     private var multi:Bool {embed.tiles.count>1}
     private var soundTile:LiveEmbed.Tile? {embed.tiles.first {$0.id==embed.audio} ?? embed.tiles.first}
     private var shown:Bool {visible || controls.paused || options || multi}
@@ -162,11 +163,19 @@ struct MacEmbedPlayer:View {
             let fullScreen=NSApp.keyWindow?.styleMask.contains(.fullScreen) ?? false
             ZStack {
                 Color.black
-                layout(in:CGSize(width:geometry.size.width-(multi ? 16 : 0),height:geometry.size.height-(multi ? 72 : 0)))
-                    .padding(multi ? 8 : 0).padding(.top,multi ? 56 : 0)
+                VStack(spacing:0) {
+                    if multi {header.padding(.top,fullScreen ? 0 : 22)}
+                    GeometryReader { stage in
+                        layout(in:stage.size)
+                    }.padding(multi ? 8 : 0)
+                }
                 ZStack {
                     if shown || !visible && controls.paused {
-                        VStack(spacing:0) {header.padding(.top,fullScreen ? 0 : 22);Spacer(minLength:0);if visible || controls.paused {footer}}
+                        VStack(spacing:0) {
+                            if !multi {header.padding(.top,fullScreen ? 0 : 22)}
+                            Spacer(minLength:0)
+                            if visible || controls.paused {footer}
+                        }
                         if !multi && soundTile?.current != nil {transport}
                     }
                 }.opacity(shown ? 1 : 0).animation(.easeOut(duration:0.2),value:shown)
@@ -176,14 +185,21 @@ struct MacEmbedPlayer:View {
             }
         }
         .background(Color.black.ignoresSafeArea()).environment(\.colorScheme,.dark)
-        .task {await store.load()}
+        .onChange(of: embed.tiles.map(\.id)) { _,ids in if ids.count < 2 || !ids.contains(where: {$0 == expanded}) {expanded=nil} }
+        .task {if !ProcessInfo.processInfo.arguments.contains("--sports-layout-demo") {await store.load()}}
         .onAppear {
             reveal()
             monitor=NSEvent.addLocalMonitorForEvents(matching:[.mouseMoved,.leftMouseDown,.keyDown]) {event in
                 if event.type == .keyDown {
+                    if multi, event.modifierFlags.intersection([.command,.control,.option]).isEmpty,
+                       let key=event.charactersIgnoringModifiers,let n=Int(key),n>0,n<=embed.tiles.count {
+                        let id=embed.tiles[n-1].id
+                        if expanded != nil { expanded=id }
+                        embed.audio=id; reveal(); return nil
+                    }
                     switch event.keyCode {
                     case 49:controls.toggle(soundTile?.id);reveal();return nil
-                    case 53:if options {options=false} else {embed.close()};return nil
+                    case 53:if options {options=false} else if expanded != nil {expanded=nil} else {embed.close()};return nil
                     default:return event
                     }
                 }
@@ -258,26 +274,23 @@ struct MacEmbedPlayer:View {
             }.padding(.horizontal,8).frame(height:44)
         }.padding(6).frame(width:300)
     }
-    @ViewBuilder private func layout(in size:CGSize)->some View {
-        let tiles=embed.tiles,gap:CGFloat=8
-        switch tiles.count {
-        case 0:Color.clear
-        case 1:tileView(tiles[0])
-        case 2:HStack(spacing:gap) {tileView(tiles[0]);tileView(tiles[1])}
-        case 3:
-            HStack(spacing:gap) {
-                tileView(tiles[0]).frame(width:(size.width-gap)*0.66)
-                VStack(spacing:gap) {tileView(tiles[1]);tileView(tiles[2])}
+    // Preserve each WebKit surface when a game is added, removed, or expanded.
+    private func layout(in size:CGSize)->some View {
+        let tiles=embed.tiles
+        return ZStack(alignment:.topLeading) {
+            ForEach(tiles) { tile in
+                let i=tiles.firstIndex(where:{$0.id==tile.id}) ?? 0
+                let big=expanded==tile.id
+                let rect=MatchLayout.tile(i, count:big ? 1 : tiles.count, size:size)
+                let hidden=expanded != nil && !big
+                MacLiveTile(tile:tile,multi:multi,hasSound:embed.audio==tile.id,expanded:big) {
+                    embed.audio=tile.id
+                    expanded=big ? nil : tile.id
+                }
+                .frame(width:rect.width,height:rect.height).offset(x:rect.minX,y:rect.minY)
+                .opacity(hidden ? 0:1).allowsHitTesting(!hidden).accessibilityHidden(hidden)
             }
-        default:
-            VStack(spacing:gap) {
-                HStack(spacing:gap) {tileView(tiles[0]);tileView(tiles[1])}
-                HStack(spacing:gap) {tileView(tiles[2]);tileView(tiles[3])}
-            }
-        }
-    }
-    private func tileView(_ tile:LiveEmbed.Tile)->some View {
-        MacLiveTile(tile:tile,multi:multi,hasSound:embed.audio==tile.id)
+        }.frame(width:size.width,height:size.height,alignment:.topLeading)
     }
 }
 
@@ -287,6 +300,8 @@ private struct MacLiveTile:View {
     let tile:LiveEmbed.Tile
     let multi:Bool
     let hasSound:Bool
+    let expanded:Bool
+    let toggleSize:()->Void
     @ObservedObject private var embed=LiveEmbed.shared
     @State private var hover=false
     var body:some View {
@@ -311,7 +326,7 @@ private struct MacLiveTile:View {
                     Button("Check Again") {embed.load(tile.id)}.buttonStyle(BBSoftButton()).padding(.top,4)
                 }.padding(20).frame(maxWidth:.infinity,maxHeight:.infinity)
             }
-            if multi {bar.opacity(hover || !hasSound ? 1 : 0.0001)}
+            if multi {bar.opacity(hover || tile.current == nil ? 1 : 0).allowsHitTesting(hover || tile.current == nil)}
             if let notice=tile.notice {
                 Text(notice).font(.system(size:12,weight:.medium)).foregroundStyle(.white).padding(.horizontal,12).frame(height:30)
                     .background(BB.menuFill.opacity(0.95),in:Capsule()).overlay(Capsule().strokeBorder(.white.opacity(0.12),lineWidth:0.5))
@@ -334,7 +349,7 @@ private struct MacLiveTile:View {
                 }
             }
             barButton(hasSound ? "speaker.wave.2.fill" : "speaker.slash",hasSound ? "Has the sound" : "Play this one's sound",tint:hasSound ? Theme.accentSoft : .white) {embed.audio=tile.id}
-            barButton("arrow.up.left.and.arrow.down.right","Make this one big") {embed.promote(tile.id)}
+            barButton(expanded ? "arrow.down.right.and.arrow.up.left":"arrow.up.left.and.arrow.down.right",expanded ? "Return to grid":"Expand match",toggleSize)
             barButton("xmark","Close this match") {embed.remove(tile.id)}
         }.foregroundStyle(.white).padding(.horizontal,10).frame(height:38)
         .background(LinearGradient(colors:[.black.opacity(0.85),.black.opacity(0)],startPoint:.top,endPoint:.bottom))

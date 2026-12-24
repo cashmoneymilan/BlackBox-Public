@@ -104,6 +104,14 @@ struct MacRoot:View {
             if MacScreenRoute.screen=="sidebar-anim" {try? await Task.sleep(for:.seconds(8));toggleSidebar()}
             if MacScreenRoute.screen=="live-player" {for _ in 0..<40 where LiveStore.shared.live.isEmpty {await LiveStore.shared.load();try? await Task.sleep(for:.milliseconds(500))};if let match=LiveStore.shared.live.first {LiveEmbed.shared.open(match)}}
             if MacScreenRoute.screen.hasPrefix("live-match=") || MacScreenRoute.screen.hasPrefix("live-controls=") {let name=String(MacScreenRoute.screen.split(separator:"=").last ?? "");for _ in 0..<40 where LiveStore.shared.live.isEmpty {await LiveStore.shared.load(force:true);try? await Task.sleep(for:.milliseconds(500))};if let match=LiveStore.shared.live.first(where:{$0.title.contains(name)}) {LiveEmbed.shared.open(match)}}
+            if ProcessInfo.processInfo.arguments.contains("--sports-layout-demo"),
+               let port=ProcessInfo.processInfo.environment["BLACKBOX_GRID_PORT"].flatMap(UInt16.init) {
+                for (index,name) in ["Vision · Replay","Desire Path · Shortcuts","Desire Path · Park","Vision · The Architect"].enumerated() {
+                    let url="http://127.0.0.1:\(port)/tile\(index).html"
+                    let feed=StreamedStream(id:name,streamNo:1,embedUrl:url,source:"Local",viewers:nil)
+                    LiveEmbed.shared.add(StreamedMatch(id:name,title:name,category:"football",date:0,alwaysLive:true,embeds:[feed]))
+                }
+            }
             if MacScreenRoute.screen.hasPrefix("multiview-") {for _ in 0..<40 where LiveStore.shared.live.count<4 {await LiveStore.shared.load(force:true);try? await Task.sleep(for:.milliseconds(500))};for match in LiveStore.shared.live.prefix(Int(MacScreenRoute.screen.dropFirst(10)) ?? 2) {LiveEmbed.shared.add(match)}}
             if let path=ProcessInfo.processInfo.arguments.first(where:{$0.hasPrefix("--mac-play=")})?.dropFirst(11) {playback.play(PlaybackRequest(title:"Player Test Pattern",videoID:"mac-test",streams:[],localURL:URL(fileURLWithPath:String(path))))}
             if (ProcessInfo.processInfo.arguments.contains("--controls-demo") || ProcessInfo.processInfo.arguments.contains("--skip-demo") || ProcessInfo.processInfo.arguments.contains("--skip-auto-demo")),let url=Bundle.main.url(forResource:"Demo",withExtension:"mkv") {playback.play(PlaybackRequest(title:"Public playback verification",videoID:"mac-test",streams:[],localURL:url))}

@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 @main struct SportsTests {
     static func main() throws {
         var passed = 0
@@ -59,6 +60,14 @@ import Foundation
         let countries=(0..<20).map {choice("Other country \($0)",options:["Sport"])} + [choice("United Kingdom",options:["Sport"]),choice("Spain",options:["Sport"])]
         try check(SportsPolicy.requests(countries,league:.premier).first?.choice.catalog.name=="United Kingdom","UK catalogue survives the request cap for Premier League")
         try check(SportsPolicy.requests(countries,league:.laLiga).first?.choice.catalog.name=="Spain","Spanish catalogue is prioritized for LaLiga")
+        for count in 1...4 {
+            for size in [CGSize(width:900,height:540), CGSize(width:1440,height:872), CGSize(width:1920,height:1080)] {
+                let frames = (0..<count).map { MatchLayout.tile($0,count:count,size:size) }
+                let stage = CGRect(origin:.zero,size:size)
+                try check(frames.allSatisfy { !$0.isEmpty && stage.contains($0) }, "Every match stays inside its stage")
+                try check(frames.indices.allSatisfy { i in frames.prefix(i).allSatisfy { !$0.intersects(frames[i]) } }, "Match scoreboards stay clear")
+            }
+        }
         print("\(passed) sports checks passed")
     }
 }

@@ -99,6 +99,14 @@ enum StreamedAPI {
     @Published var error:String?
     private var loaded=Date.distantPast
     func load(force:Bool=false) async {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("--sports-layout-demo") {
+            live=["NFL Network", "NHL Network", "Tennis Channel"].enumerated().map { i, name in
+                StreamedMatch(id:name,title:name,category:["nfl","hockey","tennis"][i],date:0,alwaysLive:true,embeds:[])
+            }
+            return
+        }
+        #endif
         guard force || Date().timeIntervalSince(loaded)>90,!loading else {return}
         loading=true;defer {loading=false}
         do {
