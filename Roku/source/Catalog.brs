@@ -113,3 +113,75 @@ function cloudProgress(change as object, remote as dynamic) as dynamic
     row._mtime = change.at
     return row
 end function
+
+function catalogTitle(item as object, category as string) as object
+    info = []
+    if validLabel(item.releaseInfo) then info.push(item.releaseInfo)
+    if validLabel(item.runtime) then info.push(item.runtime)
+    if type(item.genres) = "roArray"
+        genres = []
+        for each genre in item.genres
+            if validLabel(genre) then genres.push(genre)
+            if genres.count() = 3 then exit for
+        end for
+        if genres.count() > 0 then info.push(genres.join(" · "))
+    end if
+    if validLabel(item.imdbRating) then info.push("IMDb " + item.imdbRating)
+    return {id:item.id,type:category,label:item.name,title:item.name,poster:item.poster,description:item.description,cloud:true,background:item.background,logo:item.logo,meta:info.join("     ")}
+end function
+
+function seasonNumbers(items as object) as object
+    numbers = []
+    seen = {}
+    for each item in items
+        if validNumber(item.season) and seen[item.season.toStr()] = invalid
+            numbers.push(item.season)
+            seen[item.season.toStr()] = true
+        end if
+    end for
+    numbers.sort()
+    return numbers
+end function
+
+function episodesIn(items as object, number as integer) as object
+    episodes = []
+    for each item in items
+        if item.season = number then episodes.push(item)
+    end for
+    episodes.sortBy("episode")
+    return episodes
+end function
+
+function channelGroup(row as object) as string
+    if validLabel(row.sport) then return row.sport
+    label = lcase(row.label)
+    for each pair in [["nfl","NFL"],["nba","Basketball"],["nhl","Hockey"],["tennis","Tennis"],["cricket","Cricket"],["willow","Cricket"],["soccer","Football"],["football","Football"],["fight","Fights"],["ufc","Fights"]]
+        if instr(1,label,pair[0]) > 0 then return pair[1]
+    end for
+    return "Other"
+end function
+
+function shelfGroup(title as string, entries as object, wide = false as boolean) as object
+    return {name:title,items:entries,wide:wide}
+end function
+
+function homeShelves(rows as object, series as object, movies as object, state as object) as object
+    resume = []
+    watchlist = []
+    for each row in rows
+        if row.type <> "live"
+            if state.resumeAt[row.id] <> invalid or validLabel(row.lastEpisode) then resume.push(row)
+            if state.saved[row.id] = true or row.bookmarked = true then watchlist.push(row)
+        end if
+    end for
+    rails = []
+    if resume.count() > 0 then rails.push(shelfGroup("Continue Watching",resume,true))
+    picks = shelfItems(rows,"For You","",state)
+    if picks.count() > 0 then rails.push(shelfGroup("For You",picks))
+    if series.count() > 0 then rails.push(shelfGroup("Worth a Look",series))
+    if movies.count() > 0 then rails.push(shelfGroup("Movies",movies))
+    live = shelfItems(rows,"Live","",state)
+    if live.count() > 0 then rails.push(shelfGroup("On Now",live,true))
+    if watchlist.count() > 0 then rails.push(shelfGroup("Watchlist",watchlist))
+    return rails
+end function

@@ -9,5 +9,5 @@ if [[ ! -x "$tools/bsc" || ! -x "$tools/brs" ]]; then
     npm install --prefix "$PWD/build/roku-tools" --no-save brighterscript@0.73.10 brs@0.45.0
 fi
 "$tools/brs" -r Roku Roku/source/Catalog.brs Roku/tests/Weekend.brs
-"$tools/bsc" --rootDir Roku --outFile build/tv-checks/BlackBox-Roku.zip --no-project
+"$tools/bsc" --rootDir Roku --outFile build/tv-checks/BlackBox-Roku.zip --no-project --files 'manifest' 'source/**/*' 'components/**/*' 'images/**/*' 'fonts/**/*'
 unzip -tq build/tv-checks/BlackBox-Roku.zip

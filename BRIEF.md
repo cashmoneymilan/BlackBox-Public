@@ -1,15 +1,15 @@
 # BlackBox
 
 ## Goal
-Keep the weekend's matches in view on Mac and make an episode easy to pick up on another screen. Preserve existing accounts, signing identities, downloads and the Retro interface.
+Keep weekend matches in view on Mac and make a show easy to pick up on another screen. Preserve accounts, signing identities, downloads and the [Retro interface](DESIGN.md).
 
 ## Status
-[1.9.1 preview](https://github.com/cashmoneymilan/BlackBox-Public/releases/tag/v1.9.1-preview.1) is public on `weekend-tv-preview`. Stable 1.9.0 is unchanged. The Mac DMG passed notarization, mounting and signature checks. The iOS and tvOS IPAs need signing. The Roku 1.0.1 ZIP passed packaging and logic checks. A 3830CA installed it in an empty developer slot and rendered the source setup screen. All five published files matched after anonymous download.
+The [TV update](https://github.com/cashmoneymilan/BlackBox-Public/releases/tag/v1.9.1-preview.2) targets Roku 1.0.4 and Apple TV 1.9.1 build 40 on weekend-tv-preview. The [original preview](https://github.com/cashmoneymilan/BlackBox-Public/releases/tag/v1.9.1-preview.1) has the Mac and iOS downloads. Stable 1.9.0 is unchanged.
 
-Mac and Apple TV simulator showed four moving local clips. The simulator handed off sound selection and restored the same players after expansion. A local episode-length stream, real audio, linked accounts and playback on physical TVs remain unverified. The folded phone, regular phone and iPad simulator checks used an isolated identity. See [verification](VERIFICATION.md).
+A Roku 3830CA installed 1.0.4 in place. The linked library and uncropped artwork rendered. An instrumented navigation run selected Archer S10 E4. Apple TV simulator checks covered the six browsing screens and four local videos with sound selection, expansion and restore. The tvOS package needs signing and provisioning. See [verification](VERIFICATION.md).
 
 ## Decisions
-Keep direct media sources user-supplied. Apple TV supports up to four simultaneous players. Roku uses one player with pinned channel switching. No private configuration or personal videos ship. See [setup](TV.md).
+Use the original launcher icon, Inter and Android TV’s navigation and episode layout. Hold a single splash during Roku startup. Keep user sources and footage private. Apple TV supports up to four players. Roku uses one player and pinned switching. See [setup](TV.md).
 
 ## Parked
-Hardware login and playback, sync conflicts across real devices, long sports sessions, captions, HDR, live recovery and launch footage. Verify before promoting a stable release.
+Physical Apple TV pairing, real source playback, cross-device progress, cold launch recording, long sports sessions, captions, HDR, live recovery and launch footage. Verify before promoting a stable release.

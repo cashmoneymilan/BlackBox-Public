@@ -11,7 +11,9 @@ struct TitleView: View {
     var history:WatchEntry? { library.viewer.history.first { $0.item.id == item.id } }
     var saved:Bool { library.viewer.saved.contains { $0.id == item.id } }
     var episodes:[Episode] { (item.videos ?? []).filter { ($0.season ?? 1) > 0 } }
+    @State private var highlighted:String?
     var firstID:String {
+        if let highlighted, episodes.contains(where:{ $0.id == highlighted && ($0.season ?? 1) == season }) { return highlighted }
         if let selected = episodes.first(where: { $0.season == season }),
            !episodes.contains(where:{ $0.season == season && $0.id == history?.videoID }) {
             return selected.id
@@ -28,60 +30,83 @@ struct TitleView: View {
         if let last = history, last.videoID == firstID, !ContinueWatchingPolicy.finished(last) { return "Resume" + name }
         return "Play" + name
     }
+    var automatic = false
+    @FocusState private var selected:String?
     var body:some View {
-        ZStack(alignment:.topLeading) {
-            TV.background
-            Artwork(item:item).frame(height:850)
-            LinearGradient(colors:[TV.background,TV.background.opacity(0.85),.clear],startPoint:.leading,endPoint:.trailing)
-            LinearGradient(colors:[.clear,TV.background],startPoint:.top,endPoint:.center)
-            ScrollView {
-                VStack(alignment:.leading,spacing:32) {
-                    Text(item.type.uppercased()).font(.system(size:21,weight:.semibold)).foregroundStyle(TV.soft)
-                    Text(item.name).font(.system(size:52,weight:.bold))
-                    Text(item.description ?? "").font(.system(size:26)).lineLimit(3).frame(maxWidth:960,alignment:.leading)
-                    HStack(spacing:32) {
-                        Button(action) { play(firstID) }.disabled(busy)
-                        Button(item.live ? (saved ? "Unpin" : "Pin channel") : (saved ? "Remove from Watchlist" : "Add to Watchlist")) { library.toggle(item) }
-                        if !item.live {
-                            Button(library.viewer.hidden.contains(item.id) ? "Show in For You" : "Hide in For You") {
-                                if !library.viewer.hidden.insert(item.id).inserted { library.viewer.hidden.remove(item.id) }
-                                library.persist()
-                            }
-                        }
-                        Button("Back") { close() }
+        VStack(alignment:.leading,spacing:0) {
+            Feature(item:item,detail:true) {
+                Button { play(firstID) } label: { Label(action,systemImage:"play.fill") }
+                    .disabled(busy).focused($selected,equals:"play")
+                Button { library.toggle(item) } label: {
+                    Label(item.live ? (saved ? "Unpin" : "Pin channel") : (saved ? "Saved" : "Watchlist"),systemImage:saved ? "checkmark" : "plus")
+                }
+                if !item.live {
+                    Button(library.viewer.hidden.contains(item.id) ? "Show in For You" : "Hide in For You") {
+                        if !library.viewer.hidden.insert(item.id).inserted { library.viewer.hidden.remove(item.id) }
+                        library.persist()
                     }
-                    if busy { ProgressView() }
-                    if !notice.isEmpty { Text(notice).foregroundStyle(TV.soft) }
-                    if !episodes.isEmpty {
-                        ScrollView(.horizontal) {
-                            HStack(spacing:32) {
-                                ForEach(Set(episodes.map { $0.season ?? 1 }).sorted(),id:\.self) { i in
-                                    Button("Season \(i)") { season = i }.tint(i == season ? TV.accent : TV.surface)
-                                }
-                            }.padding(.vertical,16)
-                        }.scrollClipDisabled()
-                        LazyVStack(alignment:.leading,spacing:16) {
-                            ForEach(episodes.filter { ($0.season ?? 1) == season }) { ep in
-                                Button(ep.label) { play(ep.id) }.disabled(busy)
-                            }
-                        }
-                    }
-                }.padding(.horizontal,96).padding(.vertical,96).frame(maxWidth:.infinity,alignment:.leading)
+                }
+                if busy { ProgressView() }
             }
-        }.ignoresSafeArea().buttonStyle(.borderedProminent).tint(TV.accent)
+            if !episodes.isEmpty {
+                ScrollViewReader { reader in
+                    ScrollView(.horizontal) {
+                        HStack(spacing:16) {
+                            ForEach(Set(episodes.map { $0.season ?? 1 }).sorted(),id:\.self) { i in
+                                Button("Season \(i)") { season = i }.buttonStyle(CapsuleStyle(active:i==season,height:54)).id(i)
+                            }
+                        }.padding(.horizontal,96).padding(.vertical,18)
+                    }.scrollClipDisabled().focusSection()
+                    .onAppear { reader.scrollTo(season,anchor:.center) }
+                    .onChange(of:season) { _, number in reader.scrollTo(number,anchor:.center) }
+                }
+                ScrollView(.horizontal) {
+                    LazyHStack(spacing:32) {
+                        ForEach(episodes.filter { ($0.season ?? 1) == season }) { ep in
+                            Button { play(ep.id) } label: {
+                                VStack(alignment:.leading,spacing:10) {
+                                    Cover {
+                                        Still(url:ep.thumbnail.flatMap(TVFeed.source),fallback:item.backdrop,label:ep.label)
+                                            .frame(width:404,height:227)
+                                    }.padding(.bottom,6)
+                                    Text("\(ep.episode ?? 1). \(ep.title ?? ep.label)").font(TV.strong(22)).lineLimit(1)
+                                    Text(ep.description ?? "").font(TV.text(19)).foregroundStyle(TV.secondary).lineLimit(1)
+                                }.frame(width:404,alignment:.leading)
+                            }.buttonStyle(ShelfStyle()).disabled(busy).focused($selected,equals:ep.id)
+                        }
+                    }.padding(.horizontal,96).padding(.vertical,20)
+                }.scrollClipDisabled().frame(height:360).focusSection().id(season)
+            }
+            Spacer(minLength:0)
+        }.frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.topLeading).background(TV.background)
+        .overlay(alignment:.bottom) {
+            if !notice.isEmpty {
+                Text(notice).font(TV.strong(24)).padding(20).background(TV.background.opacity(0.95),in:Capsule()).padding(.bottom,54)
+            }
+        }.ignoresSafeArea()
         .task {
             item = await library.enriched(item)
             season = episodes.first { $0.id == history?.videoID }?.season ?? episodes.first?.season ?? 1
             busy = false
+            selected = "play"
+            if automatic { play(firstID) }
             #if DEBUG
-            if ProcessInfo.processInfo.environment["BB_PAGE"] == "Archer",
+            let page = ProcessInfo.processInfo.environment["BB_PAGE"]
+            if (page == "Archer" || page == "ArcherDetail"),
                let ep = episodes.first(where:{ $0.season == 10 && $0.episode == 4 }) {
                 season = 10
                 print("QA requested",ep.label)
-                play(ep.id)
+                if page == "Archer" { play(ep.id) }
+                else {
+                    try? await Task.sleep(for:.milliseconds(300))
+                    selected = ep.id
+                }
             }
-            if ProcessInfo.processInfo.environment["BB_PAGE"] == "play" { play(firstID) }
+            if page == "play" { play(firstID) }
             #endif
+        }
+        .onChange(of:selected) { _,id in
+            if let id, episodes.contains(where: { $0.id == id }) { highlighted = id }
         }
         .fullScreenCover(item:$screening) { run in
             ScreeningView(library:library,screening:run,next:{ ep in play(ep.id) }).id(run.id)

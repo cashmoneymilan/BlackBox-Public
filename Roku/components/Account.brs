@@ -21,7 +21,7 @@ sub accountRequest(req as object)
     m.accountJob.observeField("result","onAccount")
     m.accountJob.control = "run"
     if req.kind <> "poll"
-        m.message = "Connecting…"
+        if not m.startup then m.message = "Connecting…"
         showShelf()
     end if
 end sub
@@ -89,21 +89,23 @@ sub onAccount(event as object)
         m.rows.append(m.libraryRows)
         m.channels = data.channels
         m.rows.append(m.channels)
-        m.sectionIndex = 1
-        m.cursor = 0
-        if m.rows.count() = 0 then m.message = "Linked. Go to Search to find a show."
+        if not m.holdHome and m.zone = "hero" and m.detail = invalid then m.feature = invalid
+        if not m.holdHome then m.layoutKey = ""
+        if m.rows.count() = 0 and not m.startup then m.message = "Linked. Go to Search to find a show."
     else if req.kind = "search"
+        if m.sectionIndex <> 0 or req.query <> m.query or req.genre <> m.genre then return
         m.searchRows = data.items
         m.cursor = 0
-        if m.searchRows.count() = 0 then m.message = "No matches. Try another title."
+        if m.searchRows.count() = 0 and m.shown.count()=0 then m.message = "No matches. Try another title."
     else if req.kind = "episodes"
-        m.seasonRows = data.items
-        m.titleCursor = m.cursor
-        m.cursor = 0
-        m.topRow = false
-        for i = 0 to m.seasonRows.count()-1
-            if m.seasonRows[i].id = req.row.lastEpisode then m.cursor = i
-        end for
+        if m.detail = invalid or m.detail.id <> req.row.id then return
+        if data.info <> invalid then m.detail.append(data.info)
+        prepareEpisodes(data.items,req.row.lastEpisode)
+        if m.autoPlay
+            m.autoPlay = false
+            choose(m.shown[m.cursor])
+            return
+        end if
     else if req.kind = "resolve"
         if m.player.visible then m.fallback = m.selected
         playItem(data.row)
@@ -116,8 +118,12 @@ end sub
 sub choose(row as object)
     if row.cloud = true
         if row.type = "series" and row.episode = invalid
-            accountRequest({kind:"episodes",row:row})
+            openTitle(row,true)
         else
+            if m.token = ""
+                prompt("settings")
+                return
+            end if
             accountRequest({kind:"resolve",row:row,sources:m.sources})
         end if
     else

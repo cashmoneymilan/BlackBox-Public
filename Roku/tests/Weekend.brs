@@ -29,5 +29,15 @@ sub Main()
     if revised.state.video_id <> change.video then stop
     revised._mtime = "2026-12-25T09:00:00Z"
     if cloudProgress(change,revised) <> invalid then stop
+    title = catalogTitle({id:"tt1486217",name:"Archer",genres:["Animation","Comedy"],releaseInfo:"2009–2023",imdbRating:"8.6"},"series")
+    if title.meta <> "2009–2023     Animation · Comedy     IMDb 8.6" then stop
+    rails = homeShelves(rows,[title],[],viewer)
+    if rails[0].name <> "Continue Watching" or rails[0].items[0].episode <> 4 then stop
+    if rails[1].name <> "Worth a Look" or rails[1].items[0].id <> title.id then stop
+    if rails[2].wide <> true or rails[2].items.count() <> 2 then stop
+    if channelGroup(rows[2]) <> "NFL" or channelGroup(rows[3]) <> "Hockey" then stop
+    seasons = seasonNumbers([episode,rows[1],{season:2}])
+    if seasons.count() <> 2 or seasons[1] <> 10 then stop
+    if episodesIn(rows,10)[0].episode <> 4 then stop
     print "PASS Roku weekend"
 end sub

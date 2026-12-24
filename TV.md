@@ -2,10 +2,12 @@
 
 Use a test profile you control. No streaming subscription, match feed or title is bundled. You can browse some catalogues without a source. Playback requires an authorized direct video stream that your TV can decode. Web-only players in the Mac and phone Live tabs won't open on these TV players.
 
+[Download the TV update](https://github.com/cashmoneymilan/BlackBox-Public/releases/tag/v1.9.1-preview.2) · [Mac and iOS preview](https://github.com/cashmoneymilan/BlackBox-Public/releases/tag/v1.9.1-preview.1)
+
 ## Install
 
 - **Apple TV** — Open [BlackBoxTV.xcodeproj](AppleTV/BlackBoxTV.xcodeproj) in Xcode. Select your team for the app and the Shelf extension, use your own matching bundle identifiers, pair the Apple TV and run the BlackBoxTV scheme. The download is an unsigned arm64 tvOS 17+ IPA. It needs device provisioning and signing, including the nested extension. The iPhone and iPad IPA is a separate iOS 17+ build.
-- **Roku** — Follow [Roku developer setup](https://developer.roku.com/dev/docs/developer-setup). Check the Developer Application Installer before uploading the ZIP. Stop if another developer app is installed. Roku has a single developer slot. Use the password only on the local installer. Upload the ZIP intact. Installation and first launch were verified on a 3830CA. At **Connect a source**, press OK to open the connection options.
+- **Roku** — Follow [Roku developer setup](https://developer.roku.com/dev/docs/developer-setup). Check the Developer Application Installer before uploading the ZIP. Stop if another developer app is installed. Roku has a single developer slot. Use the password only on the local installer. Upload the ZIP intact. Installation and first launch were verified on a 3830CA. On Home, press Up and choose the gear to connect a source. Updating BlackBox in place retains the selected profile.
 - **Mac** — The DMG uses the same Developer ID requirement as the previous public release. Anyone using a separate development-signed installation should keep it separate. This release doesn't migrate between signing identities.
 - **Android TV** — The [existing Android TV release](https://github.com/cashmoneymilan/blackbox-tv/releases/tag/v1.5.4) is unchanged.
 
@@ -13,7 +15,7 @@ Use a test profile you control. No streaming subscription, match feed or title i
 
 Select a profile in Settings. Choose **Link Stremio**, open [Stremio Link](https://link.stremio.com/) on a phone, and enter the code shown on the TV. A separate account per profile keeps recommendations and history separate. Profiles do not require PINs. People with access to the TV can select another profile.
 
-Choose Search and find a movie or show. On Apple TV choose a season and episode. On Roku select the series and use Left and Right for episodes or Rewind and Fast Forward to move between seasons. Direct series feeds show each episode as its own card. The native players handle supported audio and subtitle tracks. Availability, formats and language choices depend on the stream and device.
+Choose Search and find a movie or show. On Apple TV choose a season and episode. On Roku select the series, move down to seasons and then to episodes. Use Left and Right within a row or Rewind and Fast Forward to move between seasons. Back returns to the selected show. Direct series feeds show each episode as its own card. The native players handle supported audio and subtitle tracks. Availability, formats and language choices depend on the stream and device.
 
 Apple TV also accepts a compatible HTTPS add-on manifest in Settings. On either TV you can connect an HTTPS JSON feed. Use unique stable string IDs, including across feeds. Replace the reserved example URLs with your own authorized media.
 
@@ -33,10 +35,10 @@ Optional fields include `poster` and `description`. Use HTTPS for artwork and me
 
 **Apple TV** — Pin two to four direct channels from their detail screens. Select Multiview in Live. Move focus to hand off sound. Select to enlarge one game, then press Back to restore the grid. Play or Pause controls the focused player. The Top Shelf opens Home, Live or Library without putting personal titles on the system screen.
 
-**Roku** — Press Options (*) on live channels to pin them. During playback press Down, move between pins, then press OK to switch or Back to cancel. One stream plays at a time. Options also saves regular titles. For You uses local viewing history. Press Down on a recommendation to hide it.
+**Roku** — Press Options (*) on live channels to pin them. During playback press Down, move between pins, then press OK to switch or Back to cancel. One stream plays at a time. Options also saves regular titles. For You uses local viewing history. Press Instant Replay on a recommendation to hide it. Press Options on the Search keyboard for native text entry.
 
 ## Storage and limits
 
 The Apple TV app uses Keychain for connections and local preferences for playback state. The Roku app uses its registry. Disconnect removes the selected profile's local connection and state. An already linked Stremio account can receive watch progress. Direct feeds stay local. Keep a backup of your own library. Cross-device sync, login persistence, live recovery, subtitles, 4K HDR and real remotes need hardware checks.
 
-The Swift tests and Roku catalogue tests run with `bash scripts/verify-tv.sh`. The script installs pinned build tools under the ignored build directory when needed. It creates the ZIP under `build/tv-checks`. The off-device BrightScript interpreter covers catalogue and progress logic. Testing beyond the initial setup screen still requires a Roku. XcodeGen can regenerate the Apple TV project from [project.yml](AppleTV/project.yml).
+The Swift tests and Roku catalogue tests run with `bash scripts/verify-tv.sh`. The script installs pinned build tools under the ignored build directory when needed. It creates the ZIP under `build/tv-checks`. The off-device BrightScript interpreter covers catalogue and progress logic. The optional [navigation test](Roku/tests/Browse.brs), packaged by the [debug packager](scripts/roku-browse-check.py), runs on a Roku in a separate test build and is excluded from the regular ZIP. It exercises navigation without playing media. XcodeGen can regenerate the Apple TV project from [project.yml](AppleTV/project.yml).

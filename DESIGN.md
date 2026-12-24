@@ -1,0 +1,16 @@
+# BlackBox TV · Retro
+
+The reference is the [shipping Android TV app, 1.5.4](https://github.com/cashmoneymilan/blackbox-tv/releases/tag/v1.5.4). The reference captures are local development evidence and contain no source assets for distribution.
+
+| Reference from the running app | Decision for Roku and Apple TV |
+| --- | --- |
+| android-start.png | The tracked BlackBox wordmark, centered Search–Home–Live–Library–Settings capsule and blue profile initial sit above the featured artwork. White means focus. Charcoal means selected. Resume and More Info stay together. |
+| android-archer-detail.png | Title art, release information, synopsis and actions precede a horizontal season selector. Four episode stills fit across the screen. Focus enlarges the selected still and adds a white outline. |
+| android-search.png, android-live.png | Preserve the ten genre colors, portrait discovery posters and four-column live grid. Roku offers the inline alphabet. Apple TV keeps system text entry. |
+| android-library.png, android-settings.png | Keep saved items and progress distinct. Use the second pane in Settings to show the profile and source state. |
+
+The FHD canvas uses #101114, #1b1d22, #262931 and #30343d with #3d8bff for the profile. Side margins are 96 pixels. Inter uses the Android app’s 450, 650 and 800 weights, distributed under the [OFL](Roku/fonts/OFL.txt). The [asset builder](scripts/TVAssets.swift) lays out the existing silver TV icon on the native launcher canvases.
+
+Keep a full 16∶9 image on the right and fade the left and lower edges. This preserves the top of tall subjects in the original landscape artwork. Use separate 2∶3 covers in discovery. Roku holds the same wordmark during startup until the sources and first artwork settle, then fades to Home over 220 ms. The fallback deadline is 4.6 seconds.
+
+Review on the TV at normal viewing distance. Check the top edge of the featured image, two-line truncation, caption clearance, episode focus, restoration after Back and the change from an empty to a linked library. Keep personal library captures outside the repository. See [verification](VERIFICATION.md).

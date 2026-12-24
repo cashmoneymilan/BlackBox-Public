@@ -25,6 +25,8 @@ function fetchJSON(address as string, body = invalid as dynamic) as dynamic
     if event.getResponseCode() <> 200 then return invalid
     text = event.getString()
     if len(text) > 8000000 then return invalid
+    prefix = left(text.trim(),1)
+    if prefix <> "{" and prefix <> "[" then return invalid
     return parseJson(text)
 end function
 
@@ -110,19 +112,34 @@ sub runRequest()
             end if
             outcome = {success:true,library:library,sources:sources,channels:channels}
         end if
-    else if req.kind = "search"
+    else if req.kind = "search" or req.kind = "discover"
         items = []
-        for each category in ["series","movie"]
-            data = fetchJSON("https://v3-cinemeta.strem.io/catalog/" + category + "/top/search=" + encode(req.query) + ".json")
+        categories = ["series","movie"]
+        suffix = ""
+        if req.kind = "discover"
+            categories = [req.category]
+        else if validLabel(req.genre)
+            suffix = "/genre=" + encode(req.genre)
+        else
+            suffix = "/search=" + encode(req.query)
+        end if
+        for each category in categories
+            data = fetchJSON("https://v3-cinemeta.strem.io/catalog/" + category + "/top" + suffix + ".json")
             if data <> invalid and type(data.metas) = "roArray"
                 for each item in data.metas
                     if validLabel(item.id) and validLabel(item.name)
-                        items.push({id:item.id, type:category, label:item.name, title:item.name, poster:item.poster, description:item.description, cloud:true})
+                        items.push(catalogTitle(item,category))
+                        if req.kind = "discover" and items.count() >= 24 then exit for
                     end if
                 end for
             end if
         end for
-        outcome = {success:true,items:items}
+        outcome = {success:true,items:items,category:req.category}
+    else if req.kind = "info"
+        data = fetchJSON("https://v3-cinemeta.strem.io/meta/" + req.category + "/" + encode(req.id) + ".json")
+        if data <> invalid and data.meta <> invalid and validLabel(data.meta.name) and data.meta.id = req.id
+            outcome = {success:true,info:catalogTitle(data.meta,req.category)}
+        end if
     else if req.kind = "episodes"
         data = fetchJSON("https://v3-cinemeta.strem.io/meta/series/" + encode(req.row.id) + ".json")
         if data <> invalid and data.meta <> invalid and type(data.meta.videos) = "roArray"
@@ -131,12 +148,15 @@ sub runRequest()
                 if validNumber(ep.season) and validNumber(ep.episode) and validLabel(ep.id)
                     if ep.season > 0
                         label = "S" + ep.season.toStr() + " E" + ep.episode.toStr()
+                        if not validLabel(ep.title) then ep.title = ep.name
                         if validLabel(ep.title) then label = label + "   " + ep.title
-                        items.push({id:ep.id, series:req.row.title, showId:req.row.id, type:"series",season:ep.season,episode:ep.episode,label:label,title:label,poster:ep.thumbnail,description:ep.description,cloud:true})
+                        summary = ep.description
+                        if not validLabel(summary) then summary = ep.overview
+                        items.push({id:ep.id, series:req.row.title, showId:req.row.id, type:"series",season:ep.season,episode:ep.episode,label:label,title:label,episodeName:ep.title,poster:ep.thumbnail,description:summary,cloud:true})
                     end if
                 end if
             end for
-            outcome = {success:items.count()>0,items:items}
+            outcome = {success:items.count()>0,items:items,info:catalogTitle(data.meta,"series")}
         end if
     else if req.kind = "resolve"
         row = req.row

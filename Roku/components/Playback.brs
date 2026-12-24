@@ -97,6 +97,7 @@ end sub
 
 function onKeyEvent(key as string, press as boolean) as boolean
     if not press then return false
+    if m.startup then revealHome()
     if m.linkCode <> ""
         if key = "back"
             m.linkTimer.control = "stop"
@@ -138,74 +139,5 @@ function onKeyEvent(key as string, press as boolean) as boolean
         end if
         return false
     end if
-    m.message = ""
-    if m.seasonRows <> invalid and (key = "back" or key = "up")
-        m.seasonRows = invalid
-        m.cursor = m.titleCursor
-        showShelf()
-        return true
-    end if
-    if key = "back"
-        if m.topRow then return false
-        m.topRow = true
-    else if m.topRow
-        if key = "left" or key = "right"
-            if key = "left" then m.sectionIndex = (m.sectionIndex + 5) mod 6
-            if key = "right" then m.sectionIndex = (m.sectionIndex + 1) mod 6
-            m.cursor = 0
-        else if key = "OK" or key = "down"
-            if m.sectionIndex = 5
-                prompt("settings")
-            else if m.rows.count() = 0 and m.token = ""
-                prompt("settings")
-            else if m.sectionIndex = 0
-                prompt("search")
-            else if m.shown.count() > 0
-                m.topRow = false
-            end if
-        else
-            return false
-        end if
-    else if key = "up"
-        m.topRow = true
-    else if m.seasonRows <> invalid and (key = "fastforward" or key = "rewind")
-        direction = 1
-        if key = "rewind" then direction = -1
-        current = m.seasonRows[m.cursor].season
-        i = m.cursor+direction
-        while i >= 0 and i < m.seasonRows.count()
-            if m.seasonRows[i].season <> current
-                m.cursor = i
-                exit while
-            end if
-            i += direction
-        end while
-    else if key = "right" and m.cursor + 1 < m.shown.count()
-        m.cursor = m.cursor+1
-    else if key = "left" and m.cursor > 0
-        m.cursor = m.cursor-1
-    else if m.shown.count() > 0
-        row = m.shown[m.cursor]
-        if key = "OK" or key = "play"
-            choose(row)
-            return true
-        else if key = "options"
-            if m.state.saved[row.id] = true
-                m.state.saved.delete(row.id)
-            else
-                m.state.saved[row.id] = true
-            end if
-            persist()
-        else if key = "down" and m.sectionIndex = 2
-            m.state.hidden[row.id] = true
-            persist()
-        else
-            return false
-        end if
-    else
-        m.topRow = true
-        if m.sectionIndex = 0 and key = "OK" then prompt("search")
-    end if
-    showShelf()
-    return true
+    return navigate(key)
 end function

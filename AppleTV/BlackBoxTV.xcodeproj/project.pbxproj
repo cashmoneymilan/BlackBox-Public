@@ -7,16 +7,21 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		00D7BB0BCF0BC0F84C34EA6C /* InterText.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A13A6DF87CD04DDD6F6F606E /* InterText.ttf */; };
+		01B32158F4D306269A2DABA1 /* Retro.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A6FECAFCCEC9A0DA5E2DCF9 /* Retro.swift */; };
 		114D6B476A3E070E82CB3780 /* BlackBox.png in Resources */ = {isa = PBXBuildFile; fileRef = F8538EAF809845EFE058DEDB /* BlackBox.png */; };
 		178060533996C0328DC70E50 /* TitleView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 296C17EE3A0A88F77ECBBE56 /* TitleView.swift */; };
+		19CF57A8AD3AD6C5E3B88296 /* OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = DE2803ECEB7134E1DFF8EF58 /* OFL.txt */; };
 		1A2BD19E9A0817AD3556DD31 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1F72EDE26FE4CEDBC0E71AE /* Models.swift */; };
 		3AC66F3FDE4A9E30A06A94A7 /* libz.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = 7E7F242FFB8E5B1699E4A38A /* libz.tbd */; };
 		48291234C18C1CA4010D8EF0 /* Media.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 90916D2E6F30B43602DE78BC /* Media.xcassets */; };
 		6013072EE7E7E69BF8F183AF /* Network.swift in Sources */ = {isa = PBXBuildFile; fileRef = F791BCD6C06DF156CD3DE6DE /* Network.swift */; };
 		64C100D67920081C9E5BF45C /* Cloud.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3CE2117F31E15B68B875BB0 /* Cloud.swift */; };
+		8BDAE42C351A89022DB32A7E /* InterStrong.ttf in Resources */ = {isa = PBXBuildFile; fileRef = AFB0C5F690B57980FDD758AD /* InterStrong.ttf */; };
 		8DA055A4E5ED9667ECDCB234 /* Player.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E8928F3A66C6BA0D6E225F5 /* Player.swift */; };
 		8DC78812D8E2623C80C37042 /* ShelfProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = B51BBA885D56A34F2C44EC89 /* ShelfProvider.swift */; };
 		92E522E41516EB4CB00D09A2 /* Library.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5F746AE7FC1360DF0AC7132 /* Library.swift */; };
+		A74C8CAEB1EA5B41E79A82B4 /* InterDisplay.ttf in Resources */ = {isa = PBXBuildFile; fileRef = BEB3C591E63D1D1BC21C06CF /* InterDisplay.ttf */; };
 		A9FA6B732A34159C871247E4 /* Shelf.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = E7092DDC18F57D5E5E2471ED /* Shelf.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		ECB331D0527525164519B204 /* BlackBox.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D8235CA490883258FD71F32 /* BlackBox.swift */; };
 		FEDAE1C9EB7F5D82F1D8FED8 /* Watched.swift in Sources */ = {isa = PBXBuildFile; fileRef = 690A57C869140E5CF224250D /* Watched.swift */; };
@@ -50,14 +55,19 @@
 		0E8928F3A66C6BA0D6E225F5 /* Player.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Player.swift; sourceTree = "<group>"; };
 		296C17EE3A0A88F77ECBBE56 /* TitleView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TitleView.swift; sourceTree = "<group>"; };
 		3D8235CA490883258FD71F32 /* BlackBox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BlackBox.swift; sourceTree = "<group>"; };
+		4A6FECAFCCEC9A0DA5E2DCF9 /* Retro.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Retro.swift; sourceTree = "<group>"; };
 		690A57C869140E5CF224250D /* Watched.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Watched.swift; sourceTree = "<group>"; };
 		7E7F242FFB8E5B1699E4A38A /* libz.tbd */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.text-based-dylib-definition"; name = libz.tbd; path = usr/lib/libz.tbd; sourceTree = SDKROOT; };
 		90916D2E6F30B43602DE78BC /* Media.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Media.xcassets; sourceTree = "<group>"; };
+		A13A6DF87CD04DDD6F6F606E /* InterText.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = InterText.ttf; sourceTree = "<group>"; };
 		A5F746AE7FC1360DF0AC7132 /* Library.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Library.swift; sourceTree = "<group>"; };
+		AFB0C5F690B57980FDD758AD /* InterStrong.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = InterStrong.ttf; sourceTree = "<group>"; };
 		B51BBA885D56A34F2C44EC89 /* ShelfProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShelfProvider.swift; sourceTree = "<group>"; };
 		B972AE0650219727C601EEC5 /* BlackBoxTV.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = BlackBoxTV.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		BEB3C591E63D1D1BC21C06CF /* InterDisplay.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = InterDisplay.ttf; sourceTree = "<group>"; };
 		C1F72EDE26FE4CEDBC0E71AE /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
 		D3CE2117F31E15B68B875BB0 /* Cloud.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cloud.swift; sourceTree = "<group>"; };
+		DE2803ECEB7134E1DFF8EF58 /* OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = OFL.txt; sourceTree = "<group>"; };
 		E7092DDC18F57D5E5E2471ED /* Shelf.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = Shelf.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		F791BCD6C06DF156CD3DE6DE /* Network.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Network.swift; sourceTree = "<group>"; };
 		F8538EAF809845EFE058DEDB /* BlackBox.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = BlackBox.png; sourceTree = "<group>"; };
@@ -82,6 +92,7 @@
 				A5F746AE7FC1360DF0AC7132 /* Library.swift */,
 				90916D2E6F30B43602DE78BC /* Media.xcassets */,
 				0E8928F3A66C6BA0D6E225F5 /* Player.swift */,
+				4A6FECAFCCEC9A0DA5E2DCF9 /* Retro.swift */,
 				296C17EE3A0A88F77ECBBE56 /* TitleView.swift */,
 			);
 			path = Sources;
@@ -116,12 +127,25 @@
 		B668448452A4227436E7F779 = {
 			isa = PBXGroup;
 			children = (
+				C76D902EFF62C9620E4A4F9A /* fonts */,
 				9C5BAABDE9DDDD51848643D0 /* Shelf */,
 				08A25D2380024AC0C895EA8C /* Sources */,
 				F3BD13443CBAA283B86E3149 /* Sources */,
 				20C45B3ED82EE150D3CFD55A /* Frameworks */,
 				620E624E68D4E228E1349BD2 /* Products */,
 			);
+			sourceTree = "<group>";
+		};
+		C76D902EFF62C9620E4A4F9A /* fonts */ = {
+			isa = PBXGroup;
+			children = (
+				BEB3C591E63D1D1BC21C06CF /* InterDisplay.ttf */,
+				AFB0C5F690B57980FDD758AD /* InterStrong.ttf */,
+				A13A6DF87CD04DDD6F6F606E /* InterText.ttf */,
+				DE2803ECEB7134E1DFF8EF58 /* OFL.txt */,
+			);
+			name = fonts;
+			path = ../Roku/fonts;
 			sourceTree = "<group>";
 		};
 		F3BD13443CBAA283B86E3149 /* Sources */ = {
@@ -228,7 +252,11 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A74C8CAEB1EA5B41E79A82B4 /* InterDisplay.ttf in Resources */,
+				8BDAE42C351A89022DB32A7E /* InterStrong.ttf in Resources */,
+				00D7BB0BCF0BC0F84C34EA6C /* InterText.ttf in Resources */,
 				48291234C18C1CA4010D8EF0 /* Media.xcassets in Resources */,
+				19CF57A8AD3AD6C5E3B88296 /* OFL.txt in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -245,6 +273,7 @@
 				1A2BD19E9A0817AD3556DD31 /* Models.swift in Sources */,
 				6013072EE7E7E69BF8F183AF /* Network.swift in Sources */,
 				8DA055A4E5ED9667ECDCB234 /* Player.swift in Sources */,
+				01B32158F4D306269A2DABA1 /* Retro.swift in Sources */,
 				178060533996C0328DC70E50 /* TitleView.swift in Sources */,
 				FEDAE1C9EB7F5D82F1D8FED8 /* Watched.swift in Sources */,
 			);
@@ -335,8 +364,9 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 39;
+				CURRENT_PROJECT_VERSION = 40;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEPLOYMENT_POSTPROCESSING = YES;
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu11;
@@ -352,6 +382,8 @@
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = appletvos;
+				STRIP_INSTALLED_PRODUCT = YES;
+				STRIP_STYLE = all;
 				SWIFT_COMPILATION_MODE = wholemodule;
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				SWIFT_VERSION = 5.0;
@@ -411,7 +443,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 39;
+				CURRENT_PROJECT_VERSION = 40;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;

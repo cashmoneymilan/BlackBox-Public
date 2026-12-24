@@ -1,0 +1,565 @@
+' Retro uses the same FHD layout and weights as Android TV. Artwork stays
+' mounted during focus changes, only visible windows of shelves are decoded.
+sub clearGroup(group as object)
+    if group.getChildCount() > 0 then group.removeChildrenIndex(group.getChildCount(),0)
+end sub
+
+function groupAt(parent as object, x as integer, y as integer) as object
+    g = parent.createChild("Group")
+    g.translation = [x,y]
+    return g
+end function
+
+function picture(parent as object, uri as string, x as integer, y as integer, w as integer, h as integer, mode = "scaleToFill" as string) as object
+    node = parent.createChild("Poster")
+    node.translation = [x,y]
+    node.width = w
+    node.height = h
+    node.loadDisplayMode = mode
+    if left(uri,5) = "https"
+        node.loadWidth = w
+        node.loadHeight = h
+    end if
+    node.uri = uri
+    return node
+end function
+
+sub fillArea(parent as object,x as integer,y as integer,w as integer,h as integer,ink as string)
+    rect = parent.createChild("Rectangle")
+    rect.translation = [x,y]
+    rect.width = w
+    rect.height = h
+    rect.color = ink
+end sub
+
+function words(parent as object,value as dynamic,x as integer,y as integer,w as integer,h as integer,size as integer,weight="Text" as string,ink="0xffffffff" as string,align="left" as string,lines=1 as integer) as object
+    label = parent.createChild("Label")
+    label.translation = [x,y]
+    label.width = w
+    label.height = h
+    label.horizAlign = align
+    label.vertAlign = "center"
+    label.wrap = lines > 1
+    label.numLines = lines
+    label.color = ink
+    cacheKey = weight+size.toStr()
+    if m.fonts[cacheKey] = invalid
+        face = CreateObject("roSGNode","Font")
+        face.uri = "pkg:/fonts/Inter"+weight+".ttf"
+        face.size = size
+        m.fonts[cacheKey] = face
+    end if
+    label.font = m.fonts[cacheKey]
+    if validLabel(value) then label.text = value
+    return label
+end function
+
+sub capsule(parent as object,x as integer,y as integer,w as integer,h as integer,shade as string)
+    if shade = "" then return
+    g = groupAt(parent,x,y)
+    half = int(h/2)
+    uri = "pkg:/images/"+shade+".png"
+    if w = h
+        picture(g,uri,0,0,h,h)
+        return
+    end if
+    a = groupAt(g,0,0)
+    a.clippingRect = [0,0,half,h]
+    picture(a,uri,0,0,h,h)
+    picture(g,"pkg:/images/"+shade+"Center.png",half,0,w-h,h)
+    b = groupAt(g,w-h,0)
+    b.clippingRect = [half,0,half,h]
+    picture(b,uri,0,0,h,h)
+end sub
+
+sub pill(parent as object,x as integer,y as integer,w as integer,h as integer,title as string,active as boolean,shade="Active" as string,icon="" as string)
+    ink = "0xffffffff"
+    if active
+        shade = "Focus"
+        ink = "0x101114ff"
+        if icon <> "" then icon += "-dark"
+    end if
+    capsule(parent,x,y,w,h,shade)
+    if icon <> ""
+        ix = int((w-30)/2)
+        if title <> "" then ix = 24
+        picture(parent,"pkg:/images/"+icon+".png",x+ix,y+(h-30)/2,30,30)
+    end if
+    if title = "" then return
+    if icon <> ""
+        words(parent,title,x+44,y,w-56,h,23,"Strong",ink,"center")
+    else
+        words(parent,title,x,y,w,h,23,"Strong",ink,"center")
+    end if
+end sub
+
+sub navigationBar()
+    picture(m.chrome,"pkg:/images/Word.png",92,56,180,40)
+    capsule(m.chrome,702,44,516,66,"Glass")
+    for i = 0 to 4
+        idx = m.nav[i]
+        selected = idx = m.sectionIndex
+        shade = ""
+        if selected then shade = "Active"
+        title = m.names[idx]
+        icon = ""
+        if i = 0 then icon = "magnifyingglass"
+        if i = 4 then icon = "gearshape"
+        if icon <> "" then title = ""
+        xx = [708,768,896,1008,1158]
+        widths = [54,124,108,146,54]
+        pill(m.chrome,xx[i],50,widths[i],54,title,selected and m.zone = "nav",shade,icon)
+    end for
+    picture(m.chrome,"pkg:/images/Blue.png",1760,44,64,64)
+    words(m.chrome,left(m.profiles[m.profileIndex],1),1760,44,64,64,30,"Display","0xffffffff","center")
+end sub
+
+sub heroStatus()
+    if m.hero.loadStatus = "failed" and validLabel(m.otherArt) and m.hero.uri <> m.otherArt then m.hero.uri = m.otherArt
+end sub
+
+sub logoStatus(event as object)
+    if m.logo = invalid or not event.getRoSGNode().isSameNode(m.logo) then return
+    m.headline.visible = m.logo.loadStatus <> "ready"
+end sub
+
+sub heroPanel(row as dynamic,detail as boolean)
+    if row = invalid
+        m.hero.visible = false
+        m.scrim.visible = false
+        if m.seriesJob <> invalid or m.movieJob <> invalid
+            picture(m.chrome,"pkg:/images/Word.png",780,500,360,80)
+        else
+            words(m.chrome,"Your library",96,300,960,90,60,"Display")
+            words(m.chrome,"Connect a feed or link your account to start watching.",96,408,1200,60,30)
+            pill(m.chrome,96,512,236,64,"Add a source",m.zone = "hero")
+        end if
+        return
+    end if
+    if row.cloud=true and row.episode=invalid and row.type<>"live" and left(row.id,2)="tt" and not validLabel(row.meta) and row.requested<>true
+        row.requested = true
+        if m.infoJob <> invalid then m.infoJob.unobserveField("result")
+        m.infoJob = CreateObject("roSGNode","AccountTask")
+        m.infoJob.request = {kind:"info",id:row.id,category:row.type}
+        m.infoJob.observeField("result","onInfo")
+        m.infoJob.control = "run"
+    end if
+    m.hero.visible = true
+    m.scrim.visible = true
+    offset = 0
+    if detail then offset = -86
+    ' Give the whole frame its native aspect, including the top of the subject.
+    artWidth = int((700+offset)*16/9)
+    for each layer in [m.hero,m.scrim]
+        layer.width = artWidth
+        layer.height = 700+offset
+        layer.translation = [1920-artWidth,0]
+    end for
+    artKey = row.id + offset.toStr()
+    if validLabel(row.meta) then artKey += row.meta
+    if m.detailKey <> artKey
+        m.detailKey = artKey
+        clearGroup(m.copy)
+        art = ""
+        if safeAddress(row.poster) then art = row.poster
+        if safeAddress(row.background) then art = row.background
+        m.otherArt = art
+        logo = row.logo
+        if left(row.id,2) = "tt" and row.cloud = true and row.episode = invalid
+            if not safeAddress(logo) then logo = "https://images.metahub.space/logo/medium/"+row.id+"/img"
+            if not safeAddress(row.background) then m.otherArt = "https://images.metahub.space/background/medium/"+row.id+"/img"
+            art = m.otherArt
+            if row.type = "series" then art = "https://episodes.metahub.space/"+row.id+"/1/1/w1280.jpg"
+        end if
+        m.hero.uri = art
+        m.headline = words(m.copy,row.title,96,202+offset,928,176,62,"Display","0xffffffff","left",2)
+        m.logo = invalid
+        if safeAddress(logo)
+            m.logo = picture(m.copy,logo,96,214+offset,384,156,"scaleToFit")
+            m.logo.observeField("loadStatus","logoStatus")
+            m.headline.visible = m.logo.loadStatus <> "ready"
+        end if
+        info = row.meta
+        if not validLabel(info) then info = ucase(row.type)
+        words(m.copy,info,96,388+offset,1020,40,22,"Text","0xc2c4ccff")
+        words(m.copy,row.description,96,434+offset,828,82,27,"Text","0xeeeeefff","left",2)
+    end if
+    primary = "Play"
+    if row.type = "series" then primary = "Play S1, E1"
+    if row.episode <> invalid then primary = "Play S"+row.season.toStr()+", E"+row.episode.toStr()
+    if detail and m.shown.count()>0
+        ep = m.shown[m.cursor]
+        primary = "Play S"+ep.season.toStr()+", E"+ep.episode.toStr()
+        if m.state.resumeAt[ep.id] <> invalid then primary = "Resume"
+    else if m.state.resumeAt[row.id] <> invalid or validLabel(row.lastEpisode)
+        primary = "Resume"
+    end if
+    if row.type = "live" then primary = "Watch live"
+    pill(m.chrome,96,542+offset,236,64,primary,m.zone="hero" and m.action=0,"Active","play.fill")
+    if detail
+        label = "Watchlist"
+        icon = "plus"
+        if m.state.saved[row.id] = true
+            icon = "checkmark"
+            label = "Saved"
+        end if
+        pill(m.chrome,348,456,206,64,label,m.zone="hero" and m.action=1,"Active",icon)
+    else
+        pill(m.chrome,348,542,208,64,"More Info",m.zone="hero" and m.action=1,"Active","info.circle")
+    end if
+end sub
+
+sub beginCards(layout as string)
+    m.redraw = m.layoutKey <> layout
+    if m.redraw
+        m.layoutKey = layout
+        clearGroup(m.cards)
+        m.slots = []
+    end if
+end sub
+
+sub card(row as object,x as integer,y as integer,wide as boolean,idx as integer)
+    if not m.redraw then return
+    w = 220
+    h = 330
+    shape = "Poster"
+    if wide
+        w = 404
+        h = 227
+        shape = "Wide"
+    end if
+    g = groupAt(m.cards,x,y)
+    g.scaleRotateCenter = [w/2,h/2]
+    area = g.createChild("MaskGroup")
+    area.maskUri = "pkg:/images/"+shape+"Mask.png"
+    area.maskSize = [w,h]
+    fillArea(area,0,0,w,h,"0x262931ff")
+    if not safeAddress(row.poster) and not safeAddress(row.background) then words(area,row.title,12,0,w-24,h,24,"Strong","0xffffffff","center",2)
+    art = row.poster
+    if wide and left(row.id,2)="tt" and row.cloud=true and row.episode=invalid
+        art = "https://images.metahub.space/background/medium/"+row.id+"/img"
+    end if
+    if wide and safeAddress(row.background) then art = row.background
+    if safeAddress(art)
+        img = picture(area,art,0,0,w,h,"scaleToFit")
+        if m.startup and x=96 then m.firstArt = img
+    end if
+    if row.type = "live"
+        capsule(g,14,14,90,34,"Black")
+        words(g,"LIVE",14,14,90,34,18,"Display","0xffffffff","center")
+    end if
+    ring = picture(g,"pkg:/images/"+shape+"Ring.png",-10,-10,w+20,h+20)
+    ring.visible = false
+    caption = row.label
+    if validLabel(row.episodeName) then caption = row.episode.toStr()+". "+row.episodeName
+    words(g,caption,0,h+12,w,36,22,"Strong")
+    if wide then words(g,row.description,0,h+44,w,30,19,"Text","0xb8bbc4ff")
+    m.slots.push({group:g,ring:ring,idx:idx})
+end sub
+
+sub focusCards()
+    for each slot in m.slots
+        highlight = (m.zone = "rows" or m.zone = "episodes") and slot.idx = m.cursor
+        if highlight <> slot.ring.visible
+            slot.ring.visible = highlight
+            if highlight
+                slot.group.scale = [1.06,1.06]
+            else
+                slot.group.scale = [1,1]
+            end if
+        end if
+    end for
+end sub
+
+sub strip(rail as object, start as integer, y as integer, active as boolean)
+    if not m.redraw then return
+    if rail.name <> "" then words(m.cards,rail.name,96,y-72,1600,48,33,"Strong")
+    stepX = 252
+    limit = 7
+    if rail.wide
+        stepX = 436
+        limit = 4
+    end if
+    for i = 0 to limit
+        if start+i >= rail.items.count() then exit for
+        idx = -1
+        if active then idx = start+i
+        card(rail.items[start+i],96+i*stepX,y,rail.wide,idx)
+    end for
+end sub
+
+function bounded(value as integer,count as integer) as integer
+    if value < 0 or count <= 0 then return 0
+    if value >= count then return count-1
+    return value
+end function
+
+sub showShelf()
+    clearGroup(m.chrome)
+    clearGroup(m.toast)
+    m.copy.visible = false
+    m.hero.visible = false
+    m.scrim.visible = false
+    m.cards.visible = true
+    m.copy.translation = [0,0]
+    if m.linkCode <> ""
+        m.cards.visible = false
+        words(m.chrome,"Link Stremio",96,260,1728,94,46,"Strong","0xffffffff","center")
+        words(m.chrome,m.linkCode,96,382,1728,158,108,"Display","0xffffffff","center")
+        words(m.chrome,"Open link.stremio.com on your phone and enter this code.",96,576,1728,64,30,"Text","0xc2c4ccff","center")
+        return
+    end if
+    if m.detail <> invalid
+        drawDetail()
+    else
+        navigationBar()
+        if m.sectionIndex = 1
+            drawHome()
+        else if m.sectionIndex = 5
+            drawSettings()
+        else if m.sectionIndex = 0
+            drawSearch()
+        else
+            drawGrid()
+        end if
+    end if
+    focusCards()
+    if m.message <> ""
+        capsule(m.toast,424,956,1072,70,"Black")
+        words(m.toast,m.message,448,956,1024,70,24,"Strong","0xffffffff","center")
+    end if
+end sub
+
+sub drawHome()
+    m.rails = homeShelves(m.rows,m.series,m.movies,m.state)
+    m.shown = []
+    m.rail = bounded(m.rail,m.rails.count())
+    if m.rails.count() > 0
+        m.shown = m.rails[m.rail].items
+        m.cursor = bounded(m.cursor,m.shown.count())
+        if m.feature = invalid
+            m.feature = m.rails[0].items[0]
+            if m.rails[0].name <> "Continue Watching" and m.series.count()>0 then m.feature = m.series[0]
+        end if
+    end if
+    if m.zone = "rows" and m.shown.count()=0 then m.zone = "hero"
+    if m.zone <> "rows" or m.shown.count() = 0
+        m.copy.visible = true
+        heroPanel(m.feature,false)
+        if m.rails.count() = 0
+            m.cards.visible = false
+            return
+        end if
+        first = m.rails[0]
+        if m.holdHome
+            first = m.firstRail
+        else
+            m.firstRail = first
+        end if
+        beginCards("home/"+first.name+first.items[0].id+first.items.count().toStr())
+        strip(first,0,774,false)
+        return
+    end if
+    current = m.rails[m.rail]
+    start = windowStart(m.cursor,m.shown.count(),current.wide)
+    layout = "rail/"+current.name+start.toStr()+m.shown[start].id+m.rails.count().toStr()
+    beginCards(layout)
+    strip(current,start,242,true)
+    if m.rail+1 < m.rails.count()
+        yy = 748
+        if current.wide then yy = 664
+        strip(m.rails[m.rail+1],0,yy,false)
+    end if
+end sub
+
+function windowStart(index as integer, count as integer,wide as boolean) as integer
+    n = 7
+    if wide then n = 4
+    return bounded(index-int(n/2),count-n+1)
+end function
+
+sub drawDetail()
+    m.copy.visible = true
+    heroPanel(m.detail,true)
+    if m.seasonRows = invalid
+        m.cards.visible = false
+        if m.movies.count() > 0 and m.detail.type = "movie"
+            m.cards.visible = true
+            beginCards("movies/"+m.detail.id)
+            strip(shelfGroup("Worth a Look",m.movies),0,706,true)
+        end if
+        return
+    end if
+    idx = bounded(m.seasonIndex-5,m.seasons.count()-10)
+    for i = 0 to 10
+        if i+idx >= m.seasons.count() then exit for
+        shade = "Glass"
+        if i+idx = m.seasonIndex then shade = "Active"
+        pill(m.chrome,96+i*158,620,146,54,"Season "+m.seasons[i+idx].toStr(),m.zone="seasons" and i+idx=m.seasonIndex,shade)
+    end for
+    start = windowStart(m.cursor,m.shown.count(),true)
+    beginCards("episode/"+m.shown[start].id)
+    strip(shelfGroup("",m.shown,true),start,716,true)
+    words(m.chrome,m.shown.count().toStr()+" episodes",96,1030,680,40,20,"Text","0xb8bbc4ff")
+end sub
+
+sub drawGrid()
+    live = m.sectionIndex = 3
+    title = m.names[m.sectionIndex]
+    rows = shelfItems(m.rows,title,"",m.state)
+    if live
+        m.filters = ["All"]
+        for each row in rows
+            category = channelGroup(row)
+            if positionOf(m.filters,category)<0 then m.filters.push(category)
+        end for
+    else
+        m.filters = ["Watchlist","In progress","Pinned"]
+        for each idx in m.state.titles
+            found = false
+            for each row in rows
+                if row.id = idx then found = true
+            end for
+            if not found then rows.push(m.state.titles[idx])
+        end for
+    end if
+    m.chip = bounded(m.chip,m.filters.count())
+    m.shown = []
+    for each row in rows
+        if live
+            if m.chip = 0 or m.filters[m.chip] = channelGroup(row) then m.shown.push(row)
+        else if m.chip = 0 and row.type <> "live" and (m.state.saved[row.id]=true or row.bookmarked=true)
+            m.shown.push(row)
+        else if m.chip = 1 and (m.state.resumeAt[row.id]<>invalid or validLabel(row.lastEpisode))
+            m.shown.push(row)
+        else if m.chip = 2 and row.type = "live"
+            m.shown.push(row)
+        end if
+    end for
+    m.cursor = bounded(m.cursor,m.shown.count())
+    if m.shown.count() = 0 and m.zone = "rows" then m.zone = "empty"
+    words(m.chrome,title,96,148,248,78,46,"Display")
+    xx = 344
+    for i = 0 to m.filters.count()-1
+        shade = "Glass"
+        if m.chip = i then shade = "Active"
+        label = m.filters[i]
+        if live and i = 0 then label += "  "+rows.count().toStr()
+        w = 58+len(label)*14
+        pill(m.chrome,xx,160,w,56,label,m.zone="chips" and m.chip=i,shade)
+        xx += w + 14
+    end for
+    if m.shown.count() = 0
+        m.cards.visible = false
+        empty = "Your watchlist is empty"
+        if m.chip = 1 then empty = "No shows in progress"
+        if m.chip = 2 then empty = "No pinned channels"
+        action = "Browse Home"
+        if live
+            empty = "No live channels yet"
+            action = "Manage sources"
+        end if
+        words(m.chrome,empty,96,412,1728,82,46,"Strong","0xffffffff","center")
+        pill(m.chrome,824,544,272,66,action,m.zone="empty")
+        return
+    end if
+    m.columns = 7
+    stride = 432
+    if live or m.chip = 2
+        m.columns = 4
+        stride = 324
+    end if
+    first = int(m.cursor/m.columns)*m.columns
+    heading = m.filters[m.chip]
+    if live then heading = "On Now"
+    words(m.chrome,heading,96,246,1300,56,32,"Strong")
+    beginCards(title+m.chip.toStr()+"/"+first.toStr()+m.shown[first].id+"/"+m.shown.count().toStr())
+    for i = 0 to m.columns*3-1
+        if first+i >= m.shown.count() then exit for
+        yy = 322+int(i/m.columns)*stride
+        if yy > 1080 then exit for
+        card(m.shown[first+i],96+(i mod m.columns)*(1764\m.columns),yy,m.columns=4,first+i)
+    end for
+end sub
+
+sub drawSearch()
+    m.alphabet = "abcdefghijklmnopqrstuvwxyz"
+    numeric = "123"
+    if m.digits
+        m.alphabet = "1234567890"
+        numeric = "abc"
+    end if
+    query = m.query
+    if m.genre <> "" then query = m.genre
+    if query = "" then query = "Shows, movies, anime"
+    picture(m.chrome,"pkg:/images/magnifyingglass.png",96,176,38,38)
+    words(m.chrome,query,158,150,1560,82,54,"Strong")
+    for i = 0 to len(m.alphabet)-1
+        pill(m.chrome,96+i*50,260,48,48,mid(m.alphabet,i+1,1),m.zone="keys" and m.letter=i,"")
+    end for
+    n = len(m.alphabet)
+    xx = 104+n*50
+    pill(m.chrome,xx,258,116,52,"space",m.zone="keys" and m.letter=n)
+    pill(m.chrome,xx+126,258,56,52,"",m.zone="keys" and m.letter=n+1,"Active","delete.left")
+    pill(m.chrome,xx+192,258,82,52,numeric,m.zone="keys" and m.letter=n+2)
+    pill(m.chrome,xx+284,258,96,52,"Clear",m.zone="keys" and m.letter=n+3)
+    m.genres = ["Action","Comedy","Crime","Drama","Animation","Sci-Fi","Horror","Thriller","Documentary","Romance"]
+    yy = 440
+    heading = "Results"
+    if m.query = "" and m.genre = ""
+        if m.zone <> "rows"
+            words(m.chrome,"Browse",96,340,800,62,34,"Strong")
+            for i = 0 to 9
+                x = 96+(i mod 5)*350
+                y = 438+int(i/5)*152
+                picture(m.chrome,"pkg:/images/Genre"+i.toStr()+".png",x,y,324,132)
+                if m.zone="genres" and m.chip=i then picture(m.chrome,"pkg:/images/TileRing.png",x-10,y-10,344,152)
+                words(m.chrome,m.genres[i],x+22,y+68,280,48,27,"Strong")
+            end for
+            yy = 842
+        end if
+        heading = "Worth a Look"
+        m.shown = m.series
+    else
+        m.shown = shelfItems(m.rows,"Search",m.query,m.state)
+        if m.genre <> "" then m.shown = []
+        m.shown.append(m.searchRows)
+    end if
+    if m.shown.count() = 0
+        m.cards.visible = false
+        return
+    end if
+    m.cursor = bounded(m.cursor,m.shown.count())
+    start = windowStart(m.cursor,m.shown.count(),false)
+    beginCards("search/"+yy.toStr()+m.shown[start].id+m.shown.count().toStr())
+    strip(shelfGroup(heading,m.shown),start,yy,true)
+end sub
+
+sub drawSettings()
+    m.cards.visible = false
+    words(m.chrome,"Settings",96,160,1200,94,48,"Display")
+    labels = ["Switch profile","Link Stremio","Connect feed","Refresh","Disconnect"]
+    if m.token <> "" then labels[1] = "Refresh Stremio"
+    for i = 0 to 4
+        pill(m.chrome,96,312+i*94,432,72,labels[i],m.zone="settings" and m.controls=i,"Glass")
+    end for
+    words(m.chrome,m.profiles[m.profileIndex],676,308,1000,74,44,"Strong")
+    words(m.chrome,"Each profile has its own sources, watchlist and progress.",676,400,1000,104,28,"Text","0xb8bbc4ff","left",2)
+    cloud = "Stremio     ·     Not linked"
+    if m.token <> "" then cloud = "Stremio     ·     Linked"
+    feed = "Personal feed     ·     Not connected"
+    if m.state.address <> "" then feed = "Personal feed     ·     Connected"
+    words(m.chrome,cloud,676,556,1100,52,26,"Strong")
+    words(m.chrome,feed,676,634,1100,52,26,"Strong")
+end sub
+
+sub onInfo(event as object)
+    if m.infoJob = invalid or not event.getRoSGNode().isSameNode(m.infoJob) then return
+    m.infoJob = invalid
+    data = event.getData()
+    if not data.success then return
+    for each row in [m.feature,m.detail]
+        if row<>invalid and row.id=data.info.id then row.append(data.info)
+    end for
+    showShelf()
+end sub
