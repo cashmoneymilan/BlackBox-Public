@@ -33,11 +33,39 @@ sub checkNavigation()
         navigate("right")
         navigate("down")
         if m.zone <> "keys" then return
-        m.query = "Archer"
-        searchNow()
+        onKeyEvent("right",true)
     else if m.stepNumber = 5
-        if m.accountJob <> invalid then return
+        onKeyEvent("right",false)
+        m.afterHold=m.letter
+    else if m.stepNumber = 6
+        if m.afterHold<2 or m.afterHold<>m.letter or m.zone<>"keys"
+            m.probe.control="stop"
+            print "Runtime check failed key repeat"
+            return
+        end if
         navigate("down")
+        navigate("OK")
+        if m.query<>mid(m.alphabet,m.letter+1,1)
+            m.probe.control="stop"
+            print "Runtime check failed grid input"
+            return
+        end if
+        onKeyEvent("backspace",true)
+        onKeyEvent("backspace",false)
+        for i=1 to 6
+            key="Lit_"+mid("Archer",i,1)
+            onKeyEvent(key,true)
+            onKeyEvent(key,false)
+        end for
+        if m.query<>"Archer"
+            print "Runtime check failed external input"
+            m.probe.control="stop"
+            return
+        end if
+        searchNow()
+    else if m.stepNumber = 7
+        if m.accountJob <> invalid then return
+        navigate("play")
         for i=0 to m.shown.count()-1
             if m.shown[i].id="tt1486217" and m.zone="rows"
                 m.cursor=i
@@ -45,7 +73,7 @@ sub checkNavigation()
                 exit for
             end if
         end for
-    else if m.stepNumber = 6
+    else if m.stepNumber = 8
         if m.accountJob <> invalid then return
         m.probe.control = "stop"
         if m.seasonRows = invalid

@@ -38,6 +38,7 @@ sub selectTab(idx as integer)
     m.chrome = cached.chrome
     m.slots = cached.slots
     m.page.visible = true
+    syncSearch()
     m.copy.visible = idx=1
     m.hero.visible = idx=1 and m.feature<>invalid
     m.scrim.visible = m.hero.visible

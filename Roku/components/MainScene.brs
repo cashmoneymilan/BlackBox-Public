@@ -4,6 +4,13 @@ sub init()
     for each id in ["firstFrame","reveal","browse","pages","hero","scrim","copy","tray","marker","slide","glide","toast","player","switcher","pin","checkpoint","debounce"]
         m[id] = m.top.findNode(id)
     end for
+    for each id in ["heldArrow","checkAudio","playerBar","nowPlaying","played","actions","hideControls","clockTick"]
+        m[id] = m.top.findNode(id)
+    end for
+    m.heldArrow.observeField("fire","repeatArrow")
+    m.hideControls.observeField("fire","dismissControls")
+    m.checkAudio.observeField("fire","verifyAudio")
+    m.clockTick.observeField("fire","refreshClock")
     m.firstFrame.observeField("fire","checkFirstFrame")
     m.debounce.observeField("fire","searchNow")
     m.hero.observeField("loadStatus","heroStatus")
@@ -83,7 +90,7 @@ sub loadProfile(index as integer)
     m.rail = 0
     m.chip = 0
     m.letter = 0
-    m.digits = false
+    cancelRepeat()
     m.genre = ""
     discardTabs()
     clearGroup(m.pages)
@@ -181,6 +188,7 @@ sub openLink()
 end sub
 
 sub prompt(kind as string)
+    cancelRepeat()
     m.dialogKind = kind
     if kind = "settings"
         dialog = CreateObject("roSGNode","Dialog")
@@ -200,15 +208,22 @@ sub prompt(kind as string)
         dialog.title = "Next episode"
         dialog.message = m.nextUp.label
         dialog.buttons = ["Play","Back"]
-    else
-        dialog = CreateObject("roSGNode","KeyboardDialog")
+    else if kind="search"
+        m.searchField.voiceEnabled=false
+        m.searchField.active=false
+        dialog = CreateObject("roSGNode","StandardKeyboardDialog")
         dialog.title = "Find a title or channel"
         dialog.buttons = ["Search","Cancel"]
-        if kind = "feed"
-            dialog.title = "HTTPS feed URL"
-            dialog.buttons = ["Connect","Cancel"]
-            dialog.keyboard.textEditBox.secureMode = true
-        end if
+        dialog.keyboardDomain = "generic"
+        dialog.text = m.query
+        dialog.textEditBox.voiceEntryType = "generic"
+        dialog.textEditBox.voiceEnabled = true
+        dialog.observeField("wasClosed","searchClosed")
+    else
+        dialog = CreateObject("roSGNode","KeyboardDialog")
+        dialog.title = "HTTPS feed URL"
+        dialog.buttons = ["Connect","Cancel"]
+        dialog.keyboard.textEditBox.secureMode = true
     end if
     dialog.observeField("buttonSelected","answer")
     m.top.dialog = dialog
@@ -237,11 +252,7 @@ sub answer(event as object)
     else if m.dialogKind = "feed" and n = 0
         loadFeed(d.text.trim())
     else if m.dialogKind = "search" and n = 0
-        m.query = d.text
-        m.searchRows = []
-        searchNow()
-        m.cursor = 0
-        showShelf()
+        updateQuery(d.text)
     else if m.dialogKind = "next" and n = 0
         choose(m.nextUp)
     end if

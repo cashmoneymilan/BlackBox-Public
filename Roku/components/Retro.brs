@@ -332,6 +332,7 @@ end function
 
 sub showShelf(keepTabs=false as boolean)
     if not keepTabs then discardTabs()
+    syncSearch()
     beginCards()
     clearGroup(m.chrome)
     clearGroup(m.toast)
@@ -518,98 +519,16 @@ sub gridCards()
     if m.columns=4 then stride = 324
     first = int(m.cursor/m.columns)*m.columns
     m.gridStart = first
+    if m.sectionIndex=0 and m.detail=invalid
+        searchGrid()
+        return
+    end if
     for i = 0 to m.columns*3-1
         if first+i >= m.shown.count() then exit for
         yy = 322+int(i/m.columns)*stride
         if yy > 1080 then exit for
         card(m.shown[first+i],96+(i mod m.columns)*(1764\m.columns),yy,m.columns=4,first+i)
     end for
-end sub
-
-' Prepare local-only artwork and keys while the initial feeds load. No
-' query, account information or network images go into these controls.
-sub prepareSearch()
-    m.letters = "abcdefghijklmnopqrstuvwxyz"
-    m.numbers = "1234567890"
-    m.genres = ["Action","Comedy","Crime","Drama","Animation","Sci-Fi","Horror","Thriller","Documentary","Romance"]
-    m.letterKeys = keyboardLayout(m.letters,"123")
-    m.numberKeys = keyboardLayout(m.numbers,"abc")
-    m.tiles = CreateObject("roSGNode","Group")
-    words(m.tiles,"Browse",96,340,800,62,34,"Strong")
-    for i = 0 to 9
-        x = 96+(i mod 5)*350
-        y = 438+int(i/5)*152
-        picture(m.tiles,"pkg:/images/Genre"+i.toStr()+".png",x,y,324,132)
-        words(m.tiles,m.genres[i],x+22,y+68,280,48,27,"Strong")
-    end for
-end sub
-
-function keyboardLayout(alphabet as string, toggle as string) as object
-    group = CreateObject("roSGNode","Group")
-    for i = 0 to len(alphabet)+3
-        searchKey(group,alphabet,toggle,i,false)
-    end for
-    return group
-end function
-
-sub searchKey(parent as object,alphabet as string,toggle as string,i as integer,active as boolean)
-    n = len(alphabet)
-    xx = 104+n*50
-    if i<n
-        pill(parent,96+i*50,260,48,48,mid(alphabet,i+1,1),active,"")
-    else if i=n
-        pill(parent,xx,258,116,52,"space",active)
-    else if i=n+1
-        pill(parent,xx+126,258,56,52,"",active,"Active","delete.left")
-    else if i=n+2
-        pill(parent,xx+192,258,82,52,toggle,active)
-    else
-        pill(parent,xx+284,258,96,52,"Clear",active)
-    end if
-end sub
-
-sub drawSearch()
-    m.alphabet = m.letters
-    numeric = "123"
-    keys = m.letterKeys
-    if m.digits
-        m.alphabet = m.numbers
-        numeric = "abc"
-        keys = m.numberKeys
-    end if
-    query = m.query
-    if m.genre <> "" then query = m.genre
-    if query = "" then query = "Shows, movies, anime"
-    picture(m.chrome,"pkg:/images/magnifyingglass.png",96,176,38,38)
-    words(m.chrome,query,158,150,1560,82,54,"Strong")
-    m.chrome.appendChild(keys)
-    if m.zone="keys" then searchKey(m.chrome,m.alphabet,numeric,m.letter,true)
-    yy = 440
-    heading = "Results"
-    if m.query = "" and m.genre = ""
-        if m.zone <> "rows"
-            m.chrome.appendChild(m.tiles)
-            if m.zone="genres"
-                x = 96+(m.chip mod 5)*350
-                y = 438+int(m.chip/5)*152
-                picture(m.chrome,"pkg:/images/TileRing.png",x-10,y-10,344,152)
-            end if
-            yy = 842
-        end if
-        heading = "Worth a Look"
-        m.shown = m.series
-    else
-        m.shown = shelfItems(m.rows,"Search",m.query,m.state)
-        if m.genre <> "" then m.shown = []
-        m.shown.append(m.searchRows)
-    end if
-    if m.shown.count() = 0
-        m.cards.visible = false
-        return
-    end if
-    m.cursor = bounded(m.cursor,m.shown.count())
-    start = windowStart(m.cursor,m.shown.count(),false)
-    strip(shelfGroup(heading,m.shown),start,yy,true)
 end sub
 
 sub drawSettings()

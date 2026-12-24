@@ -21,7 +21,7 @@ sub accountRequest(req as object)
     m.accountJob.observeField("result","onAccount")
     m.accountJob.control = "run"
     if req.kind <> "poll"
-        if not m.startup then m.message = "Connecting…"
+        if not m.startup and req.kind<>"search" then m.message = "Connecting…"
         showShelf()
     end if
 end sub
@@ -50,7 +50,8 @@ sub onAccount(event as object)
             m.message = "No compatible stream. Check your sources in Settings."
             if m.player.visible
                 m.switcher.visible = false
-                m.player.setFocus(true)
+                m.top.setFocus(true)
+                showControls("Couldn’t switch channel")
             end if
         end if
     else if req.kind = "link"
@@ -94,7 +95,7 @@ sub onAccount(event as object)
     else if req.kind = "search"
         if m.sectionIndex <> 0 or req.query <> m.query or req.genre <> m.genre then return
         m.searchRows = data.items
-        m.cursor = 0
+        if m.zone<>"rows" then m.cursor = 0
         if m.searchRows.count() = 0 and m.shown.count()=0 then m.message = "No matches. Try another title."
     else if req.kind = "episodes"
         if m.detail = invalid or m.detail.id <> req.row.id then return

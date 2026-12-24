@@ -5,6 +5,7 @@ sub Main(args as dynamic)
     scene = screen.CreateScene("MainScene")
     input = CreateObject("roInput")
     input.SetMessagePort(port)
+    input.enableTransportEvents()
     screen.Show()
     if args <> invalid and args.contentId <> invalid then scene.link = args.contentId
     while true
@@ -14,7 +15,14 @@ sub Main(args as dynamic)
         else if type(event) = "roInputEvent"
             if event.IsInput()
                 info = event.GetInfo()
-                if info.contentId <> invalid then scene.link = info.contentId
+                if info.type="transport"
+                    response = scene.callFunc("handleTransport",info)
+                    if response=invalid then response={status:"unhandled"}
+                    response.id = info.id
+                    input.eventResponse(response)
+                else if info.contentId<>invalid
+                    scene.link = info.contentId
+                end if
             end if
         end if
     end while

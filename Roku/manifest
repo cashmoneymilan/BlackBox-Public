@@ -1,10 +1,12 @@
 title=BlackBox
 major_version=1
 minor_version=0
-build_version=6
+build_version=7
 ui_resolutions=fhd
 mm_icon_focus_hd=pkg:/images/BlackBoxHD.png
 mm_icon_focus_fhd=pkg:/images/BlackBox.png
 splash_screen_fhd=pkg:/images/Splash.png
 splash_color=#101114
 supports_input_launch=1
+supports_voice_roinput=1
+supports_etc_seek=1

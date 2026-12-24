@@ -58,6 +58,7 @@ sub checkScroll()
         tabClock.mark()
         onKeyEvent("right",true)
         elapsed = tabClock.totalMilliseconds()
+        onKeyEvent("right",false)
         if m.zone<>"nav" or m.sectionIndex<>m.nav[(stepNo-32) mod 5] or not m.page.visible or m.pages.getChildCount()>5
             print "BBTEST tab error "+stepNo.toStr()
             m.probe.control = "stop"
@@ -67,11 +68,12 @@ sub checkScroll()
         if stepNo=43
             ' Re-enter a cached tab and reverse direction before the
             ' transition finishes. The final frame should be centered.
-            navigate("left")
             navigate("down")
             navigate("down")
-            navigate("down")
-            navigate("down")
+            for j=0 to m.rails.count()-1
+                if m.rails[m.rail].name="Worth a Look" then exit for
+                navigate("down")
+            end for
             for i=1 to 10
                 navigate("right")
             end for
@@ -108,6 +110,7 @@ sub checkScroll()
     clock.mark()
     onKeyEvent(key,true)
     elapsed = clock.totalMilliseconds()
+    onKeyEvent(key,false)
     kept = 0
     focused = 0
     for each item in m.slots

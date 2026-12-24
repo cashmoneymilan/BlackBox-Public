@@ -1,6 +1,8 @@
 sub playItem(row as object, choices = invalid as dynamic)
     m.message = ""
     m.switcher.visible = false
+    cancelRepeat()
+    m.retryAt=invalid
     m.selected = row
     m.alternates = []
     if choices <> invalid then m.alternates.append(choices)
@@ -14,6 +16,11 @@ sub startChoice()
     m.startTimeout.control = "stop"
     m.checkpoint.control = "stop"
     m.player.control = "stop"
+    m.checkAudio.control="stop"
+    m.audioChecked=false
+    m.actionMode=false
+    m.actionIndex=0
+    m.player.enableUI=false
     row = m.selected
     choice = m.alternates.shift()
     row.url = choice.url
@@ -24,14 +31,18 @@ sub startChoice()
     content.streamFormat = choice.format
     if row.type = "live"
         content.live = true
+    else if m.retryAt<>invalid
+        content.playStart=m.retryAt
     else if m.state.resumeAt[row.id] <> invalid
         content.playStart = m.state.resumeAt[row.id]
     end if
+    syncSearch()
     m.browse.visible = false
     m.player.content = content
     m.player.visible = true
-    m.player.setFocus(true)
+    m.top.setFocus(true)
     m.starting = true
+    showControls()
     m.player.control = "play"
     m.startTimeout.control = "start"
 end sub
@@ -97,6 +108,13 @@ sub savePosition()
 end sub
 
 sub leaveVideo()
+    cancelRepeat()
+    dismissControls()
+    m.checkAudio.control="stop"
+    if m.accountJob<>invalid and m.accountJob.request.kind="resolve"
+        m.accountJob.unobserveField("result")
+        m.accountJob=invalid
+    end if
     m.startTimeout.control = "stop"
     m.alternates = []
     m.starting = false
@@ -123,9 +141,18 @@ sub videoState(event as object)
     if status = "playing"
         m.startTimeout.control = "stop"
         m.starting = false
-        m.alternates = []
         m.fallback = invalid
+        if not m.audioChecked then m.checkAudio.control="start"
         m.checkpoint.control = "start"
+        showControls()
+    else if status="paused"
+        m.checkAudio.control="stop"
+        m.checkpoint.control="stop"
+        savePosition()
+        showControls()
+    else if status="buffering"
+        m.checkAudio.control="stop"
+        showControls()
     else if status = "error" or (status = "finished" and m.starting)
         failedChoice()
     else if status = "finished"
@@ -140,13 +167,20 @@ sub videoState(event as object)
 end sub
 
 sub showPin()
+    dismissControls()
+    m.actionMode=false
     m.pin.text = "‹     " + m.pins[m.choice].label + "     ›       OK   Switch      Back   Cancel"
     m.switcher.visible = true
     m.top.setFocus(true)
 end sub
 
 function onKeyEvent(key as string, press as boolean) as boolean
-    if not press then return false
+    if not press
+        if key=m.heldKey then cancelRepeat()
+        return false
+    end if
+    if m.heldKey=key then return true
+    cancelRepeat()
     if m.startup then revealHome()
     if m.linkCode <> ""
         if key = "back"
@@ -164,7 +198,7 @@ function onKeyEvent(key as string, press as boolean) as boolean
         if key = "left" then m.choice = (m.choice + count - 1) mod count
         if key = "back" or key = "OK"
             m.switcher.visible = false
-            m.player.setFocus(true)
+            m.top.setFocus(true)
             if key = "OK" and m.pins[m.choice].id <> m.selected.id
                 m.fallback = m.selected
                 choose(m.pins[m.choice])
@@ -174,20 +208,50 @@ function onKeyEvent(key as string, press as boolean) as boolean
         end if
         return true
     end if
-    if m.player.visible
-        if key = "back"
-            savePosition()
-            leaveVideo()
-            return true
-        else if key = "down" and m.selected.type = "live"
-            m.pins = shelfItems(m.rows,"Pinned","",m.state)
-            if m.pins.count() > 0
-                m.choice = 0
-                showPin()
-                return true
-            end if
+    if m.player.visible then return playerKey(key)
+    if m.sectionIndex=0 and m.detail=invalid and (left(key,4)="Lit_" or key="backspace")
+        m.zone="keys"
+        if key="backspace"
+            if m.query<>"" then updateQuery(left(m.query,len(m.query)-1))
+        else
+            updateQuery(m.query+mid(key,5))
         end if
-        return false
+        return true
     end if
-    return navigate(key)
+    zone=m.zone
+    handled=navigate(key)
+    if zone=m.zone and (key="left" or key="right" or key="up" or key="down")
+        m.heldKey=key
+        m.heldArrow.duration=0.34
+        m.heldArrow.control="start"
+    end if
+    return handled
 end function
+
+sub cancelRepeat()
+    m.heldKey=""
+    m.heldArrow.control="stop"
+end sub
+
+sub repeatArrow()
+    if m.heldKey="" or not m.top.hasFocus() or m.player.visible or m.linkCode<>""
+        cancelRepeat()
+        return
+    end if
+    zone=m.zone
+    ' A long press stays on the keyboard. A fresh press can leave it.
+    if zone="keys"
+        edge=(m.letter<36 and m.letter mod 6=5) or m.letter=38
+        if (m.heldKey="right" and edge) or (m.heldKey="up" and m.letter<6) or (m.heldKey="down" and m.letter>=36)
+            cancelRepeat()
+            return
+        end if
+    end if
+    navigate(m.heldKey)
+    if zone<>m.zone
+        cancelRepeat()
+        return
+    end if
+    m.heldArrow.duration=0.11
+    m.heldArrow.control="start"
+end sub

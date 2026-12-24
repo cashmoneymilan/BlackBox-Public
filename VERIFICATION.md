@@ -30,3 +30,9 @@ Compared two instrumented packages on the same 3830CA. Each run exercised 32 Hom
 | Two cycles through the five tabs | 10 | 25 ms | 0.5 ms |
 
 The old layout discarded 16 cards on every horizontal shift. The new layout reused 17 including neighbors off screen. The first visits to Live, Library, Settings and Search still took 9–22 ms in the final run. Revisited tabs took 0–1 ms. The test observed intermediate positions, a fixed outline and a settled row after reversing direction. The separate browse test selected Archer S10 E4. Captures confirmed the Search and episode selections. The regular 1.0.6 ZIP reopened Home with Resume and Continue Watching. Physical remote behavior and sustained frame rate remain unmeasured.
+
+## Roku 1.0.7 playback and search
+
+Instrumented builds on a 3830CA used the app's key and transport handlers. The playback probe muted the test player and suppressed progress writes. An episode paused at 5.07 seconds, stayed paused, resumed with OK and reached 16.45 seconds after a ten-second skip. Injected Roku transport commands paused and resumed the player. A movie with no detected audio automatically switched to a link with an active English AC-3 track. The overlay showed a timeline and the available audio and source actions. Speaker output, physical remote buttons and microphone delivery remain unverified.
+
+The [browse test](Roku/tests/Browse.brs) held Right, verified that release stopped movement, typed a grid letter, deleted it, entered a query with simulated external keyboard events and opened the target episode from results. Closing the system keyboard restored focus. The native field and dialog both reported voice entry disabled. The [scroll test](Roku/tests/Scroll.brs) completed both tab cycles, reversals and the animation check. The installed distribution ZIP excluded the test drivers and reopened Home with Resume and Continue Watching.

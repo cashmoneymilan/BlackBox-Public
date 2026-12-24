@@ -234,38 +234,10 @@ function navigate(key as string) as boolean
             end if
         end if
     else if m.zone = "keys"
-        n = len(m.alphabet)
-        m.letter = (m.letter+dx+n+4) mod (n+4)
-        if dy < 0 then m.zone = "nav"
-        if dy > 0
-            if m.query = "" and m.genre = ""
-                m.zone = "genres"
-            else if m.shown.count() > 0
-                m.zone = "rows"
-            end if
-        end if
-        if enter
-            m.genre = ""
-            if m.letter < n
-                m.query += mid(m.alphabet,m.letter+1,1)
-            else if m.letter = n
-                m.query += " "
-            else if m.letter = n+1
-                if m.query <> "" then m.query = left(m.query,len(m.query)-1)
-            else if m.letter = n+2
-                m.digits = not m.digits
-                m.letter = 0
-            else
-                m.query = ""
-            end if
-            m.searchRows = []
-            m.cursor = 0
-            m.debounce.control = "stop"
-            if m.query <> "" then m.debounce.control = "start"
-        end if
-        if key = "options" then prompt("search")
+        moveKey(dx,dy,key)
+        return true
     else if m.zone = "genres"
-        if dy < 0 and m.chip<5
+        if (dx<0 and m.chip mod 5=0) or (dy<0 and m.chip<5)
             m.zone = "keys"
         else if dy > 0 and m.chip>=5
             if m.shown.count()>0 then m.zone = "rows"
@@ -273,6 +245,7 @@ function navigate(key as string) as boolean
             m.chip = bounded(m.chip+dx+dy*5,10)
         end if
         if enter
+            m.searchRows=[]
             m.genre = m.genres[m.chip]
             if m.genre = "Sci-Fi" then m.genre = "Science Fiction"
             m.zone = "keys"
@@ -314,8 +287,12 @@ function navigate(key as string) as boolean
                 if m.picks[m.rail.toStr()]<>invalid then m.cursor = m.picks[m.rail.toStr()]
             end if
         else if m.sectionIndex = 0
-            m.cursor = bounded(m.cursor+dx,m.shown.count())
-            if dy < 0 then m.zone = "keys"
+            if (dx<0 and m.cursor mod m.columns=0) or (dy<0 and m.cursor<m.columns)
+                m.zone="keys"
+                if dy<0 and m.query="" and m.genre="" then m.zone="genres"
+            else
+                m.cursor=bounded(m.cursor+dx+dy*m.columns,m.shown.count())
+            end if
         else if dy < 0 and m.cursor < m.columns
             m.zone = "chips"
         else

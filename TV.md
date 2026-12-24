@@ -2,7 +2,7 @@
 
 Use a test profile you control. No streaming subscription, match feed or title is bundled. You can browse some catalogues without a source. Playback requires an authorized direct video stream that your TV can decode. Web-only players in the Mac and phone Live tabs won't open on these TV players.
 
-[Roku 1.0.6](https://github.com/cashmoneymilan/BlackBox-Public/releases/tag/roku-v1.0.6-preview) · [Apple TV preview](https://github.com/cashmoneymilan/BlackBox-Public/releases/tag/v1.9.1-preview.2) · [Mac and iOS preview](https://github.com/cashmoneymilan/BlackBox-Public/releases/tag/v1.9.1-preview.1)
+[Roku 1.0.7](https://github.com/cashmoneymilan/BlackBox-Public/releases/tag/roku-v1.0.7-preview) · [Apple TV preview](https://github.com/cashmoneymilan/BlackBox-Public/releases/tag/v1.9.1-preview.2) · [Mac and iOS preview](https://github.com/cashmoneymilan/BlackBox-Public/releases/tag/v1.9.1-preview.1)
 
 ## Install
 
@@ -15,7 +15,7 @@ Use a test profile you control. No streaming subscription, match feed or title i
 
 Select a profile in Settings. Choose **Link Stremio**, open [Stremio Link](https://link.stremio.com/) on a phone, and enter the code shown on the TV. A separate account per profile keeps recommendations and history separate. Profiles do not require PINs. People with access to the TV can select another profile.
 
-Choose Search and find a movie or show. On Apple TV choose a season and episode. On Roku select the series, move down to seasons and then to episodes. Use Left and Right within a row or Rewind and Fast Forward to move between seasons. Back returns to the selected show. Direct series feeds show each episode as its own card. The native players handle supported audio and subtitle tracks. Availability, formats and language choices depend on the stream and device.
+Choose Search and find a movie or show. On Apple TV choose a season and episode. On Roku select the series, move down to seasons and then to episodes. Use Left and Right within a row or Rewind and Fast Forward to move between seasons. Back returns to the selected show. Direct series feeds show each episode as its own card. Availability, formats and language choices depend on the stream and device.
 
 Apple TV also accepts a compatible HTTPS add-on manifest in Settings. On either TV you can connect an HTTPS JSON feed. Use unique stable string IDs, including across feeds. Replace the reserved example URLs with your own authorized media.
 
@@ -35,7 +35,19 @@ Optional fields include `poster` and `description`. Use HTTPS for artwork and me
 
 **Apple TV** — Pin two to four direct channels from their detail screens. Select Multiview in Live. Move focus to hand off sound. Select to enlarge one game, then press Back to restore the grid. Play or Pause controls the focused player. The Top Shelf opens Home, Live or Library without putting personal titles on the system screen.
 
-**Roku** — Press Options (*) on live channels to pin them. During playback press Down, move between pins, then press OK to switch or Back to cancel. One stream plays at a time. Options also saves regular titles. For You uses local viewing history. Press Instant Replay on a recommendation to hide it. Press Options on the Search keyboard for native text entry.
+**Roku** — Press Options (*) on live channels to pin them. During playback press Down, move between pins, then press OK to switch or Back to cancel. One stream plays at a time. Options also saves regular titles. For You uses local viewing history. Press Instant Replay on a recommendation to hide it. Hold an arrow to move through a row or tab bar.
+
+### Roku player
+
+Press **Play/Pause** or **OK** to pause or resume. Press **Up** to see the title, progress and time. On a movie or episode, **Left / Right** skips 10 seconds and **Rewind / Fast Forward** skips 30 seconds. **Down** moves focus to the actions. Choose an action with Left or Right and press OK. **Start over** returns to the beginning. **Audio** cycles through multiple tracks when available. **Switch source** tries the next available link at the current position. Back dismisses action selection, then exits playback.
+
+If a movie or episode plays for four seconds and Roku detects no audio track or audio format, BlackBox tries another available source. This cannot detect silence inside a valid audio track or a muted TV.
+
+### Roku search and voice
+
+Use the six-column keyboard. Hold an arrow to move through letters, then release it to stop. Press **Play** to jump to results or **Options (✱)** on the grid to open the system keyboard. The search field also accepts external keyboard input.
+
+BlackBox handles Roku playback commands including pause, resume and seek. Search dictation depends on Roku enabling voice entry. The test stick reported dictation disabled on both the inline field and the system keyboard. A microphone test is still pending.
 
 ## Storage and limits
 
