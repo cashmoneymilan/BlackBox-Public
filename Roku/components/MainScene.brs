@@ -36,7 +36,7 @@ sub init()
     m.loadTitle=words(m.loadingVideo,"",96,456,1728,86,46,"Strong","0xffffffff","center")
     m.loadHint=words(m.loadingVideo,"",96,542,1728,56,27,"Text","0xc2c4ccff","center")
     m.player.observeField("state","videoState")
-    m.checkpoint.observeField("fire","savePosition")
+    m.checkpoint.observeField("fire","playbackCheckpoint")
     m.top.setFocus(true)
     m.registry = CreateObject("roRegistrySection","BlackBox")
     index = 0
@@ -117,6 +117,7 @@ sub loadProfile(index as integer)
         stored = ParseJson(m.registry.read(m.key))
         if stored <> invalid then m.state = stored
     end if
+    if type(m.state.sourceHistory)<>"roArray" then m.state.sourceHistory=[]
     if m.state.titles = invalid then m.state.titles = {}
     if m.state.pending = invalid then m.state.pending = {}
     if m.registry.exists(m.key+"Auth") then m.token = m.registry.read(m.key+"Auth")
@@ -129,7 +130,11 @@ sub loadProfile(index as integer)
 end sub
 
 sub persist()
-    if not m.registry.write(m.key,formatJson(m.state)) then m.message = "Storage full. Progress may not be saved."
+    if not m.registry.write(m.key,formatJson(m.state))
+        ' Watch progress always has priority over disposable source history.
+        m.state.sourceHistory=[]
+        if not m.registry.write(m.key,formatJson(m.state)) then m.message = "Storage full. Progress may not be saved."
+    end if
     if not m.registry.flush() then m.message = "Could not save. Check storage."
 end sub
 

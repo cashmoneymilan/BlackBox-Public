@@ -131,7 +131,7 @@ sub choose(row as object)
                 prompt("settings")
                 return
             end if
-            accountRequest({kind:"resolve",row:row,sources:m.sources})
+            accountRequest({kind:"resolve",row:row,sources:m.sources,history:m.state.sourceHistory})
         end if
     else
         playItem(row)

@@ -81,12 +81,18 @@ sub runRequest()
                     if safeAddress(addon.transportUrl) and right(addon.transportUrl,14) = "/manifest.json"
                         base = left(addon.transportUrl,len(addon.transportUrl)-14)
                         if addon.manifest <> invalid
+                            ' Never use a signed base path or the provider's list position as identity.
+                            host=CreateObject("roRegex","^https://([^/?#]+)","i").match(base)
+                            identity=""
+                            if host.count()>1 then identity=lcase(host[1])
+                            if validLabel(addon.manifest.id) then identity+="|"+addon.manifest.id
+                            provider={base:base,identity:identity}
                             if type(addon.manifest.resources) = "roArray"
                                 for each resource in addon.manifest.resources
                                     if type(resource) = "roAssociativeArray"
-                                        if resource.name = "stream" then sources.push(base)
+                                        if resource.name = "stream" then sources.push(provider)
                                     else if resource = "stream"
-                                        sources.push(base)
+                                        sources.push(provider)
                                     end if
                                 end for
                             end if
@@ -163,13 +169,14 @@ sub runRequest()
         sources = req.sources
         category = row.type
         if row.type = "live"
-            sources = [row.provider]
+            sources = [{base:row.provider,identity:""}]
             category = row.streamType
         end if
         offers=[]
         extraTime=invalid
         providerNumber=0
-        for each base in sources
+        for each provider in sources
+            base=provider.base
             timeoutMs=12000
             if extraTime<>invalid
                 timeoutMs=4000-extraTime.totalMilliseconds()
@@ -179,7 +186,10 @@ sub runRequest()
             if data<>invalid and type(data.streams)="roArray"
                 providerNumber++
                 for each offer in data.streams
-                    if type(offer)="roAssociativeArray" then offer.providerNumber=providerNumber
+                    if type(offer)="roAssociativeArray"
+                        offer.providerNumber=providerNumber
+                        offer.providerIdentity=provider.identity
+                    end if
                 end for
                 offers.append(data.streams)
                 if extraTime=invalid and playbackChoices(data.streams,1,false).count()>0
@@ -190,7 +200,7 @@ sub runRequest()
         end for
         device=CreateObject("roDeviceInfo")
         english=left(lcase(device.getCurrentLocale()),2)="en"
-        choices=playbackChoices(offers,24,row.type<>"live",english)
+        choices=rankedSources(row,offers,english,req.history)
         if choices.count()>0 then outcome={success:true,row:row,choices:choices}
     end if
     m.top.result = outcome

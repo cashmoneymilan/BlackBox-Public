@@ -136,6 +136,7 @@ function seekTo(seconds as float) as string
         if seconds<0 then seconds=0
         result="success.seek-end"
     end if
+    m.samplePosition=seconds
     m.player.seek = seconds
     showControls("Seeking to "+timeLabel(seconds))
     return result

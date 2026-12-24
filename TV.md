@@ -2,7 +2,7 @@
 
 Use a test profile you control. No streaming subscription, match feed or title is bundled. You can browse some catalogues without a source. Playback requires an authorized direct video stream that your TV can decode. Web-only players in the Mac and phone Live tabs won't open on these TV players.
 
-[Roku 1.0.9](https://github.com/cashmoneymilan/BlackBox-Public/releases/tag/roku-v1.0.9-preview) · [Apple TV preview](https://github.com/cashmoneymilan/BlackBox-Public/releases/tag/v1.9.1-preview.2) · [Mac and iOS preview](https://github.com/cashmoneymilan/BlackBox-Public/releases/tag/v1.9.1-preview.1)
+[Roku 1.0.10](https://github.com/cashmoneymilan/BlackBox-Public/releases/tag/roku-v1.0.10-preview) · [Apple TV preview](https://github.com/cashmoneymilan/BlackBox-Public/releases/tag/v1.9.1-preview.2) · [Mac and iOS preview](https://github.com/cashmoneymilan/BlackBox-Public/releases/tag/v1.9.1-preview.1)
 
 ## Install
 
@@ -49,6 +49,12 @@ For movies and episodes, press **Up** from the buttons to focus the timeline. **
 
 BlackBox keeps the loading screen up while checking for playable audio on a movie or episode. If Roku reports no usable audio, BlackBox tries another track when available, then another source during automatic startup. It cannot detect silence inside a valid track or a muted TV.
 
+### Choosing a source for the next episode
+
+For linked movies and shows, BlackBox uses the first 15-second checkpoint with advancing playback and an active audio track to remember a working source. When you return to that movie or start another episode of the series, it looks for a similar release from the same provider among fresh links. The audio check still runs. Use **✱** to switch manually, including when a recognised track sounds silent.
+
+A successful match gets priority for up to 30 days. Sources you leave and links with no playable audio move down for a day. Other playback failures move down for 30 minutes. A later successful selection replaces the prior preference. Each profile keeps at most 12 recent outcomes on that Roku. The records contain short identifiers, an outcome and an expiration time. They exclude media links, filenames and credentials. Live TV and direct feeds keep their existing order.
+
 ### Roku search and voice
 
 Exact titles and title prefixes rank ahead of matches later in a title. Check the year and type to distinguish titles with the same name. If a poster fails to load, the card tries the backdrop and keeps the title visible.
@@ -59,7 +65,7 @@ BlackBox handles Roku playback commands including pause, resume and seek. Search
 
 ## Storage and limits
 
-The Apple TV app uses Keychain for connections and local preferences for playback state. The Roku app uses its registry. Disconnect removes the selected profile's local connection and state. An already linked Stremio account can receive watch progress. Direct feeds stay local. Keep a backup of your own library. Cross-device sync, login persistence, live recovery, subtitles, 4K HDR and real remotes need hardware checks.
+The Apple TV app uses Keychain for connections and local preferences for playback state. The Roku app uses its registry. Disconnect removes the selected profile's local connection and state. With a linked Stremio account, Roku reads the library and resume positions on profile load and **Settings → Refresh**. Linked movies and episodes send progress periodically during playback and on pause or exit when a duration is available. Roku pins, local saves, direct feeds and source preferences stay on the device. A new progress write corrects the field names on the updated record. Keep a backup of your own library. Cross-device sync, login persistence, live recovery, subtitles, 4K HDR and real remotes need hardware checks.
 
 The Swift tests and Roku catalogue tests run with `bash scripts/verify-tv.sh`. The script installs pinned build tools under the ignored build directory when needed. It creates the ZIP under `build/tv-checks`. The off-device BrightScript interpreter covers catalogue and progress logic. The optional [navigation test](Roku/tests/Browse.brs), packaged by the [debug packager](scripts/roku-browse-check.py), runs on a Roku in a separate test build and is excluded from the regular ZIP. It exercises navigation without playing media. XcodeGen can regenerate the Apple TV project from [project.yml](AppleTV/project.yml).
 

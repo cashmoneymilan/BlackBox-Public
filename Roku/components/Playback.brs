@@ -28,6 +28,7 @@ sub startChoice()
     m.playerMenu.visible=false
     m.attempt++
     m.triedTrack=false
+    m.learnedChoice=false
     m.loadingVideo.visible=true
     m.loadTitle.text=m.selected.label
     m.loadHint.text="Loading…"
@@ -82,6 +83,11 @@ sub failedChoice(reason="Could not play" as string)
     m.startTimeout.control="stop"
     m.checkAudio.control="stop"
     m.checkpoint.control="stop"
+    if reason="No playable audio"
+        rememberSource("silent")
+    else
+        rememberSource("failed")
+    end if
     m.rejected[m.streamPos.toStr()]=reason
     if m.starting and not m.manualChoice and m.attempt<4
         for i=0 to m.streams.count()-1
@@ -116,7 +122,10 @@ end sub
 
 sub selectStream(index as integer)
     if index<0 or index>=m.streams.count() then return
-    if not m.starting then savePosition()
+    if not m.starting
+        if index<>m.streamPos then rememberSource("switched")
+        savePosition()
+    end if
     if m.selected.type<>"live" and not m.starting then m.retryAt=int(m.player.position)
     m.manualChoice=true
     m.streamPos=index
@@ -153,8 +162,32 @@ sub acceptChoice()
     m.starting=false
     m.loadingVideo.visible=false
     m.fallback=invalid
+    m.samplePosition=m.player.position
     m.checkpoint.control="start"
     showControls()
+end sub
+
+sub rememberSource(result as string)
+    if m.selected=invalid or m.selected.type="live" or m.selected.cloud<>true then return
+    pick=m.streams[m.streamPos]
+    if pick=invalid or not validLabel(pick.scope) or not validLabel(pick.family) then return
+    nowSec=CreateObject("roDateTime").asSeconds()
+    m.state.sourceHistory=sourceOutcome(m.state.sourceHistory,pick,result,nowSec)
+    ' A failed startup has no progress checkpoint that could persist this.
+    if result<>"good" then persist()
+end sub
+
+' Only a full 15-second playback interval counts. A large resume offset, a
+' seek, a paused start or a provider's codec label alone cannot earn a win.
+sub playbackCheckpoint()
+    if m.selected=invalid or m.starting or m.selected.type="live" then return
+    sampleNow=m.player.position
+    if not m.learnedChoice and sustainedPlayback(m.player.state,sampleNow-m.samplePosition,m.player.audioFormat,m.player.currentAudioTrack)
+        rememberSource("good")
+        m.learnedChoice=true
+    end if
+    m.samplePosition=sampleNow
+    savePosition()
 end sub
 
 sub savePosition()
@@ -230,6 +263,7 @@ sub videoState(event as object)
         savePosition()
         showControls()
     else if status="buffering"
+        m.checkpoint.control="stop"
         m.checkAudio.control="stop"
         showControls()
     else if status = "error" or (status = "finished" and m.starting)

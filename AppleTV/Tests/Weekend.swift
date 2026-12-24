@@ -2,6 +2,22 @@ import Foundation
 
 @main struct Weekend {
     @MainActor static func main() throws {
+        if let path = CommandLine.arguments.dropFirst().first {
+            let bytes = try Data(contentsOf: URL(fileURLWithPath: path))
+            let records = try JSONSerialization.jsonObject(with: bytes) as! [[String:Any]]
+            precondition(records.count == 2)
+            for record in records {
+                let state = record["state"] as! [String:Any]
+                precondition(state["lastWatched"] != nil && state["timeoffset"] == nil && state["lastwatched"] == nil)
+                var receiver = Viewer()
+                receiver.merge([record])
+                precondition(receiver.recent.first?.id == "tt1486217")
+                precondition(receiver.history.first?.videoID == "tt1486217:10:4")
+                precondition(receiver.history.first?.seconds == 930 && receiver.history.first?.duration == 1500)
+                precondition(receiver.history.first?.updated != Date.distantPast)
+            }
+            print("PASS Apple client resumed Roku episode at 15m30s from offline progress record")
+        }
         let json = """
         {"items":[
           {"id":"tt1486217:10:5","type":"series","title":"Episode 5","series":"Archer","episode":5,"season":10,"url":"https://example.invalid/5.mp4"},

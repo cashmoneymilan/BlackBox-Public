@@ -84,5 +84,55 @@ sub Main()
     ]
     if playbackChoices(mixed,4,true,true)[0].url<>mixed[1].url then stop
     if playbackChoices(mixed,4,true,false)[0].url<>mixed[0].url then stop
+    checkSourceLearning()
     print "PASS Roku weekend"
+end sub
+
+' Simulate the observed episode failure, a working copy from another
+' provider and a later episode with new links after a profile reload.
+sub checkSourceLearning()
+    first={providerIdentity:"addon-a",providerNumber:1,url:"https://video.invalid/episode1?exp=1",behaviorHints:{filename:"Show.S03E01.1080p-x264.mkv"}}
+    other={providerIdentity:"addon-b",providerNumber:3,url:"https://video.invalid/alt1",behaviorHints:{filename:"Show.S03E01.1080p.AC3-Group.mkv"}}
+    nextFile={providerIdentity:"addon-b",providerNumber:1,url:"https://video.invalid/alt2?exp=2",behaviorHints:{filename:"Show.S03E02.1080p.AC3-Group.mkv"}}
+    family=sourceFamily(other,sourceHint(other,streamFormatFor(other),true))
+    if sourceFamily(nextFile,sourceHint(nextFile,streamFormatFor(nextFile),true))<>family then stop
+    nextFile.providerIdentity="addon-a"
+    if sourceFamily(nextFile,sourceHint(nextFile,streamFormatFor(nextFile),true))=family then stop
+    nextFile.providerIdentity="addon-b"
+    nextFile.behaviorHints.bingeGroup="different"
+    if sourceFamily(nextFile,sourceHint(nextFile,streamFormatFor(nextFile),true))=family then stop
+    if sustainedPlayback("playing",15,"none","en") or sustainedPlayback("playing",15,"ac3","") then stop
+    if sustainedPlayback("playing",920,"aac","1") or sustainedPlayback("paused",15,"ac3","1") then stop
+    if sustainedPlayback("playing",0,"aac","1") or not sustainedPlayback("playing",14.7,"ac3","3") then stop
+    ' The device hashes families. Only opaque identifiers enter history.
+    a={scope:"series1",family:"a",url:first.url}
+    b={scope:"series1",family:"b",url:other.url}
+    fresh={scope:"series1",family:"b",url:nextFile.url}
+    c={scope:"series1",family:"c"}
+    stamp=1798110000
+    history=sourceOutcome(invalid,a,"silent",stamp)
+    history=sourceOutcome(history,b,"good",stamp+15)
+    restored=recentSources(parseJson(formatJson(history)),stamp+100)
+    if restored.count()<>2 or restored[0].count()<>4 or restored[0].url<>invalid then stop
+    choices=orderByPlayback([a,c,fresh],restored,3)
+    if choices[0].url<>fresh.url or choices[1].family<>"c" or choices[2].family<>"a" then stop
+    if orderByPlayback([a,c,fresh],restored,1)[0].family<>"b" then stop
+    if orderByPlayback([a,c],restored,2)[0].family<>"c" then stop
+    if orderByPlayback([a,c,fresh],[],1)[0].family<>"a" then stop
+    different={scope:"series2",family:"a"}
+    if orderByPlayback([different,c],restored,1)[0].scope<>"series2" then stop
+    changed=sourceOutcome(restored,fresh,"switched",stamp+200)
+    if orderByPlayback([fresh,c],changed,1)[0].family<>"c" then stop
+    changed=sourceOutcome(changed,a,"good",stamp+220)
+    if orderByPlayback([fresh,c,a],changed,1)[0].family<>"a" then stop
+    changed=sourceOutcome(changed,a,"failed",stamp+250)
+    if orderByPlayback([a,c],changed,1)[0].family<>"c" then stop
+    if orderByPlayback([a,c],recentSources(changed,stamp+2050),1)[0].family<>"a" then stop
+    if recentSources(restored,stamp+2592020).count()<>0 then stop
+    if recentSources([invalid,"bad",{expiry:"bad"}],stamp).count()<>0 then stop
+    for i=1 to 18
+        changed=sourceOutcome(changed,{scope:i.toStr(),family:"xyz"},"good",stamp+300+i)
+    end for
+    if changed.count()<>12 or changed[0].scope<>"18" then stop
+    print "PASS Roku source memory"
 end sub

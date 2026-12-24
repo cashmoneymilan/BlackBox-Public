@@ -159,10 +159,14 @@ function cloudProgress(change as object, remote as dynamic) as dynamic
     if row.state = invalid
         row.state = {timeWatched:0,overallTimeWatched:0,timesWatched:0,flaggedWatched:0,noNotif:false}
     end if
-    row.state.timeOffset = change.seconds * 1000
+    ' Dot assignment lowercases new keys. Other clients require the exact
+    ' mixed-case names, even when replacing an old lowercased record.
+    row.state.delete("timeoffset")
+    row.state.delete("lastwatched")
+    row.state["timeOffset"] = change.seconds * 1000
     row.state.duration = change.duration * 1000
     row.state.video_id = change.video
-    row.state.lastWatched = change.at
+    row.state["lastWatched"] = change.at
     row._mtime = change.at
     return row
 end function
@@ -322,10 +326,14 @@ function sourceHint(stream as object, fmt as string, preferEnglish as boolean) a
             tier=7
         end if
     end if
-    return {tier:tier,label:label,audioHint:audioHint}
+    video=""
+    if instr(1,hint,"x265")>0 or instr(1,hint,"hevc")>0 then video="hevc"
+    if instr(1,hint,"x264")>0 or instr(1,hint,"h264")>0 then video="avc"
+    if surround then video+="/surround"
+    return {tier:tier,label:label,audioHint:audioHint,traits:video}
 end function
 
-function playbackChoices(streams as object, limit=4 as integer, rankAudio=true as boolean, preferEnglish=false as boolean) as object
+function playbackChoices(streams as object, limit=4 as integer, rankAudio=true as boolean, preferEnglish=false as boolean, prefs=invalid as dynamic) as object
     choices = []
     tiers=[[],[],[],[],[],[],[],[]]
     seen = {}
@@ -339,21 +347,129 @@ function playbackChoices(streams as object, limit=4 as integer, rankAudio=true a
                     fmt=streamFormatFor(stream)
                     info=sourceHint(stream,fmt,preferEnglish)
                     if not rankAudio then info.tier=0
-                    tiers[info.tier].push({url:stream.url,format:fmt,label:info.label,providerNumber:stream.providerNumber,audioHint:info.audioHint})
+                    pick={url:stream.url,format:fmt,label:info.label,providerNumber:stream.providerNumber,audioHint:info.audioHint}
+                    if rankAudio and prefs<>invalid and validLabel(stream.providerIdentity)
+                        pick.scope=prefs.scope
+                        pick.family=shortSourceID(prefs.digest,sourceFamily(stream,info))
+                    end if
+                    tiers[info.tier].push(pick)
                 end if
             end if
         end if
     end for
     for each tier in tiers
-        for each source in tier
-            choices.push(source)
-            if choices.count()>=limit then return choices
-        end for
+        choices.append(tier)
     end for
-    return choices
+    history=[]
+    if rankAudio and prefs<>invalid then history=prefs.history
+    return orderByPlayback(choices,history,limit)
 end function
 
 function usableAudio(fmt as dynamic, activeTrack as dynamic) as boolean
     if not validLabel(fmt) or fmt="unknown" then return validLabel(activeTrack)
     return lcase(fmt)<>"none"
+end function
+
+' Match a provider's release across episodes and fresh signed links. Only
+' the short digest travels back to the player. Never retain private links.
+function sourceFamily(stream as object,info as object) as string
+    group=""
+    hints=stream.behaviorHints
+    if type(hints)="roAssociativeArray"
+        if validLabel(hints.bingeGroup)
+            group=left(hints.bingeGroup,256)
+        else if validLabel(hints.filename)
+            suffix=CreateObject("roRegex","-([a-z0-9]{2,30})[.](mkv|mp4|webm|m4v)$","i").match(hints.filename)
+            if suffix.count()>1 then group=lcase(suffix[1])
+        end if
+    end if
+    return formatJson([stream.providerIdentity,group,info.label,info.traits,info.audioHint])
+end function
+
+function shortSourceID(digest as object,value as string) as string
+    bytes=CreateObject("roByteArray")
+    bytes.fromAsciiString(value)
+    return left(digest.process(bytes),16)
+end function
+
+function recentSources(history as dynamic,nowSec as integer) as object
+    recent=[]
+    if type(history)<>"roArray" then return recent
+    for each hit in history
+        if type(hit)="roAssociativeArray" and validNumber(hit.expiry)
+            if hit.expiry>nowSec and hit.expiry-nowSec<=2592000 and validLabel(hit.scope) and validLabel(hit.family)
+                recent.push(hit)
+                if recent.count()>=12 then exit for
+            end if
+        end if
+    end for
+    return recent
+end function
+
+' Keep one winner per title. Other copies can be retried after a brief
+' failure or picked immediately from Streams. A new success clears a miss.
+function sourceOutcome(history as dynamic,pick as object,result as string,nowSec as integer) as object
+    ttl=1800
+    if result="silent" or result="switched" then ttl=86400
+    if result="good" then ttl=2592000
+    updated=[{scope:pick.scope,family:pick.family,good:result="good",expiry:nowSec+ttl}]
+    for each hit in recentSources(history,nowSec)
+        sameTitle=hit.scope=pick.scope
+        if not sameTitle or (hit.family<>pick.family and (result<>"good" or hit.good<>true))
+            updated.push(hit)
+            if updated.count()>=12 then exit for
+        end if
+    end for
+    return updated
+end function
+
+' Preserve the normal codec and language order within each bucket. Apply
+' the menu limit last so a good copy below the first page stays reachable.
+function orderByPlayback(choices as object,history as object,limit as integer) as object
+    buckets=[[],[],[]]
+    for each pick in choices
+        bucket=1
+        for each hit in history
+            if pick.scope=hit.scope and pick.family=hit.family
+                if hit.good=true
+                    if buckets[0].count()=0 then bucket=0
+                else
+                    bucket=2
+                end if
+                exit for
+            end if
+        end for
+        buckets[bucket].push(pick)
+    end for
+    ordered=[]
+    for each group in buckets
+        for each pick in group
+            ordered.push(pick)
+            if ordered.count()>=limit then return ordered
+        end for
+    end for
+    return ordered
+end function
+
+function sustainedPlayback(status as string,advanced as float,fmt as dynamic,track as dynamic) as boolean
+    if status<>"playing" or advanced<10 or advanced>21 then return false
+    if not validLabel(fmt) or fmt="unknown" or not validLabel(track) then return false
+    return usableAudio(fmt,track)
+end function
+
+function rankedSources(row as object,offers as object,english as boolean,history as dynamic) as object
+    prefs=invalid
+    if row.type<>"live"
+        parent=row.id
+        if row.type="series" then parent=row.showId
+        if validLabel(parent)
+            digest=CreateObject("roEVPDigest")
+            if digest<>invalid and digest.setup("sha256")=0
+                scope=shortSourceID(digest,row.type+"|"+parent)
+                nowSec=CreateObject("roDateTime").asSeconds()
+                prefs={scope:scope,digest:digest,history:recentSources(history,nowSec)}
+            end if
+        end if
+    end if
+    return playbackChoices(offers,24,row.type<>"live",english,prefs)
 end function

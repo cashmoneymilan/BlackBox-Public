@@ -44,3 +44,9 @@ A Roku 3830CA reproduced repeated starts without remote input. The first two lin
 Scripted key events exercised pause, both menus, held menu navigation, timeline seeking, a 30-second jump and playback of the next episode. A three-letter query returned the intended series first. A film sharing a name with other results appeared first with poster, year, backdrop and description after failed artwork was deprioritized. The distribution ZIP reopened the linked Home screen without the test driver.
 
 The Android TV layout was checked using local video on a temporary emulator, since removed. Roku playback probes ran muted with progress writes disabled. Speaker output, physical remote and microphone use, caption rendering, full episodes and live playback still need hardware checks.
+
+## Roku 1.0.10 source selection and progress
+
+The offline playback test exercised the production ranker, playback checkpoint and progress formatter. It simulated a link with no audio, a working second provider, a saved profile, new episode URLs and a change in provider order. The next episode preferred the working source. Switching away lowered its priority. Additional checks covered timeouts, preference expiry, the history limit, profile isolation, direct links, live ordering and unrelated titles. The interpreter uses test substitutes for the player, registry, network and two native digest objects.
+
+The Apple receiver originally skipped the generated progress record because the offset key was lowercase. After the fix the actual Apple importer read the same episode at 15 minutes 30 seconds from both a new and a repaired record. The test sent no account requests. A physical 1.0.10 playback run and a live two-device sync check remain outstanding.
