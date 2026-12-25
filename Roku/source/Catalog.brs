@@ -526,3 +526,11 @@ function viewerRoster(user as dynamic) as object
     end for
     return result
 end function
+
+function recentViewerExit(timestamp as dynamic, nowSeconds as integer) as boolean
+    if not validLabel(timestamp) then return false
+    previous=CreateObject("roDateTime")
+    previous.fromISO8601String(timestamp)
+    elapsed=nowSeconds-previous.asSeconds()
+    return elapsed>=0 and elapsed<900
+end function

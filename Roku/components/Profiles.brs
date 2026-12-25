@@ -86,6 +86,11 @@ sub drawProfiles()
     clearGroup(m.picker)
     fillArea(m.picker,0,0,1920,1080,"0x101114ff")
     picture(m.picker,"pkg:/images/Word.png",92,56,180,40)
+    if m.profileJob<>invalid and m.returnID<>""
+        m.picker.visible=false
+        return
+    end if
+    m.picker.visible=true
     words(m.picker,"Who’s watching?",96,260,1728,94,62,"Display","0xffffffff","center")
     if m.profileJob<>invalid
         words(m.picker,"Connecting…",96,456,1728,86,32,"Strong","0xb8bbc4ff","center")
@@ -100,14 +105,15 @@ sub drawProfiles()
             x=960-count*150+(i-first)*300
             title="Add Profile"
             initial="+"
-            shade="Active"
+            tint="0x30343dff"
             if i<m.people.count()
                 title=m.people[i].name
                 initial=ucase(left(title,1))
-                shade="Blue"
+                tint="0x3d8bffff"
             end if
             if i=m.person then capsule(m.picker,x+32,400,236,236,"Focus")
-            capsule(m.picker,x+40,408,220,220,shade)
+            avatar=picture(m.picker,"pkg:/images/Focus.png",x+40,408,220,220)
+            avatar.blendColor=tint
             words(m.picker,initial,x+40,408,220,220,94,"Display","0xffffffff","center")
             words(m.picker,title,x,654,300,78,30,"Strong","0xffffffff","center",2)
         end for

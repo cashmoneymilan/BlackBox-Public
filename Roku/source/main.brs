@@ -2,6 +2,19 @@ sub Main(args as dynamic)
     screen = CreateObject("roSGScreen")
     port = CreateObject("roMessagePort")
     screen.SetMessagePort(port)
+    ' roAppManager is available on the main thread, never in Scene.init().
+    ' Pass only the exit time into the scene. A missing timestamp means ask.
+    exitedAt = ""
+    try
+        manager = CreateObject("roAppManager")
+        if manager <> invalid
+            previous = manager.getLastExitInfo()
+            if previous <> invalid and previous.timestamp <> invalid then exitedAt = previous.timestamp
+        end if
+    catch err
+        exitedAt = ""
+    end try
+    screen.getGlobalNode().addFields({bbExitTime:exitedAt})
     scene = screen.CreateScene("MainScene")
     input = CreateObject("roInput")
     input.SetMessagePort(port)

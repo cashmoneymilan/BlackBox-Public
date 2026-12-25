@@ -43,13 +43,8 @@ sub init()
     m.movieJob = discover("movie")
     prepareSearch()
     m.returnID=""
-    app=CreateObject("roAppManager")
-    lastExit=app.getLastExitInfo()
-    if lastExit<>invalid and validLabel(lastExit.timestamp) and m.registry.exists("lastViewer")
-        previous=CreateObject("roDateTime")
-        previous.fromISO8601String(lastExit.timestamp)
-        gap=CreateObject("roDateTime").asSeconds()-previous.asSeconds()
-        if gap>=0 and gap<900 then m.returnID=m.registry.read("lastViewer")
+    if m.registry.exists("lastViewer") and recentViewerExit(m.global.bbExitTime,CreateObject("roDateTime").asSeconds())
+        m.returnID=m.registry.read("lastViewer")
     end if
     showProfiles()
 end sub

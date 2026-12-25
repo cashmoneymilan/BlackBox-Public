@@ -1,4 +1,11 @@
 sub Main()
+    exited="2026-12-25T10:00:00Z"
+    atExit=CreateObject("roDateTime")
+    atExit.fromISO8601String(exited)
+    seconds=atExit.asSeconds()
+    if not recentViewerExit(exited,seconds+899) or recentViewerExit(exited,seconds+900) then stop
+    if recentViewerExit(exited,seconds-1) or recentViewerExit("",seconds) or recentViewerExit(invalid,seconds) then stop
+    print "PASS Roku quick return before 15 minutes, expiry and missing exit data"
     people=viewerRoster({_id:"owner",premiumPrefs:{userProfiles:{owner:{name:"Main"},child:{name:"Second",hasPin:true}}}})
     if people.count()<>2 or not people[0].owner or people[1].owner or not people[1].locked then stop
     other=viewerRoster({_id:"owner",premiumPrefs:{userProfiles:[{_id:"child",name:"Second"}]}})

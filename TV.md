@@ -13,9 +13,9 @@ Use a test profile you control. No streaming subscription, match feed or title i
 
 ## First play
 
-In the source builds from Apple TV 42 and Roku 1.0.11, choose **My Profile**, then **Settings → Link Stremio**. Open [Stremio Link](https://link.stremio.com/) on your phone and enter the TV code. Link each TV once to the same account. The downloadable earlier previews still use local profiles.
+In the source builds from Apple TV 42 and Roku 1.0.13, choose **My Profile**, then **Settings → Link Stremio**. Open [Stremio Link](https://link.stremio.com/) on your phone and enter the TV code. Link each TV once to the same account. The downloadable earlier previews still use local profiles.
 
-Choose your Stremio profile or **Add Profile**. Creating a profile changes the linked Stremio account. Each person uses the household add-ons with their own Stremio library and watch progress. A profile PIN stays on the TV during entry. Change viewers with **Settings → Switch Profile**. A quick return within 15 minutes can reopen the last profile. A fresh launch after that interval asks again. Roku relies on the last exit time reported by the device.
+Choose your Stremio profile or **Add Profile**. Creating a profile changes the linked Stremio account. Each person uses the household add-ons with their own Stremio library and watch progress. A profile PIN stays on the TV during entry. Change viewers with **Settings → Switch Profile**. A quick return within 15 minutes can reopen the last profile. A fresh launch after that interval asks again. Roku relies on the last exit time reported by the device. When the time is unavailable or the profile requires a PIN on a fresh launch, choose the viewer again.
 
 On Apple TV press Up when the transport bar is visible to reach the 10-second skips, restart and fit/fill. Next Episode appears when another episode exists. The source menu appears for titles with multiple direct links. AVKit handles audio and caption options supplied by the stream.
 
@@ -74,3 +74,5 @@ The Apple TV app uses Keychain for connections and local preferences for playbac
 The Swift tests and Roku catalogue tests run with `bash scripts/verify-tv.sh`. The script installs pinned build tools under the ignored build directory when needed. It creates the ZIP under `build/tv-checks`. The off-device BrightScript interpreter covers catalogue and progress logic. The optional [navigation test](Roku/tests/Browse.brs), packaged by the [debug packager](scripts/roku-browse-check.py), runs on a Roku in a separate test build and is excluded from the regular ZIP. It exercises navigation without playing media. XcodeGen can regenerate the Apple TV project from [project.yml](AppleTV/project.yml).
 
 Use `python3 scripts/roku-browse-check.py --scroll` after verification to package the optional [scrolling test](Roku/tests/Scroll.brs). This test needs at least 18 discovery titles in each Home row it exercises. It checks focus, timing, poster reuse, tab cycling, direction changes and the final selection. It does not start playback. Restore the regular ZIP after testing.
+
+The optional [household test](Roku/tests/Household.brs) uses the same packager with the `--profiles` option. Run it on a test TV with one linked, unlocked owner. It selects that viewer after 12 seconds, checks the primary Home action and leaves playback stopped. Reinstall the regular ZIP promptly to check profile restoration. Keep diagnostic packages off the release page.
