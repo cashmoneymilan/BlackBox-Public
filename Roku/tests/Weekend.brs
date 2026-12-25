@@ -17,6 +17,7 @@ sub Main()
     mark.add=false
     if not cloudBookmark(mark,marked).removed then stop
     print "PASS Roku profile mapping, PIN flag and watchlist progress preservation"
+    testHistory()
     data = ParseJson("{""items"":[]}")
     data.items.push({id:"tt1486217:10:5",type:"series",title:"Episode 5",series:"Archer",season:10,episode:5,url:"https://video.invalid/5.mp4"})
     data.items.push({id:"tt1486217:10:4",type:"series",title:"Dining with the Zarglorp",series:"Archer",season:10,episode:4,url:"https://video.invalid/4.mp4"})
@@ -153,4 +154,40 @@ sub checkSourceLearning()
     end for
     if changed.count()<>12 or changed[0].scope<>"18" then stop
     print "PASS Roku source memory"
+end sub
+
+sub testHistory()
+    state={saved:{},resumeAt:{},pending:{},hidden:{}}
+    movie={_id:"tt0086250",type:"movie",name:"Scarface",_mtime:"2026-12-25T10:00:00Z",state:{timeOffset:450000,duration:1000000}}
+    archer={_id:"tt1486217",type:"series",name:"Archer",_mtime:"2026-12-25T10:00:00.345Z",state:{video_id:"tt1486217:10:4",timeOffset:930000,duration:1500000}}
+    entourage={_id:"tt0387199",type:"series",name:"Entourage",_mtime:"2026-12-25T10:01:00Z",state:{video_id:"tt0387199:3:1",timeOffset:960000,duration:1000000}}
+    records=[movie,entourage,archer]
+    rows=cloudRows(records,state)
+    recent=homeShelves(rows,[],[],state)[0].items
+    if recent.count()<>3 or recent[0].id<>entourage._id or recent[1].id<>archer._id or recent[2].id<>movie._id then stop
+    if resumeSubtitle(recent[0])<>"Watched · S3 E1" or resumeSubtitle(recent[1])<>"S10 E4 · 9 min left" then stop
+    eps=[{id:"tt0387199:3:1",season:3,episode:1},{id:"tt0387199:3:2",season:3,episode:2,released:"2006-06-18T00:00:00Z"}]
+    nextEp=nextFromVideos(eps,recent[0].lastEpisode,"2026-12-24T00:00:00Z")
+    if nextEp=invalid then stop
+    recent[0].lastEpisode=nextEp.id
+    if resumeSubtitle(recent[0])<>"Up next · S3 E2" then stop
+    if nextFromVideos(eps,nextEp.id,"2026-12-24T00:00:00Z")<>invalid then stop
+    if nextFromVideos(eps,eps[0].id,"2006-06-17T12:00:00Z")<>invalid then stop
+    recent.shift()
+    if resumeEpisode(recent[0])<>"S10 E4" or resumeEpisode(recent[1])<>"" then stop
+    if resumeEpisode({type:"series",lastEpisode:"unknown"})<>"" then stop
+    if resumeEpisode({type:"series",lastEpisode:"tt:bad:3"})<>"" then stop
+    state.pending[entourage._id]={id:entourage._id,video:"tt0387199:3:1",kind:"series",title:"Entourage",at:"2026-12-25T10:02:00Z",seconds:45,duration:1000}
+    recent=recentRows(cloudRows(records,state),state)
+    if recent.count()<>3 or resumeEpisode(recent[0])<>"S3 E1" then stop
+    if state.resumeAt["tt0387199:3:1"]<>45 then stop
+    entourage._mtime="2026-12-25T10:03:00.000Z"
+    refreshed=recentRows(cloudRows(records,state),state)
+    if refreshed[0].finishedVideo<>entourage.state.video_id then stop
+    movie.state.timeOffset=960000
+    if recentRows(cloudRows(records,state),state).count()<>2 then stop
+    entourage.state.timeOffset=0
+    entourage.state.timesWatched=1
+    if recentRows(cloudRows(records,state),state).count()<>2 then stop
+    print "PASS Continue Watching order, labels, completion and pending writes"
 end sub

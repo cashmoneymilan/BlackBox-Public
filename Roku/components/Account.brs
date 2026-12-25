@@ -1,4 +1,6 @@
 sub resetAccount()
+    if m.upcomingJob<>invalid then m.upcomingJob.unobserveField("result")
+    m.upcomingJob=invalid
     if m.syncJob <> invalid then m.syncJob.unobserveField("result")
     m.syncJob = invalid
     m.linkTimer.control = "stop"
@@ -68,32 +70,20 @@ sub onAccount(event as object)
         return
     else if req.kind = "library"
         m.sources = data.sources
-        sendProgress()
-        m.libraryRows = []
+        m.libraryRows=cloudRows(data.library,m.state)
         m.syncedSaves={}
-        for each item in data.library
-            if validLabel(item._id) and validLabel(item.name) and (item.type = "series" or item.type = "movie")
-                if item.removed<>true and item.temp<>true then m.syncedSaves[item._id]=true
-                offset = 0
-                if item.state <> invalid and item.state.timeOffset <> invalid then offset = int(item.state.timeOffset/1000)
-                if item.removed <> true or offset > 0
-                    row = {id:item._id,title:item.name,label:item.name,type:item.type,poster:item.poster,description:"",cloud:true,bookmarked:item.removed<>true}
-                    if offset > 0
-                        key = item._id
-                        if validLabel(item.state.video_id) then key = item.state.video_id
-                        row.lastEpisode = key
-                        if m.state.pending[item._id] = invalid then m.state.resumeAt[key] = offset
-                    end if
-                    m.libraryRows.push(row)
-                end if
-            end if
+        for each row in m.libraryRows
+            if row.bookmarked=true then m.syncedSaves[row.id]=true
         end for
+        sendProgress()
         m.rows = []
         m.rows.append(m.feedRows)
         m.rows.append(m.libraryRows)
         m.channels = data.channels
         m.rows.append(m.channels)
-        if not m.holdHome and m.zone = "hero" and m.detail = invalid then m.feature = invalid
+        m.holdHome=false
+        m.feature=invalid
+        loadUpcoming()
         if m.rows.count() = 0 and not m.startup then m.message = "Linked. Go to Search to find a show."
     else if req.kind = "search"
         if m.sectionIndex <> 0 or req.query <> m.query or req.genre <> m.genre then return
@@ -110,7 +100,17 @@ sub onAccount(event as object)
     else if req.kind = "episodes"
         if m.detail = invalid or m.detail.id <> req.row.id then return
         if data.info <> invalid then m.detail.append(data.info)
-        prepareEpisodes(data.items,req.row.lastEpisode)
+        lastId=req.row.lastEpisode
+        if validLabel(req.row.finishedVideo) and lastId=req.row.finishedVideo
+            upcoming=nextFromVideos(data.items,lastId,CreateObject("roDateTime").toISOString())
+            if upcoming<>invalid
+                lastId=upcoming.id
+            else
+                m.autoPlay=false
+            end if
+        end if
+        prepareEpisodes(data.items,lastId)
+        if validLabel(lastId) and (m.shown.count()=0 or m.shown[m.cursor].id<>lastId) then m.autoPlay=false
         if m.autoPlay
             m.autoPlay = false
             choose(m.shown[m.cursor])
@@ -187,4 +187,44 @@ sub progressSent(event as object)
         persist()
     end if
     sendProgress()
+end sub
+
+
+' Resolve finished shows in the background. Results belong to one title and viewer.
+sub loadUpcoming()
+    if m.upcomingJob<>invalid then m.upcomingJob.unobserveField("result")
+    m.upcomingJob=invalid
+    m.upcomingRows=[]
+    for each entry in recentRows(m.libraryRows,m.state)
+        if validLabel(entry.finishedVideo) and entry.lastEpisode=entry.finishedVideo
+            m.upcomingRows.push(entry)
+        end if
+    end for
+    fetchUpcoming()
+end sub
+
+sub fetchUpcoming()
+    if m.upcomingRows.count()=0 then return
+    row=m.upcomingRows.shift()
+    m.upcomingJob=CreateObject("roSGNode","AccountTask")
+    m.upcomingJob.request={kind:"upNext",id:row.id,video:row.finishedVideo}
+    m.upcomingJob.observeField("result","onUpcoming")
+    m.upcomingJob.control="run"
+end sub
+
+sub onUpcoming(event as object)
+    if m.upcomingJob=invalid or not event.getRoSGNode().isSameNode(m.upcomingJob) then return
+    request=m.upcomingJob.request
+    m.upcomingJob=invalid
+    reply=event.getData()
+    if reply.success=true
+        for each row in m.libraryRows
+            if row.id=request.id and row.finishedVideo=request.video
+                row.lastEpisode=reply.video
+                if m.sectionIndex=1 and m.detail=invalid and m.player.visible=false then showShelf()
+                exit for
+            end if
+        end for
+    end if
+    fetchUpcoming()
 end sub

@@ -237,12 +237,169 @@ function shelfGroup(title as string, entries as object, wide = false as boolean)
     return {name:title,items:entries,wide:wide}
 end function
 
+
+' Normalize UTC timestamps from the Apple, Android and Roku writers before sorting.
+function watchTime(value as dynamic) as string
+    if not validLabel(value) or len(value)<19 then return ""
+    fraction="000"
+    if mid(value,20,1)="." then fraction=left(mid(value,21).split("Z")[0]+"000",3)
+    return left(value,19)+"."+fraction
+end function
+
+function resumeEpisode(row as object) as string
+    if row.type<>"series" then return ""
+    if validNumber(row.season) and validNumber(row.episode) then return "S"+row.season.toStr()+" E"+row.episode.toStr()
+    if not validLabel(row.lastEpisode) then return ""
+    parts=row.lastEpisode.split(":")
+    n=parts.count()
+    if n<3 then return ""
+    season=parts[n-2]
+    episode=parts[n-1]
+    digits=CreateObject("roRegex","^[0-9]+$","")
+    if not digits.isMatch(season) or not digits.isMatch(episode) then return ""
+    return "S"+season+" E"+episode
+end function
+
+function resumeSubtitle(row as object) as string
+    ep=resumeEpisode(row)
+    if validLabel(row.finishedVideo)
+        if row.lastEpisode<>row.finishedVideo and ep<>"" then return "Up next · "+ep
+        if ep<>"" then return "Watched · "+ep
+        return "Watched"
+    end if
+    if validNumber(row.minutesLeft) and row.minutesLeft>0
+        if ep<>"" then ep+=" · "
+        ep+=row.minutesLeft.toStr()+" min left"
+    end if
+    return ep
+end function
+
+function nextFromVideos(videos as object, afterId as string, today as string) as dynamic
+    anchor=invalid
+    available=[]
+    for each video in videos
+        if validLabel(video.id) and validNumber(video.season) and validNumber(video.episode) and video.season>0
+            if not validLabel(video.released) or watchTime(video.released)<=watchTime(today)
+                item={id:video.id,season:video.season,episode:video.episode,type:"series",series:""}
+                if video.id=afterId then anchor=item
+                available.push(item)
+            end if
+        end if
+    end for
+    if anchor=invalid then return invalid
+    return following(available,anchor)
+end function
+
+function completedAnchor(data as dynamic, id as string) as string
+    if not validLabel(data) then return ""
+    parts=CreateObject("roRegex","^(.+:[0-9]+:[0-9]+):[1-9][0-9]*:[A-Za-z0-9+/=_-]+$","").match(data)
+    if parts.count()=2 and left(parts[1],len(id)+1)=id+":" then return parts[1]
+    return ""
+end function
+
+function unfinished(seconds as float,duration as float) as boolean
+    return seconds>0 and (duration<=0 or seconds<duration*0.95)
+end function
+
+sub setResume(row as object, state as object, video as string, seconds as float, duration as float, stamp as dynamic)
+    row.updated=watchTime(stamp)
+    row.lastEpisode=invalid
+    row.finishedVideo=invalid
+    row.minutesLeft=invalid
+    if unfinished(seconds,duration)
+        row.lastEpisode=video
+        state.resumeAt[video]=int(seconds)
+        if duration>0
+            row.minutesLeft=int((duration-seconds)/60)
+            if row.minutesLeft<1 then row.minutesLeft=1
+        end if
+    else
+        state.resumeAt.delete(video)
+        if seconds>0 and row.type="series" and video<>row.id
+            row.finishedVideo=video
+            row.lastEpisode=video
+        end if
+    end if
+end sub
+
+function cloudRows(records as object,state as object) as object
+    rows=[]
+    seen={}
+    for each item in records
+        if validLabel(item._id) and validLabel(item.name) and (item.type="series" or item.type="movie")
+            id=item._id
+            row={id:id,title:item.name,label:item.name,type:item.type,poster:item.poster,description:"",cloud:true,bookmarked:item.removed<>true and item.temp<>true}
+            seen[id]=true
+            stamp=item._mtime
+            video=id
+            seconds=0
+            duration=0
+            if type(item.state)="roAssociativeArray"
+                if not validLabel(stamp) then stamp=item.state.lastWatched
+                if validLabel(item.state.video_id) then video=item.state.video_id
+                if validNumber(item.state.timeOffset) then seconds=item.state.timeOffset/1000
+                if validNumber(item.state.duration) then duration=item.state.duration/1000
+                if seconds=0 and validNumber(item.state.timeOffset) and row.type="series"
+                    anchor=completedAnchor(item.state.watched,id)
+                    if anchor<>"" then video=anchor
+                    if anchor<>"" or (validNumber(item.state.timesWatched) and item.state.timesWatched>0) or (validNumber(item.state.flaggedWatched) and item.state.flaggedWatched>0)
+                        if duration<=0 then duration=1
+                        seconds=duration
+                    end if
+                end if
+            end if
+            pending=state.pending[id]
+            if pending<>invalid and watchTime(pending.at)>=watchTime(stamp)
+                setResume(row,state,pending.video,pending.seconds,pending.duration,pending.at)
+            else
+                setResume(row,state,video,seconds,duration,stamp)
+            end if
+            if row.bookmarked or validLabel(row.lastEpisode) then rows.push(row)
+        end if
+    end for
+    ' A new title can still be waiting for its first cloud write.
+    for each id in state.pending
+        pending=state.pending[id]
+        if seen[id]<>true and (pending.kind="series" or unfinished(pending.seconds,pending.duration))
+            row={id:pending.id,title:pending.title,label:pending.title,type:pending.kind,description:"",cloud:true}
+            setResume(row,state,pending.video,pending.seconds,pending.duration,pending.at)
+            rows.push(row)
+        end if
+    end for
+    return rows
+end function
+
+function recentRows(rows as object,state as object) as object
+    candidates=[]
+    for each row in rows
+        if row.type<>"live" and (validLabel(row.lastEpisode) or (row.cloud<>true and state.resumeAt[row.id]<>invalid))
+            stamp=""
+            if validLabel(row.updated) then stamp=row.updated
+            if row.cloud<>true and state.feedTimes<>invalid then stamp=watchTime(state.feedTimes[row.id])
+            key=row.type+":"+row.id
+            if row.type="series" and row.cloud<>true and validLabel(row.series) then key="series:"+row.series
+            candidates.push({entry:row,stamp:stamp,key:key})
+        end if
+    end for
+    candidates.sortBy("stamp","r")
+    seen={}
+    seen.setModeCaseSensitive()
+    recent=[]
+    for each item in candidates
+        if not seen.doesExist(item.key)
+            seen[item.key]=true
+            recent.push(item.entry)
+            if recent.count()=12 then exit for
+        end if
+    end for
+    return recent
+end function
+
 function homeShelves(rows as object, series as object, movies as object, state as object) as object
-    resume = []
+    resume = recentRows(rows,state)
     watchlist = []
     for each row in rows
         if row.type <> "live"
-            if state.resumeAt[row.id] <> invalid or validLabel(row.lastEpisode) then resume.push(row)
             if state.saved[row.id] = true or row.bookmarked = true then watchlist.push(row)
         end if
     end for

@@ -39,8 +39,7 @@ sub init()
     m.checkpoint.observeField("fire","playbackCheckpoint")
     m.top.setFocus(true)
     m.registry = CreateObject("roRegistrySection","BlackBox")
-    m.seriesJob = discover("series")
-    m.movieJob = discover("movie")
+    m.discoveryStarted = false
     prepareSearch()
     m.returnID=""
     if m.registry.exists("lastViewer") and recentViewerExit(m.global.bbExitTime,CreateObject("roDateTime").asSeconds())

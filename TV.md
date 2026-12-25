@@ -13,9 +13,11 @@ Use a test profile you control. No streaming subscription, match feed or title i
 
 ## First play
 
-In the source builds from Apple TV 42 and Roku 1.0.13, choose **My Profile**, then **Settings → Link Stremio**. Open [Stremio Link](https://link.stremio.com/) on your phone and enter the TV code. Link each TV once to the same account. The downloadable earlier previews still use local profiles.
+In the source builds from Apple TV 42 and Roku 1.0.14, choose **My Profile**, then **Settings → Link Stremio**. Open [Stremio Link](https://link.stremio.com/) on your phone and enter the TV code. Link each TV once to the same account. The downloadable earlier previews still use local profiles.
 
 Choose your Stremio profile or **Add Profile**. Creating a profile changes the linked Stremio account. Each person uses the household add-ons with their own Stremio library and watch progress. A profile PIN stays on the TV during entry. Change viewers with **Settings → Switch Profile**. A quick return within 15 minutes can reopen the last profile. A fresh launch after that interval asks again. Roku relies on the last exit time reported by the device. When the time is unavailable or the profile requires a PIN on a fresh launch, choose the viewer again.
+
+Roku automatically retries a temporary profile loading failure twice. Continue Watching shows up to 12 titles, most recently updated first, with one card per series. Check the season, episode and time left on a card before pressing Resume. After an episode finishes, a card can change from **Watched** to **Up next** when episode information arrives.
 
 On Apple TV press Up when the transport bar is visible to reach the 10-second skips, restart and fit/fill. Next Episode appears when another episode exists. The source menu appears for titles with multiple direct links. AVKit handles audio and caption options supplied by the stream.
 

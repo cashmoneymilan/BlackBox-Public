@@ -7,7 +7,10 @@ tools="$PWD/build/roku-tools/node_modules/.bin"
 if [[ ! -x "$tools/bsc" || ! -x "$tools/brs" ]]; then
     npm install --prefix "$PWD/build/roku-tools" --no-save brighterscript@0.73.10 brs@0.45.0
 fi
-"$tools/brs" -r Roku Roku/source/Catalog.brs Roku/tests/Weekend.brs
+"$tools/brs" -r Roku Roku/source/Catalog.brs Roku/tests/Weekend.brs | tee build/tv-checks/catalog-test.log
+grep -q '^PASS Roku weekend' build/tv-checks/catalog-test.log
+"$tools/brs" -r Roku Roku/source/Catalog.brs Roku/components/Roster.brs Roku/tests/Roster.brs | tee build/tv-checks/roster-test.log
+grep -q '^PASS bounded profile retries' build/tv-checks/roster-test.log
 node Roku/tests/source-flow.cjs
 build/tv-checks/weekend build/tv-checks/roku-progress.json
 "$tools/bsc" --rootDir Roku --outFile build/tv-checks/BlackBox-Roku.zip --no-project --files 'manifest' 'source/**/*' 'components/**/*' 'images/**/*' 'fonts/**/*'

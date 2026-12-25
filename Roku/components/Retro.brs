@@ -157,7 +157,9 @@ sub heroPanel(row as dynamic,detail as boolean)
         layer.height = 700+offset
         layer.translation = [1920-artWidth,0]
     end for
-    artKey = row.id + offset.toStr()
+    epLabel=resumeEpisode(row)
+    detailLabel=resumeSubtitle(row)
+    artKey = row.id + offset.toStr() + detailLabel
     if validLabel(row.meta) then artKey += row.meta
     if validLabel(row.description) then artKey += row.description
     if m.detailKey <> artKey
@@ -172,7 +174,11 @@ sub heroPanel(row as dynamic,detail as boolean)
             if not safeAddress(logo) then logo = "https://images.metahub.space/logo/medium/"+row.id+"/img"
             if not safeAddress(row.background) then m.otherArt = "https://images.metahub.space/background/medium/"+row.id+"/img"
             art = m.otherArt
-            if row.type = "series" then art = "https://episodes.metahub.space/"+row.id+"/1/1/w1280.jpg"
+            if row.type = "series"
+                epPath="1/1"
+                if epLabel<>"" then epPath=mid(epLabel,2).replace(" E","/")
+                art="https://episodes.metahub.space/"+row.id+"/"+epPath+"/w1280.jpg"
+            end if
         end if
         m.hero.uri = art
         m.headline = words(m.copy,row.title,96,202+offset,928,176,62,"Display","0xffffffff","left",2)
@@ -184,6 +190,7 @@ sub heroPanel(row as dynamic,detail as boolean)
         end if
         info = row.meta
         if not validLabel(info) then info = ucase(row.type)
+        if detailLabel<>"" and not detail then info=detailLabel+"     ·     "+info
         words(m.copy,info,96,388+offset,1020,40,22,"Text","0xc2c4ccff")
         words(m.copy,row.description,96,434+offset,828,82,27,"Text","0xeeeeefff","left",2)
     end if
@@ -194,6 +201,10 @@ sub heroPanel(row as dynamic,detail as boolean)
         primary = episodeLabel(m.shown[m.cursor])
     else if m.state.resumeAt[row.id] <> invalid or validLabel(row.lastEpisode)
         primary = "Resume"
+        if validLabel(row.finishedVideo)
+            primary="Episodes"
+            if row.lastEpisode<>row.finishedVideo then primary="Up next"
+        end if
     end if
     if row.type = "live" then primary = "Watch live"
     m.playCaption = pill(m.chrome,96,542+offset,236,64,primary,m.zone="hero" and m.action=0,"Active","play.fill")
@@ -221,7 +232,9 @@ sub card(row as object,x as integer,y as integer,wide as boolean,idx as integer)
     end if
     parent = m.cards
     if idx>=0 and m.band<>invalid then parent = m.tray
-    key = shape+row.id
+    progressLabel=""
+    if wide and row.cloud=true and row.episode=invalid then progressLabel=resumeSubtitle(row)
+    key = shape+row.id+"|"+progressLabel
     searchResult = m.sectionIndex=0 and m.detail=invalid and (m.query<>"" or m.genre<>"")
     if searchResult then key = "Search"+key
     ' Only reuse an unchanged presentation, including when a provider
@@ -279,7 +292,11 @@ sub card(row as object,x as integer,y as integer,wide as boolean,idx as integer)
     caption = row.label
     if validLabel(row.episodeName) then caption = row.episode.toStr()+". "+row.episodeName
     words(g,caption,0,h+12,w,36,22,"Strong")
-    if wide then words(g,row.description,0,h+44,w,30,19,"Text","0xb8bbc4ff")
+    if wide
+        subtitle=row.description
+        if progressLabel<>"" then subtitle=progressLabel
+        words(g,subtitle,0,h+44,w,30,19,"Text","0xb8bbc4ff")
+    end if
     if searchResult
         kind="Movie"
         if row.type="series" then kind="Series"

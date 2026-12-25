@@ -13,6 +13,7 @@ sub showProfiles()
     m.registry.flush()
     m.picker.visible=true
     m.person=0
+    m.reopening=false
     m.people=[]
     m.profiles=[]
     m.rows=[]
@@ -44,12 +45,20 @@ end sub
 
 sub profileReply(event as object)
     if m.profileJob=invalid or not event.getRoSGNode().isSameNode(m.profileJob) then return
+    m.reopening=false
     kind=m.profileJob.request.kind
     m.profileJob=invalid
     result=event.getData()
     if result.success<>true
         m.profileMessage="Couldn’t load profiles. Press OK to retry."
-        if kind="createViewer" then m.profileMessage="Couldn’t add a profile. Check your connection and profile limit."
+        if kind="createViewer"
+            m.profileMessage="Couldn’t add a profile. Check your connection and profile limit."
+            if result.created=true
+                m.people=[]
+                m.person=0
+                m.profileMessage="Profile added. Press OK to reload profiles."
+            end if
+        end if
         if kind="openViewer" then m.profileMessage="Couldn’t open this profile. Check your PIN and connection."
     else if kind="openViewer"
         if m.authorizingAdd=true
@@ -70,6 +79,7 @@ sub profileReply(event as object)
                     if m.people[index].owner
                         activateViewer(m.household)
                     else
+                        m.reopening=true
                         profileRequest({kind:"openViewer",id:target,pin:""})
                     end if
                     return
@@ -86,7 +96,7 @@ sub drawProfiles()
     clearGroup(m.picker)
     fillArea(m.picker,0,0,1920,1080,"0x101114ff")
     picture(m.picker,"pkg:/images/Word.png",92,56,180,40)
-    if m.profileJob<>invalid and m.returnID<>""
+    if m.profileJob<>invalid and (m.returnID<>"" or (m.profileJob.request.kind="openViewer" and m.reopening=true))
         m.picker.visible=false
         return
     end if
@@ -158,6 +168,11 @@ sub activateViewer(key as string)
     for each who in m.people
         m.profiles.push(who.name)
     end for
+    if not m.discoveryStarted
+        m.discoveryStarted=true
+        m.seriesJob=discover("series")
+        m.movieJob=discover("movie")
+    end if
     m.picking=false
     m.picker.visible=false
     m.browse.visible=true

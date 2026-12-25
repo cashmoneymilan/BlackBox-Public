@@ -40,6 +40,14 @@ function encode(value as string) as string
     return CreateObject("roUrlTransfer").escape(value)
 end function
 
+sub rosterDelay(ms as integer)
+    sleep(ms)
+end sub
+
+function fetchRoster(body as object, timeoutMs as integer) as dynamic
+    return fetchJSON("https://api.strem.io/api/getUser",body,timeoutMs)
+end function
+
 sub runRequest()
     req = m.top.request
     outcome = {success:false}
@@ -55,8 +63,13 @@ sub runRequest()
         if ready
             body={type:"GetUser"}
             body["authKey"]=req.token
-            people=viewerRoster(api("getUser",body))
-            if people.count()>0 then outcome={success:true,people:people}
+            ' Only the roster read may be retried. Never replay a profile change or PIN.
+            people=loadViewerRoster(body)
+            if people.count()>0
+                outcome={success:true,people:people}
+            else if req.kind="createViewer"
+                outcome={success:false,created:true}
+            end if
         end if
     else if req.kind="openViewer"
         body={type:"AuthenticateProfile",pin:req.pin}
@@ -173,6 +186,12 @@ sub runRequest()
         if data <> invalid and data.meta <> invalid and validLabel(data.meta.name) and data.meta.id = req.id
             outcome = {success:true,info:catalogTitle(data.meta,req.category)}
         end if
+    else if req.kind="upNext"
+        data=fetchJSON("https://v3-cinemeta.strem.io/meta/series/"+encode(req.id)+".json",invalid,3500)
+        if data<>invalid and data.meta<>invalid and type(data.meta.videos)="roArray"
+            upcoming=nextFromVideos(data.meta.videos,req.video,CreateObject("roDateTime").toISOString())
+            if upcoming<>invalid then outcome={success:true,video:upcoming.id}
+        end if
     else if req.kind = "episodes"
         data = fetchJSON("https://v3-cinemeta.strem.io/meta/series/" + encode(req.row.id) + ".json")
         if data <> invalid and data.meta <> invalid and type(data.meta.videos) = "roArray"
@@ -185,7 +204,7 @@ sub runRequest()
                         if validLabel(ep.title) then label = label + "   " + ep.title
                         summary = ep.description
                         if not validLabel(summary) then summary = ep.overview
-                        items.push({id:ep.id, series:req.row.title, showId:req.row.id, type:"series",season:ep.season,episode:ep.episode,label:label,title:label,episodeName:ep.title,poster:ep.thumbnail,description:summary,cloud:true})
+                        items.push({id:ep.id, series:req.row.title, showId:req.row.id, type:"series",season:ep.season,episode:ep.episode,label:label,title:label,episodeName:ep.title,released:ep.released,poster:ep.thumbnail,description:summary,cloud:true})
                     end if
                 end if
             end for

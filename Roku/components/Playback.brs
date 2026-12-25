@@ -202,6 +202,15 @@ sub savePosition()
         m.state.resumeAt[id] = cursor
     end if
     if m.selected.type = "series" then m.state.favorite = m.selected.series
+    stamp=CreateObject("roDateTime").toISOString()
+    if m.selected.cloud<>true
+        if m.state.feedTimes=invalid then m.state.feedTimes={}
+        if m.state.resumeAt[id]<>invalid
+            m.state.feedTimes[id]=stamp
+        else
+            m.state.feedTimes.delete(id)
+        end if
+    end if
     if m.selected.cloud = true and m.token <> "" and m.player.duration > 0
         parent = id
         title = m.selected.title
@@ -209,7 +218,21 @@ sub savePosition()
             parent = m.selected.showId
             title = m.selected.series
         end if
-        stamp = CreateObject("roDateTime").toISOString()
+        ' Keep the visible episode current even after a successful write clears pending.
+        if m.libraryRows<>invalid
+            target=invalid
+            for each row in m.libraryRows
+                if row.id=parent then target=row
+            end for
+            if target=invalid
+                target={id:parent,title:title,label:title,type:m.selected.type,cloud:true,description:""}
+                if m.detail<>invalid and m.detail.id=parent then target.poster=m.detail.poster
+                m.libraryRows.push(target)
+                m.rows.push(target)
+            end if
+            setResume(target,m.state,id,cursor,m.player.duration,stamp)
+            if m.detail<>invalid and m.detail.id=parent then m.detail.lastEpisode=target.lastEpisode
+        end if
         m.state.pending[parent] = {id:parent,video:id,title:title,kind:m.selected.type,seconds:cursor,duration:int(m.player.duration),at:stamp}
         sendProgress()
     end if
@@ -236,6 +259,9 @@ sub leaveVideo()
     m.fallback = invalid
     m.browse.visible = true
     m.top.setFocus(true)
+    m.holdHome=false
+    m.feature=invalid
+    if m.selected.cloud=true and m.selected.type="series" then loadUpcoming()
     selectedId = m.selected.id
     m.selected = invalid
     showShelf()
