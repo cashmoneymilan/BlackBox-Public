@@ -64,3 +64,8 @@ The Apple receiver originally skipped the generated progress record because the 
 - Offline tests exercised retry limits, recovery on the second response, explicit account errors, recent title order, local updates awaiting sync, episode labels and completion. The TV checks and Roku package validation passed.
 - A diagnostic build on the 3830CA simulated a failed first profile read. The picker recovered automatically and displayed the linked profile and Add Profile. The first row showed season and episode numbers for shows and remaining time for shows and movies.
 - Reinstalled the regular ZIP in place, checked its fingerprint and running version, and confirmed the same episode and Resume focus after a quick return. The initial failure on the original build was not captured. Android TV ordering was checked against the app logic, with a live comparison still pending.
+
+## Roku 1.0.15
+
+- An offline check ran the request handlers with simulated tasks. Episode lookup, source selection, library refresh, account linking and direct feed loading left the banner empty. Simulated account and feed failures displayed their error messages and retry cleared them. The TV suite and ZIP validation passed.
+- Updated a 3830CA in place from 1.0.14. The installer reported success and the installed fingerprint matched the tested ZIP. The device reported BlackBox 1.0.15 running. A device screenshot showed Home with Continue Watching, episode labels and time remaining intact.

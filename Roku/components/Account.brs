@@ -24,7 +24,7 @@ sub accountRequest(req as object)
     m.accountJob.observeField("result","onAccount")
     m.accountJob.control = "run"
     if req.kind <> "poll"
-        if not m.startup and req.kind<>"search" then m.message = "Connecting…"
+        if not m.startup and req.kind<>"search" then m.message = ""
         showShelf()
     end if
 end sub

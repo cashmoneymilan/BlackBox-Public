@@ -152,7 +152,7 @@ sub loadFeed(url as string)
     m.job = CreateObject("roSGNode","FeedTask")
     m.job.address = url
     m.job.observeField("result","received")
-    if not m.startup then m.message = "Connecting…"
+    if not m.startup then m.message = ""
     showShelf()
     m.job.control = "run"
 end sub
