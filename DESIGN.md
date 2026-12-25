@@ -1,8 +1,18 @@
-# BlackBox TV · Retro
+# BlackBox TV
+
+## Apple TV
+
+For a household watching matches and continuing shows, lead with one playback action. The [tvOS Home screen](https://support.apple.com/guide/tv/welcome/tvos) showed the focused tile lifting above its row, and the stock Settings app showed one large identity on the left and system actions on the right. Both were inspected in the Apple TV 4K simulator. The [Apple TV app sidebar](https://support.apple.com/guide/tv/navigate-the-apple-tv-app-atvb59b423ba/27/tvos/27) informed the destinations. A remote test showed the sidebar retained focus, so use native top tabs and land on the title action.
+
+Use Apple system title, body and caption roles over BlackBox charcoal, white and secondary text. Keep blue for the primary profile. Preserve 96-point margins, 32-point gaps, 404 × 227 landscape tiles and 220 × 330 discovery art on the 1080-point canvas. Fade the lower edge of full-width art into the shelf. Place captions outside the native card lift. System glass, radius, shadows, native menus and focus animations follow tvOS preferences, including Reduce Motion. No extra scaling. Retain the existing phone layouts.
+
+Ask who is watching before showing personal titles. Give profile switching, loading, empty libraries, unavailable sources and retry a clear action. Show connected only after source and library requests succeed. Use the AVKit transport bar and keep the video unobstructed when controls hide.
+
+## Roku · Retro
 
 The reference is the [shipping Android TV app, 1.5.4](https://github.com/cashmoneymilan/blackbox-tv/releases/tag/v1.5.4). The reference captures are local development evidence and contain no source assets for distribution.
 
-| Reference from the running app | Decision for Roku and Apple TV |
+| Reference from the running app | Decision for Roku |
 | --- | --- |
 | android-start.png | The tracked BlackBox wordmark, centered Search–Home–Live–Library–Settings capsule and blue profile initial sit above the featured artwork. White means focus. Charcoal means selected. Resume and More Info stay together. |
 | android-archer-detail.png | Title art, release information, synopsis and actions precede a horizontal season selector. Four episode stills fit across the screen. Focus enlarges the selected still and adds a white outline. |

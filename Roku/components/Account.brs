@@ -16,6 +16,7 @@ end sub
 sub accountRequest(req as object)
     if m.accountJob <> invalid then m.accountJob.unobserveField("result")
     req.token = m.token
+    if req.kind="library" then req.household=m.household
     m.accountJob = CreateObject("roSGNode","AccountTask")
     m.accountJob.request = req
     m.accountJob.observeField("result","onAccount")
@@ -61,16 +62,18 @@ sub onAccount(event as object)
     else if req.kind = "poll"
         m.linkCode = ""
         m.token = data.token
-        m.registry.write(m.key+"Auth",m.token)
+        m.registry.write("viewer0Auth",m.token)
         m.registry.flush()
-        accountRequest({kind:"library"})
+        showProfiles()
         return
     else if req.kind = "library"
         m.sources = data.sources
         sendProgress()
         m.libraryRows = []
+        m.syncedSaves={}
         for each item in data.library
             if validLabel(item._id) and validLabel(item.name) and (item.type = "series" or item.type = "movie")
+                if item.removed<>true and item.temp<>true then m.syncedSaves[item._id]=true
                 offset = 0
                 if item.state <> invalid and item.state.timeOffset <> invalid then offset = int(item.state.timeOffset/1000)
                 if item.removed <> true or offset > 0
@@ -140,6 +143,16 @@ end sub
 
 sub sendProgress()
     if m.token = "" or m.syncJob <> invalid then return
+    if m.state.edits<>invalid
+        for each name in m.state.edits
+            task=CreateObject("roSGNode","AccountTask")
+            task.request={kind:"bookmark",token:m.token,change:m.state.edits[name]}
+            task.observeField("result","progressSent")
+            m.syncJob=task
+            task.control="run"
+            return
+        end for
+    end if
     for each name in m.state.pending
         task = CreateObject("roSGNode","AccountTask")
         task.request = {kind:"progress",token:m.token,change:m.state.pending[name]}
@@ -152,9 +165,22 @@ end sub
 
 sub progressSent(event as object)
     if m.syncJob = invalid or not event.getRoSGNode().isSameNode(m.syncJob) then return
+    kind=m.syncJob.request.kind
     change = m.syncJob.request.change
     m.syncJob = invalid
     if not event.getData().success then return
+    if kind="bookmark"
+        pending=m.state.edits[change.id]
+        if pending<>invalid and pending.at=change.at and pending.add=change.add
+            m.state.edits.delete(change.id)
+            m.syncedSaves[change.id]=change.add
+            m.state.saved.delete(change.id)
+            if not change.add then m.state.titles.delete(change.id)
+            persist()
+        end if
+        sendProgress()
+        return
+    end if
     pending = m.state.pending[change.id]
     if pending <> invalid and pending.at = change.at
         m.state.pending.delete(change.id)

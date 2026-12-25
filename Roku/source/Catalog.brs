@@ -149,6 +149,21 @@ end function
 
 ' Return a minimal update, preserving unrelated fields. A later remote
 ' change wins even when its playback offset is smaller (a deliberate rewind).
+function cloudBookmark(change as object, remote as dynamic) as dynamic
+    if remote<>invalid
+        if validLabel(remote._mtime) and remote._mtime>change.at then return invalid
+        row=remote
+    else
+        if not change.add then return invalid
+        row={_id:change.id,type:change.kind,name:change.title,_ctime:change.at,state:{}}
+        row["posterShape"]="poster"
+    end if
+    row.removed=not change.add
+    row.temp=false
+    row._mtime=change.at
+    return row
+end function
+
 function cloudProgress(change as object, remote as dynamic) as dynamic
     if remote <> invalid
         if validLabel(remote._mtime) and remote._mtime > change.at then return invalid
@@ -472,4 +487,42 @@ function rankedSources(row as object,offers as object,english as boolean,history
         end if
     end if
     return playbackChoices(offers,24,row.type<>"live",english,prefs)
+end function
+
+' Accept map and array forms of the Stremio profile list. A name is never
+' a storage key or a credential. Missing owners use the linked account ID.
+function viewerRoster(user as dynamic) as object
+    if type(user)<>"roAssociativeArray" or not validLabel(user._id) then return []
+    rows=[]
+    if type(user.premiumPrefs)="roAssociativeArray"
+        raw=user.premiumPrefs.userProfiles
+        if type(raw)="roAssociativeArray"
+            for each id in raw
+                if type(raw[id])="roAssociativeArray"
+                    row=raw[id]
+                    row._id=id
+                    rows.push(row)
+                end if
+            end for
+        else if type(raw)="roArray"
+            rows=raw
+        else if raw<>invalid
+            return []
+        end if
+    end if
+    result=[{id:user._id,name:"My Profile",owner:true,locked:false}]
+    for each row in rows
+        if type(row)="roAssociativeArray" and validLabel(row._id)
+            who={id:row._id,name:"Profile",owner:false,locked:false}
+            if validLabel(row.name) then who.name=row.name
+            if row.hasPin=true or row.locked=true then who.locked=true
+            if row._id=user._id
+                who.owner=true
+                result[0]=who
+            else
+                result.push(who)
+            end if
+        end if
+    end for
+    return result
 end function

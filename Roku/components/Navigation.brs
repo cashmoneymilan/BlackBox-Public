@@ -68,7 +68,8 @@ sub searchNow()
 end sub
 
 sub toggleSaved(row as object)
-    if m.state.saved[row.id] = true
+    adding=not isSaved(row)
+    if not adding
         m.state.saved.delete(row.id)
         m.state.titles.delete(row.id)
         m.message = "Removed"
@@ -81,8 +82,18 @@ sub toggleSaved(row as object)
             m.state.titles[row.id] = {id:row.id,title:row.title,label:row.label,poster:row.poster,type:row.type,cloud:true}
         end if
     end if
+    if m.token<>"" and row.cloud=true and (row.type="movie" or row.type="series")
+        m.state.edits[row.id]={id:row.id,kind:row.type,title:row.title,add:adding,at:CreateObject("roDateTime").toISOString()}
+        sendProgress()
+    end if
     persist()
 end sub
+
+function isSaved(row as object) as boolean
+    if m.state.edits<>invalid and m.state.edits[row.id]<>invalid then return m.state.edits[row.id].add
+    if m.syncedSaves<>invalid and m.syncedSaves[row.id]<>invalid then return m.syncedSaves[row.id]
+    return m.state.saved[row.id]=true
+end function
 
 sub changePage(idx as integer)
     m.holdHome = false

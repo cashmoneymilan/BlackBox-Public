@@ -200,7 +200,7 @@ sub heroPanel(row as dynamic,detail as boolean)
     if detail
         label = "Watchlist"
         icon = "plus"
-        if m.state.saved[row.id] = true
+        if isSaved(row)
             icon = "checkmark"
             label = "Saved"
         end if
@@ -351,6 +351,7 @@ function bounded(value as integer,count as integer) as integer
 end function
 
 sub showShelf(keepTabs=false as boolean)
+    if m.picking=true then return
     if not keepTabs then discardTabs()
     syncSearch()
     beginCards()
@@ -491,7 +492,7 @@ sub drawGrid()
     for each row in rows
         if live
             if m.chip = 0 or m.filters[m.chip] = channelGroup(row) then m.shown.push(row)
-        else if m.chip = 0 and row.type <> "live" and (m.state.saved[row.id]=true or row.bookmarked=true)
+        else if m.chip = 0 and row.type <> "live" and isSaved(row)
             m.shown.push(row)
         else if m.chip = 1 and (m.state.resumeAt[row.id]<>invalid or validLabel(row.lastEpisode))
             m.shown.push(row)
@@ -560,7 +561,7 @@ sub drawSettings()
         pill(m.chrome,96,312+i*94,432,72,labels[i],m.zone="settings" and m.controls=i,"Glass")
     end for
     words(m.chrome,m.profiles[m.profileIndex],676,308,1000,74,44,"Strong")
-    words(m.chrome,"Each profile has its own sources, watchlist and progress.",676,400,1000,104,28,"Text","0xb8bbc4ff","left",2)
+    words(m.chrome,"Stremio sources are shared. Watchlists and progress follow each profile.",676,400,1000,104,28,"Text","0xb8bbc4ff","left",2)
     cloud = "Stremio     ·     Not linked"
     if m.token <> "" then cloud = "Stremio     ·     Linked"
     feed = "Personal feed     ·     Not connected"

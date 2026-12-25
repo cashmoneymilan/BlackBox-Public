@@ -43,7 +43,30 @@ end function
 sub runRequest()
     req = m.top.request
     outcome = {success:false}
-    if req.kind = "link"
+    if req.kind="profiles" or req.kind="createViewer"
+        ready=true
+        if req.kind="createViewer"
+            body={type:"CreateProfile",name:req.name}
+            body["authKey"]=req.token
+            body["cloneAddons"]=true
+            body["canManageAddons"]=false
+            ready=api("premiumPrefs/createProfile",body)<>invalid
+        end if
+        if ready
+            body={type:"GetUser"}
+            body["authKey"]=req.token
+            people=viewerRoster(api("getUser",body))
+            if people.count()>0 then outcome={success:true,people:people}
+        end if
+    else if req.kind="openViewer"
+        body={type:"AuthenticateProfile",pin:req.pin}
+        body["authKey"]=req.token
+        body["profileId"]=req.id
+        value=api("premiumPrefs/authenticateProfile",body)
+        if value<>invalid and value.user<>invalid and value.user._id=req.id and validLabel(value.authKey)
+            if value.authKey<>req.token or req.owner=true then outcome={success:true,key:value.authKey}
+        end if
+    else if req.kind = "link"
         data = fetchJSON("https://link.stremio.com/api/v2/create?type=Create")
         if data <> invalid and data.result <> invalid and validLabel(data.result.code)
             outcome = {success:true, code:data.result.code}
@@ -54,7 +77,7 @@ sub runRequest()
             account = api("loginWithToken",{type:"LoginWithToken",token:data.result.authKey})
             if account <> invalid and validLabel(account.authKey) then outcome = {success:true,token:account.authKey}
         end if
-    else if req.kind = "progress"
+    else if req.kind = "progress" or req.kind="bookmark"
         update = req.change
         records = api("datastoreGet",{authKey:req.token,collection:"libraryItem",ids:[update.id],all:false})
         if type(records) = "roArray"
@@ -62,7 +85,11 @@ sub runRequest()
             for each record in records
                 if record._id = update.id then existing = record
             end for
-            change = cloudProgress(update,existing)
+            if req.kind="bookmark"
+                change=cloudBookmark(update,existing)
+            else
+                change = cloudProgress(update,existing)
+            end if
             if change = invalid
                 outcome = {success:true}
             else
@@ -71,7 +98,7 @@ sub runRequest()
             end if
         end if
     else if req.kind = "library"
-        addons = api("addonCollectionGet",{type:"AddonCollectionGet",authKey:req.token,update:true})
+        addons = api("addonCollectionGet",{type:"AddonCollectionGet",authKey:req.household,update:true})
         library = api("datastoreGet",{authKey:req.token,collection:"libraryItem",ids:[],all:true})
         if addons <> invalid and type(library) = "roArray"
             sources = []

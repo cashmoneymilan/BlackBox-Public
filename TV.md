@@ -13,7 +13,11 @@ Use a test profile you control. No streaming subscription, match feed or title i
 
 ## First play
 
-Select a profile in Settings. Choose **Link Stremio**, open [Stremio Link](https://link.stremio.com/) on a phone, and enter the code shown on the TV. A separate account per profile keeps recommendations and history separate. Profiles do not require PINs. People with access to the TV can select another profile.
+In the source builds from Apple TV 42 and Roku 1.0.11, choose **My Profile**, then **Settings → Link Stremio**. Open [Stremio Link](https://link.stremio.com/) on your phone and enter the TV code. Link each TV once to the same account. The downloadable earlier previews still use local profiles.
+
+Choose your Stremio profile or **Add Profile**. Creating a profile changes the linked Stremio account. Each person uses the household add-ons with their own Stremio library and watch progress. A profile PIN stays on the TV during entry. Change viewers with **Settings → Switch Profile**. A quick return within 15 minutes can reopen the last profile. A fresh launch after that interval asks again. Roku relies on the last exit time reported by the device.
+
+On Apple TV press Up when the transport bar is visible to reach the 10-second skips, restart and fit/fill. Next Episode appears when another episode exists. The source menu appears for titles with multiple direct links. AVKit handles audio and caption options supplied by the stream.
 
 Choose Search and find a movie or show. On Apple TV choose a season and episode. On Roku select the series, move down to seasons and then to episodes. Use Left and Right within a row or Rewind and Fast Forward to move between seasons. Back returns to the selected show. Direct series feeds show each episode as its own card. Availability, formats and language choices depend on the stream and device.
 
@@ -65,7 +69,7 @@ BlackBox handles Roku playback commands including pause, resume and seek. Search
 
 ## Storage and limits
 
-The Apple TV app uses Keychain for connections and local preferences for playback state. The Roku app uses its registry. Disconnect removes the selected profile's local connection and state. With a linked Stremio account, Roku reads the library and resume positions on profile load and **Settings → Refresh**. Linked movies and episodes send progress periodically during playback and on pause or exit when a duration is available. Roku pins, local saves, direct feeds and source preferences stay on the device. A new progress write corrects the field names on the updated record. Keep a backup of your own library. Cross-device sync, login persistence, live recovery, subtitles, 4K HDR and real remotes need hardware checks.
+The Apple TV app uses Keychain for connections and local preferences for playback state. The Roku app uses its registry. Disconnecting the owner's profile signs this TV out of Stremio. With a linked Stremio account, Roku reads the library and resume positions on profile load and **Settings → Refresh**. Linked movies and episodes send progress periodically during playback and on pause or exit when a duration is available. Roku pins, direct feeds and source preferences stay on the device. A new progress write corrects the field names on the updated record. Keep a backup of your own library. Cross-device sync, login persistence, live recovery, subtitles, 4K HDR and real remotes need hardware checks.
 
 The Swift tests and Roku catalogue tests run with `bash scripts/verify-tv.sh`. The script installs pinned build tools under the ignored build directory when needed. It creates the ZIP under `build/tv-checks`. The off-device BrightScript interpreter covers catalogue and progress logic. The optional [navigation test](Roku/tests/Browse.brs), packaged by the [debug packager](scripts/roku-browse-check.py), runs on a Roku in a separate test build and is excluded from the regular ZIP. It exercises navigation without playing media. XcodeGen can regenerate the Apple TV project from [project.yml](AppleTV/project.yml).
 

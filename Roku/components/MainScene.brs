@@ -23,7 +23,7 @@ sub init()
     m.linkTimer = m.top.findNode("linkTimer")
     m.linkTimer.observeField("fire","pollAccount")
     m.names = ["Search","Home","For You","Live","Library","Settings"]
-    m.profiles = ["Home","Guest","Family"]
+    m.picker = m.top.findNode("picker")
     m.sectionIndex = 1
     m.cursor = 0
     m.selected = invalid
@@ -39,12 +39,19 @@ sub init()
     m.checkpoint.observeField("fire","playbackCheckpoint")
     m.top.setFocus(true)
     m.registry = CreateObject("roRegistrySection","BlackBox")
-    index = 0
-    if m.registry.exists("active") then index = val(m.registry.read("active"))
     m.seriesJob = discover("series")
     m.movieJob = discover("movie")
-    loadProfile(index)
     prepareSearch()
+    m.returnID=""
+    app=CreateObject("roAppManager")
+    lastExit=app.getLastExitInfo()
+    if lastExit<>invalid and validLabel(lastExit.timestamp) and m.registry.exists("lastViewer")
+        previous=CreateObject("roDateTime")
+        previous.fromISO8601String(lastExit.timestamp)
+        gap=CreateObject("roDateTime").asSeconds()-previous.asSeconds()
+        if gap>=0 and gap<900 then m.returnID=m.registry.read("lastViewer")
+    end if
+    showProfiles()
 end sub
 
 function discover(category as string) as object
@@ -102,7 +109,13 @@ sub loadProfile(index as integer)
     m.controls = 0
     m.picks = {}
     m.autoPlay = false
-    m.key = "viewer" + index.toStr()
+    who=m.people[index]
+    m.key="viewer-"+who.id
+    if who.owner
+        if m.household="" then m.key="viewer0"
+        if m.household<>"" and not m.registry.exists("originalOwner") then m.registry.write("originalOwner",who.id)
+        if m.registry.read("originalOwner")=who.id then m.key="viewer0"
+    end if
     m.registry.write("active",index.toStr())
     m.registry.flush()
     m.rows = []
@@ -118,9 +131,11 @@ sub loadProfile(index as integer)
         if stored <> invalid then m.state = stored
     end if
     if type(m.state.sourceHistory)<>"roArray" then m.state.sourceHistory=[]
+    if m.state.edits=invalid then m.state.edits={}
+    m.syncedSaves={}
     if m.state.titles = invalid then m.state.titles = {}
     if m.state.pending = invalid then m.state.pending = {}
-    if m.registry.exists(m.key+"Auth") then m.token = m.registry.read(m.key+"Auth")
+    m.token=m.viewerKey
     if m.token <> "" then accountRequest({kind:"library"})
     if m.state.address = ""
         showShelf()
@@ -175,6 +190,7 @@ end sub
 sub openLink()
     if m.top.link = "" then return
     m.pending = m.top.link
+    if m.picking then return
     if m.rows.count() = 0 then return
     for i = 0 to m.rows.count()-1
         if m.rows[i].id = m.pending
@@ -204,12 +220,20 @@ sub prompt(kind as string)
         dialog.buttons = ["Switch profile","Connect feed","Refresh","Disconnect","Cancel"]
         if m.token = "" then dialog.buttons = ["Switch profile","Connect feed","Refresh","Disconnect","Link Stremio","Cancel"]
     else if kind = "profiles"
-        dialog = CreateObject("roSGNode","Dialog")
-        dialog.title = "Who’s watching?"
-        dialog.buttons = m.profiles
+        showProfiles()
+        return
+    else if kind="newViewer" or kind="viewerPin"
+        dialog=CreateObject("roSGNode","KeyboardDialog")
+        dialog.title="Add Profile to Stremio"
+        dialog.buttons=["Add Profile","Cancel"]
+        if kind="viewerPin"
+            dialog.title="Enter profile PIN"
+            dialog.buttons=["Continue","Cancel"]
+            dialog.keyboard.textEditBox.secureMode=true
+        end if
     else if kind = "disconnect"
         dialog = CreateObject("roSGNode","Dialog")
-        dialog.title = "Remove this profile’s feed and history from the TV?"
+        dialog.title = "Clear local data for this profile? The owner also signs out this TV."
         dialog.buttons = ["Cancel","Disconnect"]
     else if kind = "next"
         dialog = CreateObject("roSGNode","Dialog")
@@ -242,9 +266,13 @@ sub answer(event as object)
     d = m.top.dialog
     d.unobserveField("buttonSelected")
     d.close = true
-    if m.dialogKind = "profiles"
-        m.pending = ""
-        loadProfile(n)
+    if m.dialogKind="newViewer" and n=0
+        title=d.text.trim()
+        if title<>"" and len(title)<=32 then profileRequest({kind:"createViewer",name:title})
+    else if m.dialogKind="viewerPin" and n=0
+        idx=m.person
+        if m.authorizingAdd then idx=0
+        profileRequest({kind:"openViewer",id:m.people[idx].id,pin:d.text,owner:m.people[idx].owner})
     else if m.dialogKind = "settings"
         if n = 0 then prompt("profiles")
         if n = 1 then prompt("feed")
@@ -253,10 +281,10 @@ sub answer(event as object)
         if n = 4 and m.token = "" then accountRequest({kind:"link"})
         if n = 3 then prompt("disconnect")
     else if m.dialogKind = "disconnect" and n = 1
-        m.registry.delete(m.key+"Auth")
+        if m.people[m.profileIndex].owner then m.registry.delete("viewer0Auth")
         m.registry.delete(m.key)
         m.registry.flush()
-        loadProfile(m.profileIndex)
+        showProfiles()
     else if m.dialogKind = "feed" and n = 0
         loadFeed(d.text.trim())
     else if m.dialogKind = "search" and n = 0

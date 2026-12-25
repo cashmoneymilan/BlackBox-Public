@@ -2,6 +2,22 @@ import Foundation
 
 @main struct Weekend {
     @MainActor static func main() throws {
+        precondition(ViewerReturn.canResume(leftAt: 1000, now: 1899))
+        precondition(!ViewerReturn.canResume(leftAt: 1000, now: 1900))
+        precondition(!ViewerReturn.canResume(leftAt: 1000, now: 900))
+        let roster = try TVViewer.roster(["_id":"a", "premiumPrefs":["userProfiles":[
+            "a":["name":"Owner"], "b":["name":"Reader", "hasPin":true]
+        ]]])
+        let list = try TVViewer.roster(["_id":"a", "premiumPrefs":["userProfiles":[
+            ["_id":"b","name":"Reader","hasPin":true], ["_id":"a","name":"Owner","isMaster":true]
+        ]]])
+        precondition(roster == list && roster.count == 2 && roster[0].owner && roster[1].locked)
+        let main = TVLibrary(roster[0].storage, session:"mock-main")
+        let second = TVLibrary(roster[1].storage, session:"mock-second")
+        precondition(main.cache != second.cache && main.token != second.token)
+        let solo = try TVViewer.roster(["_id":"single"])
+        precondition(solo.count == 1 && solo[0].owner)
+        print("PASS Stremio profile choices, PIN flag, stable identity and separate progress caches")
         if let path = CommandLine.arguments.dropFirst().first {
             let bytes = try Data(contentsOf: URL(fileURLWithPath: path))
             let records = try JSONSerialization.jsonObject(with: bytes) as! [[String:Any]]

@@ -288,6 +288,7 @@ sub showPin()
 end sub
 
 function onKeyEvent(key as string, press as boolean) as boolean
+    if m.picking=true then return press and profileKey(key)
     if not press
         if key=m.heldKey then cancelRepeat()
         return false

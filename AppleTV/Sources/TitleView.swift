@@ -31,59 +31,65 @@ struct TitleView: View {
         return "Play" + name
     }
     var automatic = false
+    var manage: () -> Void
     @FocusState private var selected:String?
     var body:some View {
-        VStack(alignment:.leading,spacing:0) {
-            Feature(item:item,detail:true) {
-                Button { play(firstID) } label: { Label(action,systemImage:"play.fill") }
-                    .disabled(busy).focused($selected,equals:"play")
-                Button { library.toggle(item) } label: {
-                    Label(item.live ? (saved ? "Unpin" : "Pin channel") : (saved ? "Saved" : "Watchlist"),systemImage:saved ? "checkmark" : "plus")
-                }
-                if !item.live {
-                    Button(library.viewer.hidden.contains(item.id) ? "Show in For You" : "Hide in For You") {
-                        if !library.viewer.hidden.insert(item.id).inserted { library.viewer.hidden.remove(item.id) }
-                        library.persist()
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                Feature(item: item, detail: true) {
+                    Button { play(firstID) } label: { Label(action, systemImage: "play.fill") }
+                        .disabled(busy).focused($selected, equals: "play")
+                    Button { library.toggle(item) } label: {
+                        Label(item.live ? (saved ? "Unpin" : "Pin Channel") : (saved ? "Saved" : "Watchlist"),
+                              systemImage: saved ? "checkmark" : (item.live ? "pin" : "plus"))
                     }
-                }
-                if busy { ProgressView() }
-            }
-            if !episodes.isEmpty {
-                ScrollViewReader { reader in
-                    ScrollView(.horizontal) {
-                        HStack(spacing:16) {
-                            ForEach(Set(episodes.map { $0.season ?? 1 }).sorted(),id:\.self) { i in
-                                Button("Season \(i)") { season = i }.buttonStyle(CapsuleStyle(active:i==season,height:54)).id(i)
+                    if !item.live {
+                        Menu {
+                            Button(library.viewer.hidden.contains(item.id) ? "Show in For You" : "Hide in For You") {
+                                if !library.viewer.hidden.insert(item.id).inserted { library.viewer.hidden.remove(item.id) }
+                                library.persist()
                             }
-                        }.padding(.horizontal,96).padding(.vertical,18)
-                    }.scrollClipDisabled().focusSection()
-                    .onAppear { reader.scrollTo(season,anchor:.center) }
-                    .onChange(of:season) { _, number in reader.scrollTo(number,anchor:.center) }
+                        } label: { Image(systemName: "ellipsis") }.accessibilityLabel("More Options")
+                    }
+                    if busy { ProgressView() }
                 }
-                ScrollView(.horizontal) {
-                    LazyHStack(spacing:32) {
-                        ForEach(episodes.filter { ($0.season ?? 1) == season }) { ep in
-                            Button { play(ep.id) } label: {
-                                VStack(alignment:.leading,spacing:10) {
-                                    Cover {
-                                        Still(url:ep.thumbnail.flatMap(TVFeed.source),fallback:item.backdrop,label:ep.label)
-                                            .frame(width:404,height:227)
-                                    }.padding(.bottom,6)
-                                    Text("\(ep.episode ?? 1). \(ep.title ?? ep.label)").font(TV.strong(22)).lineLimit(1)
-                                    Text(ep.description ?? "").font(TV.text(19)).foregroundStyle(TV.secondary).lineLimit(1)
-                                }.frame(width:404,alignment:.leading)
-                            }.buttonStyle(ShelfStyle()).disabled(busy).focused($selected,equals:ep.id)
-                        }
-                    }.padding(.horizontal,96).padding(.vertical,20)
-                }.scrollClipDisabled().frame(height:360).focusSection().id(season)
-            }
-            Spacer(minLength:0)
-        }.frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.topLeading).background(TV.background)
-        .overlay(alignment:.bottom) {
-            if !notice.isEmpty {
-                Text(notice).font(TV.strong(24)).padding(20).background(TV.background.opacity(0.95),in:Capsule()).padding(.bottom,54)
-            }
-        }.ignoresSafeArea()
+                if !episodes.isEmpty {
+                    HStack(spacing: 24) {
+                        Picker("Season", selection: $season) {
+                            ForEach(Set(episodes.map { $0.season ?? 1 }).sorted(), id: \.self) { i in
+                                Text("Season \(i)").tag(i)
+                            }
+                        }.pickerStyle(.menu).tvActions()
+                        Text("\(episodes.filter { ($0.season ?? 1) == season }.count) episodes")
+                            .font(.callout).foregroundStyle(.secondary)
+                    }.padding(.horizontal, 96).focusSection()
+                    ScrollView(.horizontal) {
+                        LazyHStack(alignment: .top, spacing: 32) {
+                            ForEach(episodes.filter { ($0.season ?? 1) == season }) { ep in
+                                VStack(alignment: .leading, spacing: 10) {
+                                    Button { play(ep.id) } label: {
+                                        Still(url: ep.thumbnail.flatMap(TVFeed.source), fallback: item.backdrop,
+                                              label: ep.label, fill: true).frame(width: 404, height: 227)
+                                    }.buttonStyle(.card).disabled(busy).focused($selected, equals: ep.id)
+                                        .accessibilityLabel(ep.label).padding(.bottom, 6)
+                                    Text("\(ep.episode ?? 1). \(ep.title ?? ep.label)").font(.caption.bold()).lineLimit(1)
+                                    Text(ep.description ?? "").font(.caption2).foregroundStyle(.secondary).lineLimit(2)
+                                }.frame(width: 404, alignment: .leading)
+                            }
+                        }.padding(.horizontal, 96).padding(.vertical, 32)
+                    }.scrollClipDisabled().focusSection().id(season)
+                }
+                if let cast = item.cast, !cast.isEmpty {
+                    Text("Starring").font(.title3.bold()).padding(.horizontal, 96)
+                    Text(cast.prefix(6).joined(separator: ", ")).font(.callout).foregroundStyle(.secondary)
+                        .padding(.horizontal, 96).padding(.top, 10)
+                }
+            }.padding(.bottom, 54)
+        }.ignoresSafeArea().background(TV.background.ignoresSafeArea())
+        .alert("Playback Unavailable", isPresented: Binding(get: { !notice.isEmpty }, set: { if !$0 { notice = "" } })) {
+            Button("Manage Sources", action: manage)
+            Button("Back", role: .cancel) {}
+        } message: { Text(notice) }
         .task {
             item = await library.enriched(item)
             season = episodes.first { $0.id == history?.videoID }?.season ?? episodes.first?.season ?? 1
@@ -119,7 +125,9 @@ struct TitleView: View {
             let urls = await library.streams(item,id)
             guard !urls.isEmpty else {
                 screening = nil
-                notice = "No direct stream. Connect a compatible source in Settings."
+                notice = library.hasSource(for: item, video: id)
+                    ? "Your sources didn’t return a compatible stream for this title."
+                    : "Link Stremio or add a source that supports this title."
                 return
             }
             let offset = history.flatMap { $0.videoID == id && !ContinueWatchingPolicy.finished($0) ? $0.seconds : nil } ?? 0

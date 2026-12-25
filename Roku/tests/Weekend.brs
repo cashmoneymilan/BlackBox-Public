@@ -1,4 +1,15 @@
 sub Main()
+    people=viewerRoster({_id:"owner",premiumPrefs:{userProfiles:{owner:{name:"Main"},child:{name:"Second",hasPin:true}}}})
+    if people.count()<>2 or not people[0].owner or people[1].owner or not people[1].locked then stop
+    other=viewerRoster({_id:"owner",premiumPrefs:{userProfiles:[{_id:"child",name:"Second"}]}})
+    if other.count()<>2 or other[1].id<>people[1].id then stop
+    if viewerRoster(invalid).count()<>0 then stop
+    mark={id:"tt1486217",title:"Archer",kind:"series",at:"2026-12-25T10:00:00Z",add:true}
+    marked=cloudBookmark(mark,{_id:mark.id,removed:true,state:{timeOffset:930000}})
+    if marked.removed or marked.state.timeOffset<>930000 then stop
+    mark.add=false
+    if not cloudBookmark(mark,marked).removed then stop
+    print "PASS Roku profile mapping, PIN flag and watchlist progress preservation"
     data = ParseJson("{""items"":[]}")
     data.items.push({id:"tt1486217:10:5",type:"series",title:"Episode 5",series:"Archer",season:10,episode:5,url:"https://video.invalid/5.mp4"})
     data.items.push({id:"tt1486217:10:4",type:"series",title:"Dining with the Zarglorp",series:"Archer",season:10,episode:4,url:"https://video.invalid/4.mp4"})

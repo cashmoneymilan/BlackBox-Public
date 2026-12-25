@@ -78,6 +78,23 @@ struct Viewer: Codable {
 @MainActor final class TVLibrary: ObservableObject {
     let cloud = StremioAPI(), media = MediaAPI()
     let profile: String
+    private let sessionKey: String
+    private let owner: Bool
+    // Only the first verified owner can adopt unsent progress from build 40.
+    static func adoptHomeCache(for viewer: TVViewer) {
+        let defaults = UserDefaults.standard
+        guard viewer.owner, viewer != .local, defaults.string(forKey: "originalOwner") == nil else { return }
+        defaults.set(viewer.storage, forKey: "originalOwner")
+        let target = "viewer." + viewer.storage
+        if defaults.data(forKey: target) == nil, let old = defaults.data(forKey: "viewer.Home") {
+            defaults.set(old, forKey: target)
+            defaults.removeObject(forKey: "viewer.Home")
+        }
+    }
+    private var connectionID: String {
+        owner && UserDefaults.standard.string(forKey: "originalOwner") == profile ? "Home" : profile
+    }
+    static var householdKey: String { SecretStore.read("cloud.Home") }
     private var addons = [AddonDescriptor]()
     private var links = [String:URL]()
     private var sending = false
@@ -86,42 +103,62 @@ struct Viewer: Codable {
     @Published var viewer: Viewer
     @Published var notice = ""
     @Published var busy = false
-    @Published var connected = false
+    // A saved credential lets us queue offline edits, but only a round trip
+    // to both endpoints establishes that this TV has a usable session.
+    enum Account: String {
+        case local = "Stremio not linked"
+        case checking = "Checking Stremio…"
+        case verified = "Stremio connected"
+        case unavailable = "Stremio sync unavailable"
+    }
+    @Published private(set) var account: Account = .local
+    @Published private(set) var connected = false
+    var sourceCount: Int {
+        addons.filter { $0.manifest.resources?.contains { $0.name == "stream" } == true }.count
+            + (links.isEmpty ? 0 : 1)
+    }
+    func hasSource(for item: MediaItem, video: String) -> Bool {
+        if item.fromFeed { return links[video] != nil }
+        return addons.contains { $0.manifest.supports("stream", type: item.type, videoID: video) }
+    }
     @Published var code = ""
-    var token: String { SecretStore.read("cloud." + profile) }
-    var feedKey: String { "feed." + profile }
+    var token: String { revision == 0 ? sessionKey : "" }
+    var feedKey: String { "feed." + connectionID }
     var cache: String { "viewer." + profile }
-    init(_ profile:String) {
+    init(_ profile:String, session: String = "", owner: Bool = false) {
+        self.owner = owner
         self.profile = profile
+        self.sessionKey = session
         viewer = (try? JSONDecoder().decode(Viewer.self, from:UserDefaults.standard.data(forKey:"viewer." + profile) ?? Data())) ?? Viewer()
     }
     func persist() {
         if let data = try? JSONEncoder().encode(viewer) { UserDefaults.standard.set(data,forKey:cache) }
     }
-    func link() async {
+    func link() async -> Bool {
         do {
             let link = try await cloud.createLoginLink()
+            try Task.checkCancellation()
             code = link.code
             defer { code = "" }
             for _ in 0..<90 {
                 try await Task.sleep(for:.seconds(3))
                 if let account = try await cloud.linkedAccount(link.code) {
                     try Task.checkCancellation()
-                    try SecretStore.save(account.token,account:"cloud." + profile)
-                    await load()
-                    return
+                    try SecretStore.save(account.token,account:"cloud.Home")
+                    return true
                 }
             }
             notice = "Link expired. Try again."
         } catch { if !Task.isCancelled { notice = "Couldn’t connect. Try again." } }
+        return false
     }
     func disconnect() {
         revision += 1
-        SecretStore.remove("cloud." + profile)
+        SecretStore.remove("cloud.Home")
         SecretStore.remove(feedKey)
-        SecretStore.remove("addon." + profile)
+        SecretStore.remove("addon." + connectionID)
         viewer = Viewer()
-        addons = []; links = [:]; catalogue = []; connected = false; notice = ""; persist()
+        addons = []; links = [:]; catalogue = []; connected = false; account = .local; notice = ""; persist()
     }
     func connect(_ text:String) async throws {
         let current = revision
@@ -130,7 +167,7 @@ struct Viewer: Codable {
             let addon = try await media.addon(input)
             try Task.checkCancellation()
             guard current == revision else { return }
-            try SecretStore.save(addon.transportUrl,account:"addon." + profile)
+            try SecretStore.save(addon.transportUrl,account:"addon." + connectionID)
             await load()
         } else {
             try await setFeed(input)
@@ -158,6 +195,9 @@ struct Viewer: Codable {
         busy = true
         defer { busy = false }
         notice = ""
+        let key = token
+        connected = !key.isEmpty
+        account = connected ? .checking : .local
         let feed = SecretStore.read(feedKey)
         #if DEBUG
         if let test = ProcessInfo.processInfo.environment["BB_QA"], let url = TVFeed.source(test) {
@@ -169,21 +209,24 @@ struct Viewer: Codable {
             do { try await setFeed(feed) } catch { notice = "Feed unavailable. Try Refresh." }
         }
         guard !Task.isCancelled else { return }
-        let key = token
-        connected = !key.isEmpty
         if connected {
             do {
-                async let sources = cloud.addons(key:key)
+                async let sources = cloud.addons(key:Self.householdKey)
                 let remote = try await cloud.library(key:key)
                 guard key == token else { return }
                 viewer.merge(remote); persist()
                 let newAddons = try await sources
                 guard key == token else { return }
                 addons = newAddons
+                account = .verified
                 await flush()
-            } catch { notice = "Offline. Your library is saved on this TV." }
+            } catch {
+                guard key == token, !Task.isCancelled else { return }
+                account = .unavailable
+                notice = "Sync paused. Your library is saved on this TV."
+            }
         }
-        let manifest = SecretStore.read("addon." + profile)
+        let manifest = SecretStore.read("addon." + connectionID)
         if !manifest.isEmpty, let addon = try? await media.addon(manifest) {
             guard key == token, !Task.isCancelled else { return }
             addons.removeAll { $0.id == addon.id }
@@ -265,7 +308,70 @@ struct Viewer: Codable {
                 for e in entries where viewer.history.contains(where: { $0.item.id == e.item.id && $0.updated == e.updated }) { viewer.pending.remove(e.item.id) }
                 for (id,value) in edits where viewer.edits[id] == value { viewer.edits[id] = nil }
                 persist()
-            } catch { notice = "Sync paused. Refresh to retry."; return }
+            } catch { if key == token { account = .unavailable; notice = "Sync paused. Refresh to retry." }; return }
         }
+    }
+}
+
+// Profile IDs, never display names, are the local storage boundaries.
+// The household session supplies add-ons, never another viewer's progress.
+struct TVViewer: Identifiable, Equatable {
+    let id: String
+    let name: String
+    let owner: Bool
+    let locked: Bool
+    static let local = TVViewer(id: "Home", name: "My Profile", owner: true, locked: false)
+    var storage: String { self == Self.local ? "Home" : "stremio." + id }
+
+    static func roster(_ user: [String: Any]) throws -> [TVViewer] {
+        guard let ownerID = user["_id"] as? String, !ownerID.isEmpty else {
+            throw AppFailure(message: "Couldn’t verify the account.")
+        }
+        let raw = (user["premiumPrefs"] as? [String: Any])?["userProfiles"]
+        var rows = [[String: Any]]()
+        if let map = raw as? [String: [String: Any]] {
+            rows = map.map { id, data in var row = data; row["_id"] = id; return row }
+        } else if let list = raw as? [[String: Any]] { rows = list }
+        else if raw != nil && !(raw is NSNull) { throw AppFailure(message: "Couldn’t read profiles.") }
+        var viewers = [TVViewer]()
+        var seen = Set<String>()
+        for row in rows {
+            guard let id = row["_id"] as? String, !id.isEmpty, seen.insert(id).inserted else { continue }
+            let owner = id == ownerID
+            let name = (row["name"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            viewers.append(TVViewer(id: id, name: name.isEmpty ? (owner ? "My Profile" : "Profile") : name,
+                                    owner: owner, locked: row["hasPin"] as? Bool == true || row["locked"] as? Bool == true))
+        }
+        if !seen.contains(ownerID) {
+            viewers.append(TVViewer(id: ownerID, name: "My Profile", owner: true, locked: false))
+        }
+        return viewers.sorted { $0.owner == $1.owner ? $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending : $0.owner }
+    }
+}
+
+extension StremioAPI {
+    func viewers(_ key: String) async throws -> [TVViewer] {
+        let response = try await call("getUser", body: ["type":"GetUser", "authKey":key])
+        guard let user = response as? [String: Any] else { throw AppFailure(message:"Couldn’t load profiles.") }
+        return try TVViewer.roster(user)
+    }
+    func openViewer(_ viewer: TVViewer, key: String, pin: String) async throws -> String {
+        if viewer.owner && !viewer.locked { return key }
+        let result = try await call("premiumPrefs/authenticateProfile",
+                                    body:["type":"AuthenticateProfile", "profileId":viewer.id, "authKey":key, "pin":pin])
+        guard let row = result as? [String: Any], let token = row["authKey"] as? String, !token.isEmpty,
+              (row["user"] as? [String: Any])?["_id"] as? String == viewer.id,
+              viewer.owner || token != key else { throw AppFailure(message:"Couldn’t verify this profile.") }
+        return token
+    }
+    func createViewer(_ name: String, key: String) async throws {
+        _ = try await call("premiumPrefs/createProfile", body:["type":"CreateProfile", "authKey":key, "name":name,
+            "cloneAddons":true, "canManageAddons":false, "pin":NSNull(), "avatar":NSNull(), "gravatarHash":NSNull()])
+    }
+}
+
+enum ViewerReturn {
+    static func canResume(leftAt: Double, now: Double) -> Bool {
+        leftAt > 0 && now >= leftAt && now - leftAt < 15 * 60
     }
 }

@@ -23,11 +23,19 @@
 		92E522E41516EB4CB00D09A2 /* Library.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5F746AE7FC1360DF0AC7132 /* Library.swift */; };
 		A74C8CAEB1EA5B41E79A82B4 /* InterDisplay.ttf in Resources */ = {isa = PBXBuildFile; fileRef = BEB3C591E63D1D1BC21C06CF /* InterDisplay.ttf */; };
 		A9FA6B732A34159C871247E4 /* Shelf.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = E7092DDC18F57D5E5E2471ED /* Shelf.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		E91308E4C9D2B2574DA8085F /* Household.swift in Sources */ = {isa = PBXBuildFile; fileRef = 617B2949DAEFF8B2C59347C7 /* Household.swift */; };
 		ECB331D0527525164519B204 /* BlackBox.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D8235CA490883258FD71F32 /* BlackBox.swift */; };
 		FEDAE1C9EB7F5D82F1D8FED8 /* Watched.swift in Sources */ = {isa = PBXBuildFile; fileRef = 690A57C869140E5CF224250D /* Watched.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
+		3D945BDB0E57E84471B063F3 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = C95822BEA045BFAB6BA1F422 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 5812FFB27285B4D0EB390A79;
+			remoteInfo = BlackBoxTV;
+		};
 		B2C66E9F54AAE5E862478AD4 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = C95822BEA045BFAB6BA1F422 /* Project object */;
@@ -53,9 +61,11 @@
 
 /* Begin PBXFileReference section */
 		0E8928F3A66C6BA0D6E225F5 /* Player.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Player.swift; sourceTree = "<group>"; };
+		11B59908599F6324838BFC68 /* RemoteTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = RemoteTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		296C17EE3A0A88F77ECBBE56 /* TitleView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TitleView.swift; sourceTree = "<group>"; };
 		3D8235CA490883258FD71F32 /* BlackBox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BlackBox.swift; sourceTree = "<group>"; };
 		4A6FECAFCCEC9A0DA5E2DCF9 /* Retro.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Retro.swift; sourceTree = "<group>"; };
+		617B2949DAEFF8B2C59347C7 /* Household.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Household.swift; sourceTree = "<group>"; };
 		690A57C869140E5CF224250D /* Watched.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Watched.swift; sourceTree = "<group>"; };
 		7E7F242FFB8E5B1699E4A38A /* libz.tbd */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.text-based-dylib-definition"; name = libz.tbd; path = usr/lib/libz.tbd; sourceTree = SDKROOT; };
 		90916D2E6F30B43602DE78BC /* Media.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Media.xcassets; sourceTree = "<group>"; };
@@ -98,6 +108,14 @@
 			path = Sources;
 			sourceTree = "<group>";
 		};
+		0CF2E348332337E9218330EF /* RemoteTests */ = {
+			isa = PBXGroup;
+			children = (
+				617B2949DAEFF8B2C59347C7 /* Household.swift */,
+			);
+			path = RemoteTests;
+			sourceTree = "<group>";
+		};
 		20C45B3ED82EE150D3CFD55A /* Frameworks */ = {
 			isa = PBXGroup;
 			children = (
@@ -110,6 +128,7 @@
 			isa = PBXGroup;
 			children = (
 				B972AE0650219727C601EEC5 /* BlackBoxTV.app */,
+				11B59908599F6324838BFC68 /* RemoteTests.xctest */,
 				E7092DDC18F57D5E5E2471ED /* Shelf.appex */,
 			);
 			name = Products;
@@ -128,6 +147,7 @@
 			isa = PBXGroup;
 			children = (
 				C76D902EFF62C9620E4A4F9A /* fonts */,
+				0CF2E348332337E9218330EF /* RemoteTests */,
 				9C5BAABDE9DDDD51848643D0 /* Shelf */,
 				08A25D2380024AC0C895EA8C /* Sources */,
 				F3BD13443CBAA283B86E3149 /* Sources */,
@@ -202,6 +222,24 @@
 			productReference = E7092DDC18F57D5E5E2471ED /* Shelf.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		C02A9494EB8765251AFB5006 /* RemoteTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 262E5561E16D8898D61A4DC7 /* Build configuration list for PBXNativeTarget "RemoteTests" */;
+			buildPhases = (
+				59CCD6D31222F92DF9F8BC61 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				0F20128540EB79568E773516 /* PBXTargetDependency */,
+			);
+			name = RemoteTests;
+			packageProductDependencies = (
+			);
+			productName = RemoteTests;
+			productReference = 11B59908599F6324838BFC68 /* RemoteTests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -216,6 +254,10 @@
 					};
 					6EBDE3C2AEDF80BFD73ABEAE = {
 						ProvisioningStyle = Automatic;
+					};
+					C02A9494EB8765251AFB5006 = {
+						ProvisioningStyle = Automatic;
+						TestTargetID = 5812FFB27285B4D0EB390A79;
 					};
 				};
 			};
@@ -235,6 +277,7 @@
 			targets = (
 				5812FFB27285B4D0EB390A79 /* BlackBoxTV */,
 				6EBDE3C2AEDF80BFD73ABEAE /* Shelf */,
+				C02A9494EB8765251AFB5006 /* RemoteTests */,
 			);
 		};
 /* End PBXProject section */
@@ -263,6 +306,14 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		59CCD6D31222F92DF9F8BC61 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E91308E4C9D2B2574DA8085F /* Household.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		BE74E42978ADC51109A4163B /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -290,6 +341,11 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
+		0F20128540EB79568E773516 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 5812FFB27285B4D0EB390A79 /* BlackBoxTV */;
+			targetProxy = 3D945BDB0E57E84471B063F3 /* PBXContainerItemProxy */;
+		};
 		35A680BA80AC519079AA71C7 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = 6EBDE3C2AEDF80BFD73ABEAE /* Shelf */;
@@ -298,6 +354,40 @@
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
+		33681D884E349B5C9189D2B4 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = ca.blackbox.player.tv.remotetests;
+				SDKROOT = appletvos;
+				TARGETED_DEVICE_FAMILY = 3;
+				TEST_TARGET_NAME = BlackBoxTV;
+			};
+			name = Release;
+		};
+		571665D148EEFC3974F4F530 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = ca.blackbox.player.tv.remotetests;
+				SDKROOT = appletvos;
+				TARGETED_DEVICE_FAMILY = 3;
+				TEST_TARGET_NAME = BlackBoxTV;
+			};
+			name = Debug;
+		};
 		A3E53558D54B65D8497EFFB8 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -364,7 +454,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 40;
+				CURRENT_PROJECT_VERSION = 42;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEPLOYMENT_POSTPROCESSING = YES;
 				ENABLE_NS_ASSERTIONS = NO;
@@ -443,7 +533,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 40;
+				CURRENT_PROJECT_VERSION = 42;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
@@ -493,6 +583,15 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		262E5561E16D8898D61A4DC7 /* Build configuration list for PBXNativeTarget "RemoteTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				571665D148EEFC3974F4F530 /* Debug */,
+				33681D884E349B5C9189D2B4 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
 		8669965FC4D6C752311F8657 /* Build configuration list for PBXNativeTarget "BlackBoxTV" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
