@@ -51,7 +51,12 @@ end function
 sub runRequest()
     req = m.top.request
     outcome = {success:false}
-    if req.kind="profiles" or req.kind="createViewer"
+    if req.kind="art"
+        if validLabel(req.id) and CreateObject("roRegex","^tt[0-9]{7,10}$","").isMatch(req.id)
+            reply=fetchJSON("https://v3.sg.media-imdb.com/suggestion/t/"+req.id+".json",invalid,4000)
+            outcome.url=backupPoster(reply,req.id)
+        end if
+    else if req.kind="profiles" or req.kind="createViewer"
         ready=true
         if req.kind="createViewer"
             body={type:"CreateProfile",name:req.name}

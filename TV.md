@@ -2,7 +2,7 @@
 
 Use a test profile you control. No streaming subscription, match feed or title is bundled. You can browse some catalogues without a source. Playback requires an authorized direct video stream that your TV can decode. Web-only players in the Mac and phone Live tabs won't open on these TV players.
 
-[Roku 1.0.10](https://github.com/cashmoneymilan/BlackBox-Public/releases/tag/roku-v1.0.10-preview) · [Apple TV preview](https://github.com/cashmoneymilan/BlackBox-Public/releases/tag/v1.9.1-preview.2) · [Mac and iOS preview](https://github.com/cashmoneymilan/BlackBox-Public/releases/tag/v1.9.1-preview.1)
+[Preview 3 downloads for Mac, iPhone, iPad, Apple TV and Roku](https://github.com/cashmoneymilan/BlackBox-Public/releases/tag/v1.9.1-preview.3)
 
 ## Install
 
@@ -11,9 +11,13 @@ Use a test profile you control. No streaming subscription, match feed or title i
 - **Mac** — The DMG uses the same Developer ID requirement as the previous public release. Anyone using a separate development-signed installation should keep it separate. This release doesn't migrate between signing identities.
 - **Android TV** — The [existing Android TV release](https://github.com/cashmoneymilan/blackbox-tv/releases/tag/v1.5.4) is unchanged.
 
+## Artwork
+
+Cards try alternative images when the first URL fails. If a public film or series still has no usable picture, BlackBox can send its IMDb title ID to IMDb's suggestion service. It only accepts artwork for the same ID. This lookup excludes account credentials, viewing progress, search text and private feed URLs. The image hosts receive ordinary network requests. A title stays visible if a poster is unavailable. Roku keeps a small cache in memory and clears it on viewer changes.
+
 ## First play
 
-In the source builds from Apple TV 42 and Roku 1.0.14, choose **My Profile**, then **Settings → Link Stremio**. Open [Stremio Link](https://link.stremio.com/) on your phone and enter the TV code. Link each TV once to the same account. The downloadable earlier previews still use local profiles.
+In preview 3, choose **My Profile**, then **Settings → Link Stremio**. Open [Stremio Link](https://link.stremio.com/) on your phone and enter the TV code. Link each TV once to the same account. Earlier previews may still use local profiles.
 
 Choose your Stremio profile or **Add Profile**. Creating a profile changes the linked Stremio account. Each person uses the household add-ons with their own Stremio library and watch progress. A profile PIN stays on the TV during entry. Change viewers with **Settings → Switch Profile**. A quick return within 15 minutes can reopen the last profile. A fresh launch after that interval asks again. Roku relies on the last exit time reported by the device. When the time is unavailable or the profile requires a PIN on a fresh launch, choose the viewer again.
 

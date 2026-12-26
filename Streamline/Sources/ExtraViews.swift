@@ -128,7 +128,7 @@ struct ForYouView: View {
         VStack(alignment:.leading,spacing:14) {
             NavigationLink {DetailView(item:item)} label: {
                 ZStack(alignment:.bottomLeading) {
-                    Artwork(url:item.background ?? item.poster)
+                    Artwork(item:item,wide:true)
                     LinearGradient(colors:[.clear,.black.opacity(0.85)],startPoint:.center,endPoint:.bottom)
                     Text(item.name).font(.title.bold()).lineLimit(2).padding(18)
                 }.aspectRatio(16/10,contentMode:.fit).clipShape(RoundedRectangle(cornerRadius:16))
@@ -145,7 +145,7 @@ struct ForYouView: View {
         HStack(spacing:14) {
             NavigationLink {DetailView(item:item)} label: {
                 HStack(spacing:14) {
-                    Artwork(url:item.poster).frame(width:70,height:105).clipShape(RoundedRectangle(cornerRadius:9))
+                    Artwork(item:item).frame(width:70,height:105).clipShape(RoundedRectangle(cornerRadius:9))
                     VStack(alignment:.leading,spacing:6) {Text(item.name).font(.headline).lineLimit(2);Text(store.session.reasons[item.id] ?? "A new title to explore").font(.caption).foregroundStyle(.secondary).lineLimit(3)}.frame(maxWidth:.infinity,alignment:.leading)
                 }
             }.buttonStyle(.plain)

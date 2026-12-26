@@ -281,7 +281,13 @@ struct Browse: View {
                 Text(label).font(.title3.bold()).padding(.leading, 96)
                 ScrollView(.horizontal) {
                     LazyHStack(spacing: 32) {
-                        ForEach(items) { item in tile(item, label + item.id, wide: wide) }
+                        ForEach(items) { item in
+                            tile(item, label + item.id, wide: wide)
+                                .task(id:item) {
+                                    guard let index = items.firstIndex(where: { $0.id == item.id }), index % 4 == 0 else { return }
+                                    await MediaArtworkCache.shared.warm(Array(items.dropFirst(index).prefix(8)),wide:wide)
+                                }
+                        }
                     }.padding(.horizontal, 96).padding(.vertical, 24)
                 }.scrollClipDisabled()
             }.padding(.bottom, 32).focusSection()

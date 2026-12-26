@@ -1,5 +1,6 @@
 import Foundation
 import Security
+import ImageIO
 
 struct AppFailure: LocalizedError {
     let message: String
@@ -75,7 +76,10 @@ actor MediaAPI {
     // `list` is a Cinemeta catalog: "top" (popular) or "year" (genre = a year, e.g. "2026").
     func browse(_ type: String, search: String = "", genre: String = "", list: String = "top") async throws -> [MediaItem] {
         let key = "\(type)|\(search)|\(genre)|\(list)"
-        if let cached = browseCache[key], Date().timeIntervalSince(cached.0) < 600 { return cached.1 }
+        if let cached = browseCache[key], Date().timeIntervalSince(cached.0) < 600 {
+            if search.isEmpty { return cached.1 }
+            return await MediaArtworkCache.shared.ranked(cached.1)
+        }
         // The app's genre names follow TMDB; Cinemeta answers "Science Fiction" with nothing.
         let genre = genre == "Science Fiction" ? "Sci-Fi" : genre
         var url = catalog.appendingPathComponent("catalog").appendingPathComponent(type).appendingPathComponent(list)
@@ -83,7 +87,9 @@ actor MediaAPI {
         else if search.isEmpty { url = url.appendingPathComponent("genre=\(genre)").appendingPathExtension("json") }
         else { url = url.appendingPathComponent("search=\(search)").appendingPathExtension("json") }
         let result = try await decode(CatalogResponse.self, url: url).metas
-        browseCache[key] = (Date(),result); return result
+        browseCache[key] = (Date(),result)
+        if search.isEmpty { return result }
+        return await MediaArtworkCache.shared.ranked(result)
     }
     // Search one catalog type, retrying once: the public catalog's search
     // intermittently returns gateway errors that succeed on a second request.
@@ -147,30 +153,170 @@ final class ArtworkMemory: @unchecked Sendable {
     init(){cache.totalCostLimit=40*1024*1024;cache.countLimit=160}
     func data(_ url:URL)->Data? {cache.object(forKey:url as NSURL).map {$0 as Data}}
 }
-actor MediaArtworkCache {
-    static let shared=MediaArtworkCache()
-    private var requests:[URL:Task<Data?,Never>]=[:]
-    private let session:URLSession
-    init() {
-        let configuration=URLSessionConfiguration.default
-        configuration.urlCache=URLCache(memoryCapacity:24*1024*1024,diskCapacity:80*1024*1024,diskPath:"BlackBoxArtwork")
-        configuration.httpMaximumConnectionsPerHost=4
-        configuration.timeoutIntervalForRequest=12
-        session=URLSession(configuration:configuration)
-    }
-    func data(for url:URL) async -> Data? {
-        guard url.scheme=="https",url.host != nil,url.user==nil,url.password==nil else {return nil}
-        if let data=ArtworkMemory.shared.data(url) {return data}
-        if let task=requests[url] {return await task.value}
-        let task=Task<Data?,Never> {
-            guard let (data,response)=try? await session.data(for:URLRequest(url:url,timeoutInterval:12)),
-                  let http=response as? HTTPURLResponse,(200...299).contains(http.statusCode),data.count<=8_000_000,
-                  http.mimeType?.hasPrefix("image/")==true else {return nil}
-            return data
+
+// Only a public title identifier goes to the backup catalog. Never use a
+// viewer query, a stream URL, a feed key or fuzzy title matching here.
+struct ArtworkRequest: Hashable, Sendable {
+    let urls: [URL]
+    let publicID: String?
+
+    init(_ candidates: [String?], id: String? = nil) {
+        var seen = Set<URL>()
+        urls = candidates.compactMap { text in
+            guard let text, let url = URL(string: text), Self.allowed(url),
+                  seen.insert(url).inserted else { return nil }
+            return url
         }
-        requests[url]=task;let data=await task.value;requests[url]=nil
-        if let data {ArtworkMemory.shared.cache.setObject(data as NSData,forKey:url as NSURL,cost:data.count)}
+        publicID = id.flatMap { value in
+            guard (9...12).contains(value.utf8.count), value.hasPrefix("tt"),
+                  value.utf8.dropFirst(2).allSatisfy({ (48...57).contains($0) }) else { return nil }
+            return value
+        }
+    }
+
+    static func allowed(_ url: URL) -> Bool {
+        guard url.host != nil, url.user == nil, url.password == nil else { return false }
+        #if DEBUG
+        if url.host == "127.0.0.1" && url.scheme == "http" { return true }
+        #endif
+        return url.scheme == "https"
+    }
+
+    init(item: MediaItem, wide: Bool = false, first: String? = nil) {
+        let id = ["movie","series"].contains(item.type) ? item.id : nil
+        let key = Self([], id: id).publicID
+        let poster = key.map { "https://images.metahub.space/poster/small/\($0)/img" }
+        let background = key.map { "https://images.metahub.space/background/medium/\($0)/img" }
+        let preferred = wide ? [item.background, background, item.poster, poster] : [item.poster, poster, item.background, background]
+        self.init([first] + preferred, id: key)
+    }
+
+    static func backup(_ bytes: Data, matching id: String) -> URL? {
+        guard let object = try? JSONSerialization.jsonObject(with: bytes) as? [String:Any],
+              let hits = object["d"] as? [[String:Any]],
+              let hit = hits.first(where: { $0["id"] as? String == id }),
+              let image = hit["i"] as? [String:Any],
+              let raw = image["imageUrl"] as? String,
+              raw.hasPrefix("https://m.media-amazon.com/images/M/"),
+              let url = URL(string: raw.replacingOccurrences(of: "._V1_.jpg", with: "._V1_UX500_.jpg")),
+              url.query == nil, url.fragment == nil else { return nil }
+        return url
+    }
+}
+
+actor MediaArtworkCache {
+    static let shared = MediaArtworkCache()
+    private var requests: [URL:Task<Data?,Never>] = [:]
+    private var lookups: [String:Task<URL?,Never>] = [:]
+    private var backup: [String:(URL?,Date)] = [:]
+    private var failures: [URL:Date] = [:]
+    private var preferred: [ArtworkRequest:URL] = [:]
+    private var unavailable: [String:Date] = [:]
+    private let session: URLSession
+    init(configuration: URLSessionConfiguration = .default) {
+        if configuration.urlCache != nil {
+            configuration.urlCache = URLCache(memoryCapacity:24*1024*1024,diskCapacity:80*1024*1024,diskPath:"BlackBoxArtwork")
+        }
+        configuration.httpMaximumConnectionsPerHost = 4
+        configuration.timeoutIntervalForRequest = 8
+        configuration.httpShouldSetCookies = false
+        session = URLSession(configuration:configuration)
+    }
+
+    func data(for url:URL) async -> Data? {
+        guard ArtworkRequest.allowed(url) else { return nil }
+        if let data = ArtworkMemory.shared.data(url) { return data }
+        if let task = requests[url] { return await task.value }
+        if let until = failures[url], until > Date() { return nil }
+        let task = Task<Data?,Never> {
+            for attempt in 0...1 {
+                var request = URLRequest(url:url,timeoutInterval:5)
+                if attempt > 0 {
+                    try? await Task.sleep(nanoseconds: 350_000_000)
+                    request.cachePolicy = .reloadIgnoringLocalCacheData
+                }
+                guard let (data,response) = try? await session.data(for:request),
+                      let http = response as? HTTPURLResponse else { continue }
+                if [408,500,502,503,504].contains(http.statusCode) { continue }
+                guard (200...299).contains(http.statusCode), data.count <= 8_000_000,
+                      http.mimeType?.hasPrefix("image/") == true,
+                      let source = CGImageSourceCreateWithData(data as CFData,nil),
+                      CGImageSourceGetStatus(source) == .statusComplete,
+                      CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                         kCGImageSourceCreateThumbnailFromImageAlways:true,
+                         kCGImageSourceThumbnailMaxPixelSize:32
+                      ] as CFDictionary) != nil else {
+                    session.configuration.urlCache?.removeCachedResponse(for:request)
+                    if [404,410].contains(http.statusCode) { failures[url] = Date().addingTimeInterval(300) }
+                    return nil
+                }
+                return data
+            }
+            return nil
+        }
+        requests[url] = task
+        let data = await task.value
+        requests[url] = nil
+        if let data {
+            ArtworkMemory.shared.cache.setObject(data as NSData,forKey:url as NSURL,cost:data.count)
+            failures[url] = nil
+        } else {
+            if failures.count >= 512 { failures.removeAll() }
+            if failures[url] == nil { failures[url] = Date().addingTimeInterval(4) }
+        }
         return data
+    }
+
+    private func alternative(_ id: String) async -> URL? {
+        if let (url,until) = backup[id], until > Date() { return url }
+        if let task = lookups[id] { return await task.value }
+        let task = Task<URL?,Never> {
+            guard let url = URL(string:"https://v3.sg.media-imdb.com/suggestion/t/\(id).json"),
+                  let (data,response) = try? await session.data(for:URLRequest(url:url,timeoutInterval:4)),
+                  (response as? HTTPURLResponse)?.statusCode == 200, data.count <= 512_000 else { return nil }
+            return ArtworkRequest.backup(data, matching:id)
+        }
+        lookups[id] = task
+        let url = await task.value
+        lookups[id] = nil
+        if backup.count >= 256 { backup.removeAll() }
+        backup[id] = (url, Date().addingTimeInterval(url == nil ? 30 : 3600))
+        return url
+    }
+
+    func resolve(_ request: ArtworkRequest) async -> URL? {
+        if let url = preferred[request], ArtworkMemory.shared.data(url) != nil { return url }
+        var chosen: URL?
+        for url in request.urls {
+            if Task.isCancelled { return nil }
+            if await data(for:url) != nil { chosen = url; break }
+        }
+        if let id = request.publicID, chosen == nil, !Task.isCancelled,
+           let url = await alternative(id), !Task.isCancelled, await data(for:url) != nil { chosen = url }
+        guard !Task.isCancelled else { return nil }
+        if preferred.count >= 512 { preferred.removeAll() }
+        preferred[request] = chosen
+        if let id = request.publicID {
+            if unavailable.count >= 512 { unavailable.removeAll() }
+            unavailable[id] = chosen == nil ? Date().addingTimeInterval(60) : nil
+        }
+        return chosen
+    }
+
+    // Rank only when accepting a fresh search. Never shift focus mid-scroll.
+    func ranked(_ rows:[MediaItem]) -> [MediaItem] {
+        let now = Date()
+        var ready = [MediaItem](), missing = [MediaItem]()
+        for item in rows {
+            if (unavailable[item.id] ?? .distantPast) > now || ArtworkRequest([item.poster,item.background]).urls.isEmpty {
+                missing.append(item)
+            } else { ready.append(item) }
+        }
+        return ready + missing
+    }
+
+    func warm(_ rows: [MediaItem], wide: Bool = false) async {
+        await prefetch(rows.prefix(8).compactMap { ArtworkRequest(item:$0,wide:wide).urls.first })
     }
     func prefetch(_ urls:[URL]) async {
         var seen=Set<URL>();let values=Array(urls.filter {seen.insert($0).inserted}.prefix(24))

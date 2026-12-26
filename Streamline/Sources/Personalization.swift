@@ -39,13 +39,20 @@ import AppKit
     }
 }
 struct CachedArtworkImage:View {
-    let url:URL?
-    @State private var image:Image?
+    let request: ArtworkRequest
+    let title: String
+    @State private var image: Image?
+    @State private var displayed: ArtworkRequest?
     private static let decoded:NSCache<NSURL,CGImage> = {let cache=NSCache<NSURL,CGImage>();cache.totalCostLimit=48*1024*1024;return cache}()
-    init(url:String?) {
-        self.url=url.flatMap(URL.init(string:))
-        _image=State(initialValue:self.url.flatMap {target in ArtworkMemory.shared.data(target).flatMap {Self.decode($0,url:target)}})
+    init(request: ArtworkRequest, title: String) {
+        self.request = request
+        self.title = title
+        if let url = request.urls.first, let data = ArtworkMemory.shared.data(url) {
+            _image = State(initialValue: Self.decode(data,url:url))
+            _displayed = State(initialValue:request)
+        }
     }
+    init(url:String?) { self.init(request:ArtworkRequest([url]),title:"") }
     private static func decode(_ data:Data,url:URL)->Image? {
         if let cg=decoded.object(forKey:url as NSURL) {return Image(decorative:cg,scale:1)}
         guard let source=CGImageSourceCreateWithData(data as CFData,nil),let cg=CGImageSourceCreateThumbnailAtIndex(source,0,[kCGImageSourceCreateThumbnailFromImageAlways:true,kCGImageSourceThumbnailMaxPixelSize:1400,kCGImageSourceCreateThumbnailWithTransform:true] as CFDictionary) else {return nil}
@@ -54,14 +61,22 @@ struct CachedArtworkImage:View {
     }
     var body:some View {
         Group {
-            if let image {image.resizable().scaledToFill()}
-            else {ZStack {Theme.surface;Image(systemName:"film").font(.title).foregroundStyle(.white.opacity(0.2))}}
-        }.task(id:url) {
-            guard let url else {image=nil;return}
-            if let data=ArtworkMemory.shared.data(url) {image=Self.decode(data,url:url);return}
-            image=nil
-            guard let data=await MediaArtworkCache.shared.data(for:url),!Task.isCancelled else {return}
-            image=Self.decode(data,url:url)
+            if displayed == request, let image { image.resizable().scaledToFill() }
+            else {
+                Theme.surface.overlay {
+                    if title.isEmpty { Image(systemName:"film").font(.title).foregroundStyle(.white.opacity(0.2)) }
+                    else {
+                        Text(title).font(.headline).foregroundStyle(.white).lineLimit(2)
+                            .multilineTextAlignment(.center).minimumScaleFactor(0.7).padding(12)
+                    }
+                }
+            }
+        }.task(id:request) {
+            guard displayed != request || image == nil else { return }
+            guard let url = await MediaArtworkCache.shared.resolve(request),
+                  let data = await MediaArtworkCache.shared.data(for:url), !Task.isCancelled else { return }
+            image = Self.decode(data,url:url)
+            displayed = request
         }
     }
 }

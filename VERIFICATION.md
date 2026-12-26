@@ -1,6 +1,16 @@
 # BlackBox 1.9.1 preview checks
 
-Release scope and test limits for the 24 December 2026 preview.
+The latest checks are listed first. The platform table records the initial preview on 24 December 2026.
+
+## Preview 3 artwork checks
+
+- **Public catalogue.** In the Entourage series results, the original poster and background endpoints had no image for three entries. Exact title ID lookup recovered Super Follower and Gold Medal Entourage. Tiny Entourage retained its title. Never substitute an image using the name alone.
+- **Apple.** The tvOS simulator rendered the two recovered posters and the title fallback. The signed app and Shelf passed signature checks. A 2022 Apple TV 4K reported 1.9.1 build 43 after installation. An isolated Mac app and the iPhone 18 Pro and iPad Pro 11-inch simulators showed Archer search results with both posters and labelled cards. The shared loader tests exercised a failed response, undecodable image, exact matches, request coalescing, cache reuse, feed isolation and result ordering.
+- **Roku.** On the 3830CA, a temporary test driver opened Home and searched for Entourage. Six of ten visible slots reported ready images and four displayed titles at the sample point. Confirmed the normal 1.0.16 ZIP by fingerprint and running version after replacing the test driver. No test driver ships in this ZIP.
+- **Downloads.** Gatekeeper accepted the notarized Mac image and mounted app. Its signing requirement matches the previous public distribution. The unsigned IPAs target iOS and tvOS 17+, include build 43 and passed archive checks. They require local signing.
+- **Limits.** No new physical iPhone, iPad, Android TV, Apple TV playback or sustained scrolling test in this round. Catalogue availability can change.
+
+## Initial preview
 
 | Platform | Observed | Still open |
 | --- | --- | --- |

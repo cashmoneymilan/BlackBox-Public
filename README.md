@@ -2,9 +2,9 @@
 
 A native video player for Mac, iPhone and iPad. Bring your own files and sources.
 
-**TV preview** — [Apple TV and Roku installation, account linking and controls](TV.md) · [Roku 1.0.10](https://github.com/cashmoneymilan/BlackBox-Public/releases/tag/roku-v1.0.10-preview) · [Apple TV preview](https://github.com/cashmoneymilan/BlackBox-Public/releases/tag/v1.9.1-preview.2) · [Mac and iOS preview](https://github.com/cashmoneymilan/BlackBox-Public/releases/tag/v1.9.1-preview.1)
+**TV preview** — [Apple TV and Roku installation, account linking and controls](TV.md) · [Preview 3 downloads for Mac, iPhone, iPad, Apple TV and Roku](https://github.com/cashmoneymilan/BlackBox-Public/releases/tag/v1.9.1-preview.3)
 
-The preview is for testing. Roku 1.0.10 passed offline source selection and resume import checks. The last hardware check on the 3830CA used 1.0.9. A live handoff, full episodes and physical Apple TV playback still need verification. The links below point to the stable release.
+Preview 3 adds artwork recovery and readable cards when a poster is unavailable. Roku 1.0.16 and Apple TV build 43 were installed on hardware. See [test results and limits](VERIFICATION.md). The links below point to the stable release.
 
 [Download BlackBox for Mac](https://github.com/cashmoneymilan/BlackBox-Public/releases/latest/download/BlackBox.dmg) · [All downloads and checksums](https://github.com/cashmoneymilan/BlackBox-Public/releases/latest)
 

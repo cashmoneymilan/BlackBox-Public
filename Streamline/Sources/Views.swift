@@ -166,10 +166,19 @@ struct RootView: View {
     }
 }
 struct Artwork: View {
-    let url:String?
+    let request: ArtworkRequest
+    let title: String
+    init(url:String?, title:String = "") {
+        request = ArtworkRequest([url])
+        self.title = title
+    }
+    init(item:MediaItem, wide:Bool = false, first:String? = nil, title:String? = nil) {
+        request = ArtworkRequest(item:item,wide:wide,first:first)
+        self.title = title ?? item.name
+    }
     var body: some View {
         GeometryReader { geometry in
-            CachedArtworkImage(url:url)
+            CachedArtworkImage(request:request,title:title)
                 .frame(width:geometry.size.width,height:geometry.size.height).clipped()
         }.clipped().accessibilityHidden(true)
     }
@@ -194,7 +203,7 @@ struct PosterCard: View {
     var showTitle = false
     var body: some View {
         VStack(alignment:.leading,spacing:7) {
-            Artwork(url:item.poster).aspectRatio(2/3,contentMode:.fit).clipShape(RoundedRectangle(cornerRadius:12)).overlay { RoundedRectangle(cornerRadius:12).stroke(.white.opacity(0.12),lineWidth:0.5) }
+            Artwork(item:item).aspectRatio(2/3,contentMode:.fit).clipShape(RoundedRectangle(cornerRadius:12)).overlay { RoundedRectangle(cornerRadius:12).stroke(.white.opacity(0.12),lineWidth:0.5) }
             if showTitle { Text(item.name).font(.subheadline.weight(.semibold)).lineLimit(2) }
         }.accessibilityElement(children:.ignore).accessibilityLabel(item.name)
     }
@@ -210,7 +219,7 @@ struct PosterShelf: View {
         VStack(alignment:.leading,spacing:14) {
             Text(title).font(.title2.bold()).pageInset(layout)
             ScrollView(.horizontal) { LazyHStack(alignment:.top,spacing:layout.gridGutter) { ForEach(items.prefix(20)) { item in NavigationLink { DetailView(item:item) } label: { PosterCard(item:item).frame(width:layout.posterWidth) }.buttonStyle(.plain) } }.pageInset(layout) }.scrollIndicators(.hidden)
-        }
+        }.task(id:items) { await MediaArtworkCache.shared.warm(items) }
     }
 }
 struct ContinueShelf: View {
@@ -225,7 +234,7 @@ struct ContinueShelf: View {
             ScrollView(.horizontal) { HStack(spacing:layout.gridGutter) { ForEach(library.continueWatching.prefix(12)) { entry in
                 NavigationLink { DetailView(item:entry.item,preferredVideo:entry.videoID) } label: {
                     ZStack(alignment:.bottomLeading) {
-                        Artwork(url:entry.item.background ?? entry.item.poster)
+                        Artwork(item:entry.item,wide:true,title:"")
                         LinearGradient(colors:[.clear,.black.opacity(0.9)],startPoint:.center,endPoint:.bottom)
                         VStack(alignment:.leading,spacing:8) {
                             Text(entry.item.name).font(.headline).lineLimit(1)
@@ -282,7 +291,7 @@ struct DiscoverView: View {
     private func heroView(_ item:MediaItem,height:CGFloat,top:CGFloat) -> some View {
         ZStack(alignment:.bottom) {
             // Unfolded the banner is wide, so the landscape backdrop fits where the tall poster would be cropped.
-            Artwork(url:layout.regular ? (item.background ?? item.poster) : (item.poster ?? item.background))
+            Artwork(item:item,wide:layout.regular,title:"")
             LinearGradient(stops:[.init(color:.black.opacity(0.2),location:0),.init(color:.clear,location:0.35),.init(color:.black.opacity(0.85),location:0.78),.init(color:.black,location:1)],startPoint:.top,endPoint:.bottom)
             VStack(alignment:layout.regular ? .leading : .center,spacing:12) {
                 Text(item.name).font(.system(size:32,weight:.bold)).multilineTextAlignment(layout.regular ? .leading : .center).lineLimit(2)
@@ -531,7 +540,7 @@ struct DetailView: View {
     private func detailHero(height:CGFloat) -> some View {
         ZStack(alignment:.bottom) {
             // Unfolded the banner is wide, so use the landscape backdrop; the tall poster stays for the normal iPhone.
-            Artwork(url:layout.regular ? (metadata?.background ?? item.background ?? metadata?.poster ?? item.poster) : (metadata?.poster ?? item.poster ?? metadata?.background))
+            Artwork(item:metadata ?? item,wide:layout.regular,title:"")
             LinearGradient(stops:[.init(color:.clear,location:0.3),.init(color:.black.opacity(0.6),location:0.7),.init(color:.black,location:1)],startPoint:.top,endPoint:.bottom)
             VStack(alignment:layout.regular ? .leading : .center,spacing:12) {
                 if let logo = metadata?.logo {
@@ -548,7 +557,7 @@ struct DetailView: View {
         VStack(alignment:.leading,spacing:0) {
             Button { Task { await choose(videoID:episode.id,title:episode.label) } } label: {
                 VStack(alignment:.leading,spacing:10) {
-                    Artwork(url:episode.thumbnail ?? metadata?.background ?? item.poster).frame(height:153)
+                    Artwork(item:metadata ?? item,wide:true,first:episode.thumbnail,title:episode.label).frame(height:153)
                     VStack(alignment:.leading,spacing:5) {
                         Text("EPISODE \(episode.episode ?? 1)").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
                         Text(episode.title ?? "Episode \(episode.episode ?? 1)").font(.subheadline.weight(.semibold)).lineLimit(1)

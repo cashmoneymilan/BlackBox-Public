@@ -41,10 +41,11 @@ extension MediaItem {
 }
 
 struct Still: View {
-    let url: URL?
-    var fallback: URL?
+    let request: ArtworkRequest
     var label = ""
     var fill = false
+    @State private var loaded: ArtworkRequest?
+    @State private var bitmap: UIImage?
 
     @ViewBuilder private var placeholder: some View {
         if !label.isEmpty {
@@ -58,21 +59,21 @@ struct Still: View {
     }
 
     var body: some View {
-        let primary = url ?? fallback
         TV.surface.overlay {
-            if let primary {
-                AsyncImage(url: primary) { phase in
-                    if let image = phase.image {
-                        picture(image)
-                    } else if phase.error != nil, let fallback, fallback != primary {
-                        AsyncImage(url: fallback) { next in
-                            if let image = next.image { picture(image) }
-                            else { placeholder }
-                        }
-                    } else { placeholder }
-                }
-            } else { placeholder }
-        }.clipped().accessibilityHidden(true)
+            if loaded == request, let bitmap { picture(Image(uiImage:bitmap)) }
+            else { placeholder }
+        }
+        .clipped().accessibilityHidden(true)
+        .task(id:request) {
+            guard loaded != request || bitmap == nil else { return }
+            guard let url = await MediaArtworkCache.shared.resolve(request),
+                  let data = await MediaArtworkCache.shared.data(for:url),
+                  !Task.isCancelled, let image = UIImage(data:data) else { return }
+            let thumb = await image.byPreparingThumbnail(ofSize:CGSize(width:1400,height:1400))
+            guard !Task.isCancelled else { return }
+            bitmap = thumb ?? image
+            loaded = request
+        }
     }
 }
 
@@ -109,7 +110,7 @@ struct Feature<Actions: View>: View {
         .background {
             GeometryReader { geo in
                 // Keep the original top edge. The lower part fades into the first shelf.
-                Still(url: item.backdrop, fallback: item.sceneURL, fill: !item.live)
+                Still(request:ArtworkRequest([item.backdrop?.absoluteString, item.sceneURL?.absoluteString, item.poster],id:item.live ? nil : item.id), fill: !item.live)
                     .frame(width: geo.size.width, height: geo.size.width * 9 / 16)
                     .frame(height: geo.size.height, alignment: .top).clipped()
                     .overlay {
@@ -134,7 +135,7 @@ struct PosterTile: View {
     let progress: WatchEntry?
     var body: some View {
         let poster = item.poster.flatMap(TVFeed.source)
-        Still(url: wide ? item.backdrop : poster, fallback: wide ? poster : item.backdrop,
+        Still(request:ArtworkRequest(item:item,wide:wide),
               label: item.name, fill: !item.live && !item.fromFeed && (!wide || item.backdrop != poster))
             .frame(width: wide ? 404 : 220, height: wide ? 227 : 330)
             .overlay(alignment: .topLeading) {

@@ -15,7 +15,9 @@
   <script type="text/brightscript" uri="pkg:/components/Search.brs"/>
   <script type="text/brightscript" uri="pkg:/components/PlayerMenu.brs"/>
   <script type="text/brightscript" uri="pkg:/components/Profiles.brs"/>
+  <script type="text/brightscript" uri="pkg:/components/Artwork.brs"/>
   <children>
+    <Timer id="artRank" duration="0.3" repeat="false"/>
     <Timer id="heldArrow" duration="0.34" repeat="false"/>
     <Timer id="hideControls" duration="4" repeat="false"/>
     <Timer id="checkAudio" duration="2" repeat="false"/>

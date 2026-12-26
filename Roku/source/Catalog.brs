@@ -691,3 +691,49 @@ function recentViewerExit(timestamp as dynamic, nowSeconds as integer) as boolea
     elapsed=nowSeconds-previous.asSeconds()
     return elapsed>=0 and elapsed<900
 end function
+
+' Build an ordered list of distinct URLs. Do not send feed identifiers to
+' the public fallback, including episode links or provider-specific IDs.
+function publicArtId(row as object) as string
+    if row.cloud<>true or (row.type<>"series" and row.type<>"movie") then return ""
+    id=row.id
+    if validLabel(row.showId) then id=row.showId
+    if validLabel(id) and CreateObject("roRegex","^tt[0-9]{7,10}$","").isMatch(id) then return id
+    return ""
+end function
+
+function artworkChoices(row as object, wide as boolean, first=invalid as dynamic) as object
+    id=publicArtId(row)
+    cover=invalid
+    landscape=invalid
+    if id<>""
+        cover="https://images.metahub.space/poster/small/"+id+"/img"
+        landscape="https://images.metahub.space/background/medium/"+id+"/img"
+    end if
+    choices=[first,row.poster,cover,row.background,landscape]
+    if wide then choices=[first,row.background,landscape,row.poster,cover]
+    if row.episode<>invalid then choices=[first,row.poster,row.background,landscape,cover]
+    out=[]
+    seen={}
+    seen.setModeCaseSensitive()
+    for each address in choices
+        if safeAddress(address) and not seen.doesExist(address)
+            seen[address]=true
+            out.push(address)
+        end if
+    end for
+    return out
+end function
+
+function backupPoster(reply as dynamic, id as string) as string
+    if type(reply)<>"roAssociativeArray" or type(reply.d)<>"roArray" then return ""
+    for each hit in reply.d
+        if type(hit)="roAssociativeArray" and hit.id=id and type(hit.i)="roAssociativeArray"
+            address=hit.i.imageUrl
+            if safeAddress(address) and CreateObject("roRegex","^https://m\.media-amazon\.com/images/M/[^?# ]+$","").isMatch(address)
+                return address.replace("._V1_.jpg","._V1_UX500_.jpg")
+            end if
+        end if
+    end for
+    return ""
+end function

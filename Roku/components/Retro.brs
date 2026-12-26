@@ -117,7 +117,7 @@ sub navigationBar()
 end sub
 
 sub heroStatus()
-    if m.hero.loadStatus = "failed" and validLabel(m.otherArt) and m.hero.uri <> m.otherArt then m.hero.uri = m.otherArt
+    if m.heroArt<>invalid then settleArt(m.heroArt)
 end sub
 
 sub logoStatus(event as object)
@@ -162,6 +162,8 @@ sub heroPanel(row as dynamic,detail as boolean)
     artKey = row.id + offset.toStr() + detailLabel
     if validLabel(row.meta) then artKey += row.meta
     if validLabel(row.description) then artKey += row.description
+    if validLabel(row.background) then artKey+=row.background
+    if validLabel(row.poster) then artKey+=row.poster
     if m.detailKey <> artKey
         m.detailKey = artKey
         clearGroup(m.copy)
@@ -180,7 +182,11 @@ sub heroPanel(row as dynamic,detail as boolean)
                 art="https://episodes.metahub.space/"+row.id+"/"+epPath+"/w1280.jpg"
             end if
         end if
-        m.hero.uri = art
+        m.heroArt=artPlan(row,true,art)
+        m.heroArt.art=m.hero
+        if m.heroArt.choices.count()=0 then m.hero.uri=""
+        advanceArt(m.heroArt)
+        if m.hero.loadStatus="failed" then settleArt(m.heroArt)
         m.headline = words(m.copy,row.title,96,202+offset,928,176,62,"Display","0xffffffff","left",2)
         m.logo = invalid
         if safeAddress(logo)
@@ -263,26 +269,20 @@ sub card(row as object,x as integer,y as integer,wide as boolean,idx as integer)
     area.maskUri = "pkg:/images/"+shape+"Mask.png"
     area.maskSize = [w,h]
     fillArea(area,0,0,w,h,"0x262931ff")
-    art = row.poster
-    if not safeAddress(art) then art=row.background
-    if wide and left(row.id,2)="tt" and row.cloud=true and row.episode=invalid
-        art = "https://images.metahub.space/background/medium/"+row.id+"/img"
+    plan=artPlan(row,wide)
+    initial=""
+    if plan.choices.count()>0 then initial=plan.choices[0]
+    img=reuseArt(initial,w,h)
+    if img=invalid
+        img=picture(area,"",0,0,w,h,"scaleToFit")
+        img.loadWidth=w
+        img.loadHeight=h
+    else
+        area.appendChild(img)
     end if
-    if wide and safeAddress(row.background) then art = row.background
-    img = invalid
-    if searchResult and m.missingArt[row.id]=true then art=invalid
-    if safeAddress(art)
-        img = picture(area,art,0,0,w,h,"scaleToFit")
-        if m.startup and x=96 then m.firstArt = img
-    end if
-    fallbackText=invalid
-    if searchResult or img=invalid
-        fallbackText=words(area,row.title,12,0,w-24,h,24,"Strong","0xffffffff","center",2)
-        if img<>invalid
-            fallbackText.visible=img.loadStatus<>"ready"
-            img.observeField("loadStatus","searchArtStatus")
-        end if
-    end if
+    fallbackText=words(area,row.title,12,0,w-24,h,24,"Strong","0xffffffff","center",2)
+    fallbackText.visible=img.loadStatus<>"ready"
+    if m.startup and x=96 then m.firstArt=img
     if row.type = "live"
         capsule(g,14,14,90,34,"Black")
         words(g,"LIVE",14,14,90,34,18,"Display","0xffffffff","center")
@@ -304,13 +304,16 @@ sub card(row as object,x as integer,y as integer,wide as boolean,idx as integer)
         if validLabel(row.year) then kind+=" · "+left(row.year,4)
         words(g,kind,0,h+44,w,30,19,"Text","0xb8bbc4ff")
     end if
-    m.slots.push({
-        group:g, ring:ring, idx:idx, key:key, parent:parent, x:x, y:y, art:img
+    plan.append({
+        area:area, search:searchResult, group:g, ring:ring, idx:idx, key:key, parent:parent, x:x, y:y, art:img
         fallbackText:fallbackText, year:row.year, titleId:row.id
         poster:row.poster, background:row.background, title:row.title, caption:row.label
         description:row.description, episodeName:row.episodeName, kind:row.type
         cloud:row.cloud, episode:row.episode
     })
+    m.slots.push(plan)
+    img.observeField("loadStatus","cardArtStatus")
+    advanceArt(plan)
 end sub
 
 sub focusCards()
@@ -349,9 +352,9 @@ sub strip(rail as object, start as integer, y as integer, active as boolean, hea
     low = 0
     if active and (m.zone="rows" or m.zone="episodes")
         m.band = {first:start,rail:rail,y:y,stride:stepX}
-        ' Keep one neighbor ready at either edge of the moving row.
-        if start>0 then low = -1
-        limit++
+        ' Warm two neighbors on either side during remote scrolling.
+        low=-bounded(start,3)
+        limit+=2
     end if
     for i = low to limit
         if start+i >= rail.items.count() then exit for

@@ -207,17 +207,29 @@ struct MacBackButton:ViewModifier {
     }
 }
 extension View {func macBackButton()->some View {modifier(MacBackButton())}}
-struct Artwork:View {
-    let url:String?
-    var body:some View {
-        GeometryReader {g in CachedArtworkImage(url:url).frame(width:g.size.width,height:g.size.height).clipped()}.clipped().accessibilityHidden(true)
+struct Artwork: View {
+    let request: ArtworkRequest
+    let title: String
+    init(url:String?, title:String = "") {
+        request = ArtworkRequest([url])
+        self.title = title
+    }
+    init(item:MediaItem, wide:Bool = false, first:String? = nil, title:String? = nil) {
+        request = ArtworkRequest(item:item,wide:wide,first:first)
+        self.title = title ?? item.name
+    }
+    var body: some View {
+        GeometryReader { geometry in
+            CachedArtworkImage(request:request,title:title)
+                .frame(width:geometry.size.width,height:geometry.size.height).clipped()
+        }.clipped().accessibilityHidden(true)
     }
 }
 struct MacPoster:View {
     let item:MediaItem
     var body:some View {
         VStack(alignment:.leading,spacing:0) {
-            Artwork(url:item.poster).aspectRatio(2/3,contentMode:.fit).clipShape(RoundedRectangle(cornerRadius:14))
+            Artwork(item:item).aspectRatio(2/3,contentMode:.fit).clipShape(RoundedRectangle(cornerRadius:14))
                 .overlay(RoundedRectangle(cornerRadius:14).strokeBorder(.white.opacity(0.06),lineWidth:0.5))
             Text(item.name).font(.system(size:13,weight:.semibold)).lineLimit(2).padding(.top,8)
             if let year=item.releaseInfo {Text(year).font(.system(size:12)).foregroundStyle(.white.opacity(0.4)).padding(.top,1)}
@@ -336,7 +348,7 @@ private struct MacEditorialShelf:View {
                     ForEach(items.prefix(12)) {item in
                         NavigationLink {MacDetail(item:item)} label: {
                             ZStack(alignment:.bottomLeading) {
-                                MacImage(urls:[item.background,item.poster].compactMap {$0})
+                                Artwork(item:item,wide:true,title:"")
                                 LinearGradient(stops:[.init(color:.clear,location:0.35),.init(color:.black.opacity(0.88),location:1)],startPoint:.top,endPoint:.bottom)
                                 VStack(alignment:.leading,spacing:4) {
                                     Text(([item.releaseInfo]+(item.genres ?? []).prefix(2).map {Optional($0)}).compactMap {$0}.joined(separator:" · ").uppercased())
@@ -370,7 +382,7 @@ private struct MacResumeCard:View {
     }
     var body:some View {
         VStack(alignment:.leading,spacing:0) {
-            MacImage(urls:[still,entry.item.background,entry.item.poster].compactMap {$0})
+            Artwork(item:entry.item,wide:true,first:still)
                 .frame(width:width,height:width.map {$0*169/300}).aspectRatio(16/9,contentMode:.fit)
                 .overlay(alignment:.topLeading) {
                     if finished {Text("Up next").font(.system(size:11,weight:.semibold)).padding(.horizontal,8).padding(.vertical,3).background(Theme.accent,in:RoundedRectangle(cornerRadius:6)).padding(9)}
@@ -431,7 +443,7 @@ private struct MacHomeHero:View {
     private var saved:Bool {library.bookmarks.contains(where:{$0.id==item.id})}
     var body:some View {
         ZStack(alignment:.bottomLeading) {
-            Artwork(url:item.background ?? item.poster)
+            Artwork(item:item,wide:true,title:"")
             MacHeroShade()
             VStack(alignment:.leading,spacing:10) {
                 Text("Featured for You").font(.system(size:12,weight:.semibold)).foregroundStyle(.white.opacity(0.7))
@@ -534,7 +546,7 @@ struct MacForYou:View {
     }
     private func primaryCard(_ item:MediaItem)->some View {
         ZStack(alignment:.bottomLeading) {
-            Artwork(url:item.background ?? item.poster)
+            Artwork(item:item,wide:true,title:"")
             LinearGradient(stops:[.init(color:.clear,location:0.3),.init(color:.black.opacity(0.9),location:1)],startPoint:.top,endPoint:.bottom)
             VStack(alignment:.leading,spacing:6) {
                 Text(store.loading ? "FINDING NEW PICKS…" : "TONIGHT’S PICK").font(.system(size:11,weight:.semibold)).foregroundStyle(.white.opacity(0.7))
@@ -551,7 +563,7 @@ struct MacForYou:View {
         HStack(spacing:14) {
             NavigationLink {MacDetail(item:item)} label: {
                 HStack(spacing:14) {
-                    Artwork(url:item.poster).frame(width:68,height:102).clipShape(RoundedRectangle(cornerRadius:8))
+                    Artwork(item:item).frame(width:68,height:102).clipShape(RoundedRectangle(cornerRadius:8))
                     VStack(alignment:.leading,spacing:4) {
                         Text(item.name).font(.system(size:14,weight:.semibold)).lineLimit(1)
                         Text(store.session.reasons[item.id] ?? ([item.releaseInfo]+(item.genres ?? []).prefix(2).map {Optional($0)}).compactMap {$0}.joined(separator:" · ")).font(.system(size:12)).foregroundStyle(.white.opacity(0.6)).lineLimit(3)
@@ -609,7 +621,7 @@ enum SearchRanking {
     static func score(_ item:MediaItem,_ query:String)->Int {
         let name=item.name.lowercased(),text=query.lowercased()
         var value=RecommendationEngine.sameTitle(item.name,query) ? 0 : name.hasPrefix(text) ? 1 : name.split(whereSeparator:{!$0.isLetter && !$0.isNumber}).contains(where:{$0==Substring(text)}) || name.contains(text) ? 2 : 3
-        if item.poster == nil {value += 4}
+        if item.poster == nil && item.background == nil {value += 4}
         return value
     }
     static func sorted(_ items:[MediaItem],_ query:String)->[MediaItem] {
@@ -730,10 +742,10 @@ struct MacTopResult:View {
         NavigationLink {MacDetail(item:item)} label: {
             ZStack(alignment:.leading) {
                 Theme.surface
-                MacImage(urls:[item.background,item.poster].compactMap {$0}).mask(LinearGradient(stops:[.init(color:.clear,location:0.25),.init(color:.black,location:0.7)],startPoint:.leading,endPoint:.trailing))
+                Artwork(item:item,wide:true,title:"").mask(LinearGradient(stops:[.init(color:.clear,location:0.25),.init(color:.black,location:0.7)],startPoint:.leading,endPoint:.trailing))
                 LinearGradient(stops:[.init(color:Theme.surface,location:0.3),.init(color:Theme.surface.opacity(0),location:0.75)],startPoint:.leading,endPoint:.trailing)
                 HStack(alignment:.center,spacing:24) {
-                    Artwork(url:item.poster).frame(width:150,height:225).clipShape(RoundedRectangle(cornerRadius:12))
+                    Artwork(item:item).frame(width:150,height:225).clipShape(RoundedRectangle(cornerRadius:12))
                         .overlay(RoundedRectangle(cornerRadius:12).strokeBorder(.white.opacity(0.08),lineWidth:0.5)).shadow(color:.black.opacity(0.4),radius:12,y:6)
                     VStack(alignment:.leading,spacing:10) {
                         Text("TOP RESULT").font(.system(size:11,weight:.bold)).foregroundStyle(Theme.accentSoft).tracking(0.6)
@@ -855,7 +867,7 @@ struct MacDetail:View {
     }
     private var hero:some View {
         ZStack(alignment:.bottomLeading) {
-            Artwork(url:data.background ?? data.poster)
+            Artwork(item:data,wide:true,title:"")
             MacHeroShade()
             VStack(alignment:.leading,spacing:12) {
                 MacTitleArt(item:data,height:110,fontSize:42)
@@ -899,7 +911,7 @@ struct MacDetail:View {
         let job=downloads.items.first(where:{$0.videoID==episode.id && $0.state != "Ready"})
         return VStack(alignment:.leading,spacing:0) {
             Button {Task {await choose(episode)}} label: {
-                Artwork(url:episode.thumbnail ?? data.background ?? data.poster)
+                Artwork(item:data,wide:true,first:episode.thumbnail,title:episode.label)
                     .frame(width:300,height:169)
                     .overlay {if watched {Color.black.opacity(0.35)}}
                     .overlay(alignment:.topTrailing) {
@@ -1064,7 +1076,7 @@ struct MacLibrary:View {
         let isQueued=queued.contains(episode.id) || downloads.items.contains(where:{$0.videoID==episode.id})
         return VStack(alignment:.leading,spacing:0) {
             ZStack(alignment:.bottomTrailing) {
-                MacImage(urls:[episode.thumbnail,media.background,media.poster].compactMap {$0})
+                Artwork(item:media,wide:true,first:episode.thumbnail)
                 Button {if downloads.enqueue(media,episode:episode,library:library) {queued.insert(episode.id)}} label: {
                     Label(isQueued ? "Queued" : "Download",systemImage:isQueued ? "checkmark" : "arrow.down").font(.system(size:12,weight:.semibold)).foregroundStyle(.white)
                         .padding(.horizontal,10).frame(height:28).background(isQueued ? .white.opacity(0.2) : Theme.accent,in:Capsule())
@@ -1121,7 +1133,7 @@ struct LibraryArtwork:View {
     let media:MediaItem?
     var landscape=false
     var body:some View {
-        if let url=(landscape ? media?.background ?? media?.poster : media?.poster ?? media?.background) {Artwork(url:url)}
+        if let media {Artwork(item:media,wide:landscape)}
         else {ZStack {
             LinearGradient(colors:[Color(white:0.19),Color(white:0.07)],startPoint:.topLeading,endPoint:.bottomTrailing)
             Image(nsImage:Bundle.main.url(forResource:"BlackBox",withExtension:"icns").flatMap {NSImage(contentsOf:$0)} ?? NSImage()).resizable().scaledToFit().padding(36)

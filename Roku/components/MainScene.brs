@@ -14,6 +14,10 @@ sub init()
     m.firstFrame.observeField("fire","checkFirstFrame")
     m.debounce.observeField("fire","searchNow")
     m.hero.observeField("loadStatus","heroStatus")
+    m.artTime=CreateObject("roTimespan")
+    m.artRank=m.top.findNode("artRank")
+    m.artRank.observeField("fire","rankAfterArtwork")
+    resetArtwork()
     m.signaled = false
     m.series = []
     m.movies = []
@@ -115,6 +119,7 @@ sub loadProfile(index as integer)
     m.rows = []
     m.shown = []
     m.query = ""
+    resetArtwork()
     m.missingArt = {}
     m.message = ""
     m.sectionIndex = 1

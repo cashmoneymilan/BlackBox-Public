@@ -37,6 +37,13 @@ sub selectTab(idx as integer)
     m.headings = cached.headings
     m.chrome = cached.chrome
     m.slots = cached.slots
+    for each slot in m.slots
+        if slot.waiting
+            advanceArt(slot)
+        else
+            settleArt(slot)
+        end if
+    end for
     m.page.visible = true
     syncSearch()
     m.copy.visible = idx=1
@@ -70,6 +77,7 @@ end sub
 sub finishCards()
     for each key in m.pool
         for each slot in m.pool[key]
+            retainArt(slot)
             slot.parent.removeChild(slot.group)
         end for
     end for

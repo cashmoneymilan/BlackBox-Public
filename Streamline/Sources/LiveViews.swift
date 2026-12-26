@@ -84,7 +84,7 @@ struct LiveMatchCard: View {
                     LinearGradient(colors:[Color(red:0.12,green:0.14,blue:0.2),Color(red:0.06,green:0.07,blue:0.1)],startPoint:.topLeading,endPoint:.bottomTrailing)
                     // Badges underneath, so a poster that fails to load still leaves the teams.
                     LiveBadges(match:match,size:52)
-                    if let poster=StreamedAPI.poster(match.poster) {Artwork(url:poster)}
+                    if let poster=StreamedAPI.poster(match.poster) {Artwork(url:poster,title:match.title)}
                 }
                 LiveTag(match:match).padding(10)
             }.aspectRatio(16/9,contentMode:.fit).frame(width:layout.matchWidth(width)).clipShape(RoundedRectangle(cornerRadius:14))

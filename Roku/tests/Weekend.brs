@@ -1,4 +1,16 @@
 sub Main()
+    waves={id:"tt2425520",cloud:true,type:"movie",title:"Waves",poster:"https://images.metahub.space/poster/small/tt2425520/img"}
+    options=artworkChoices(waves,true)
+    if options.count()<>2 or options[1]<>waves.poster then stop
+    if artworkChoices(waves,false)[0]<>waves.poster then stop
+    if publicArtId({id:"tt0387199:1:1",cloud:true,type:"series",showId:"tt0387199"})<>"tt0387199" then stop
+    if publicArtId({id:"tt28511296",cloud:false,type:"movie"})<>"" then stop
+    if publicArtId({id:"tt28511296?token=x",cloud:true,type:"movie"})<>"" then stop
+    if publicArtId({id:"tt0387199",cloud:true,type:"live"})<>"" then stop
+    response={d:[{id:"tt8652728",i:{imageUrl:"https://m.media-amazon.com/images/M/wrong.jpg"}},{id:"tt2425520",i:{imageUrl:"https://m.media-amazon.com/images/M/right._V1_.jpg"}}]}
+    if backupPoster(response,waves.id)<>"https://m.media-amazon.com/images/M/right._V1_UX500_.jpg" then stop
+    if backupPoster(response,"tt28511296")<>"" then stop
+    print "PASS Roku wide card fallback, exact ID, missing art and feed isolation"
     exited="2026-12-25T10:00:00Z"
     atExit=CreateObject("roDateTime")
     atExit.fromISO8601String(exited)

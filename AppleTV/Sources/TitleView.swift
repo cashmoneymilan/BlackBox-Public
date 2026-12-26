@@ -68,7 +68,7 @@ struct TitleView: View {
                             ForEach(episodes.filter { ($0.season ?? 1) == season }) { ep in
                                 VStack(alignment: .leading, spacing: 10) {
                                     Button { play(ep.id) } label: {
-                                        Still(url: ep.thumbnail.flatMap(TVFeed.source), fallback: item.backdrop,
+                                        Still(request:ArtworkRequest(item:item,wide:true,first:ep.thumbnail),
                                               label: ep.label, fill: true).frame(width: 404, height: 227)
                                     }.buttonStyle(.card).disabled(busy).focused($selected, equals: ep.id)
                                         .accessibilityLabel(ep.label).padding(.bottom, 6)

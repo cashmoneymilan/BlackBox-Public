@@ -202,32 +202,6 @@ sub drawSearch()
     gridCards()
 end sub
 
-' A catalogue can supply a well-formed poster URL that returns a 404.
-' Try the alternate artwork and keep a readable card if both are missing.
-sub searchArtStatus(event as object)
-    image=event.getRoSGNode()
-    status=image.loadStatus
-    if status<>"failed" and status<>"ready" then return
-    if m.sectionIndex<>0 or m.detail<>invalid then return
-    for each slot in m.slots
-        if slot.art<>invalid and slot.art.isSameNode(image) and slot.fallbackText<>invalid
-            slot.fallbackText.visible=status<>"ready"
-            if status="failed"
-                if safeAddress(slot.background) and image.uri<>slot.background
-                    image.uri=slot.background
-                    return
-                end if
-                ' Never change the selection under a user browsing results.
-                if m.zone<>"rows" and m.genre="" and m.missingArt[slot.titleId]<>true
-                    m.missingArt[slot.titleId]=true
-                    showShelf()
-                end if
-            end if
-            return
-        end if
-    end for
-end sub
-
 sub searchGrid()
     y=322
     count=10
