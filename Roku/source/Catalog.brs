@@ -752,6 +752,36 @@ function playbackChoices(streams as object, limit=4 as integer, rankAudio=true a
     return orderByPlayback(choices,history,limit)
 end function
 
+function languageFor(state as object, media as object, role as string) as string
+    if media=invalid or media.type<>"series" or not validLabel(media.showId) then return ""
+    if type(state.languages)<>"roArray" then return ""
+    for each entry in state.languages
+        if entry.show=media.showId and entry.role=role then return entry.locale
+    end for
+    return ""
+end function
+
+sub rememberLanguage(state as object, media as object, role as string, locale as dynamic)
+    if media=invalid or media.type<>"series" or not validLabel(media.showId) then return
+    if not validLabel(locale) or lcase(locale)="und" or len(locale)>16 then return
+    picks=[{show:media.showId,role:role,locale:lcase(locale)}]
+    if type(state.languages)="roArray"
+        for each entry in state.languages
+            if entry.show<>media.showId or entry.role<>role then picks.push(entry)
+            if picks.count()>=16 then exit for
+        end for
+    end if
+    state.languages=picks
+end sub
+
+function preferredTrack(tracks as object, locale as string) as dynamic
+    if locale="" then return invalid
+    for each track in tracks
+        if validLabel(track.language) and lcase(track.language)=locale and validLabel(track.track) then return track.track
+    end for
+    return invalid
+end function
+
 function usableAudio(fmt as dynamic, activeTrack as dynamic) as boolean
     if not validLabel(fmt) or fmt="unknown" then return validLabel(activeTrack)
     return lcase(fmt)<>"none"

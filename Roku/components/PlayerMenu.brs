@@ -71,7 +71,8 @@ sub addTracks(tracks as object, current as dynamic, kind as string)
                 m.menuIndex=m.items.count()
             end if
         end if
-        if validLabel(id) then m.items.push({title:kind+" · "+name,info:info,kind:kind,track:id})
+        if validLabel(track.language) and languageFor(m.state,m.selected,kind)=lcase(track.language) then info+=" · Preferred"
+        if validLabel(id) then m.items.push({title:kind+" · "+name,info:info,kind:kind,track:id,locale:track.language})
     end for
 end sub
 
@@ -111,11 +112,15 @@ function menuKey(key as string) as boolean
             return true
         else if row.kind="Audio"
             m.player.audioTrack=row.track
+            rememberLanguage(m.state,m.selected,row.kind,row.locale)
+            persist()
         else if row.kind="captionMode" or row.kind="Subtitles"
             enabled=m.captionsEnabled<>true
             if row.kind="Subtitles"
                 enabled=true
                 m.player.subtitleTrack=row.track
+                rememberLanguage(m.state,m.selected,row.kind,row.locale)
+                persist()
             end if
             m.captionsEnabled=enabled
             m.player.suppressCaptions=not enabled

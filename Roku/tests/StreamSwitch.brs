@@ -131,5 +131,12 @@ sub Main()
     m.player.position=160
     playbackCheckpoint()
     if m.previousStream<>invalid or m.streamPos<>1 or m.state.sourceHistory[0].family<>"second" or not m.state.sourceHistory[0].good then stop
+    rememberLanguage(m.state,m.selected,"Audio","eng")
+    rememberLanguage(m.state,m.selected,"Subtitles","fra")
+    tracks=[{language:"fra",track:"1"},{language:"eng",track:"3"}]
+    if preferredTrack(tracks,languageFor(m.state,m.selected,"Audio"))<>"3" then stop
+    if languageFor(m.state,m.selected,"Subtitles")<>"fra" or languageFor({},m.selected,"Audio")<>"" then stop
+    if languageFor(m.state,{type:"series",showId:"tt1486217"},"Audio")<>"" then stop
+    if preferredTrack(tracks,"spa")<>invalid then stop
     print "PASS episode source switch, timed return, retry limit and confirmed replacement"
 end sub

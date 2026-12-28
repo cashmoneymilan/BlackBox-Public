@@ -414,16 +414,19 @@ struct MacPlayerScreen:View {
     }
     @ViewBuilder private var subtitleOptions:some View {
         BBChoiceRow(title:"Off",selected:controller.subtitleSelection=="Off") {controller.setSubtitle(-1);controller.subtitleSelection="Off"}
+        if let suggested=controller.subtitleSuggestion, suggested != "English", subtitleLanguages.contains(suggested) {
+            choice(suggested,selected:controller.subtitleSelection==suggested) {selectSubtitle(suggested)}
+        }
         if subtitleLanguages.contains("English") {choice("English",selected:controller.subtitleSelection=="English") {selectSubtitle("English")}}
         else if controller.englishSubtitleSource != nil {BBChoiceRow(title:"Find English subtitles",selected:false) {controller.findEnglishSubtitles();options=false}}
-        if controller.subtitleSelection != "Off" && controller.subtitleSelection != "English" {
+        if controller.subtitleSelection != "Off" && controller.subtitleSelection != "English" && controller.subtitleSelection != controller.subtitleSuggestion {
             choice(controller.subtitleSelection,selected:true) {selectSubtitle(controller.subtitleSelection)}
         }
-        if subtitleLanguages.contains(where:{$0 != "English"}) {
+        if subtitleLanguages.contains(where:{$0 != "English" && $0 != controller.subtitleSuggestion}) {
             BBDisclosure(title:"Other languages",expanded:allLanguages) {
                 TextField("Find a language",text:$languageQuery).textFieldStyle(.plain).font(.system(size:13)).padding(.horizontal,10).frame(height:30)
                     .background(.white.opacity(0.06),in:RoundedRectangle(cornerRadius:8)).padding(.vertical,4).onExitCommand {options=false}
-                ForEach(subtitleLanguages.filter {$0 != "English" && (languageQuery.isEmpty || $0.localizedCaseInsensitiveContains(languageQuery))},id:\.self) {language in
+                ForEach(subtitleLanguages.filter {$0 != "English" && $0 != controller.subtitleSuggestion && (languageQuery.isEmpty || $0.localizedCaseInsensitiveContains(languageQuery))},id:\.self) {language in
                     choice(language,selected:controller.subtitleSelection==language) {selectSubtitle(language)}
                 }
             }.padding(.horizontal,10).padding(.vertical,6)
@@ -477,7 +480,7 @@ struct MacPlayerScreen:View {
         external=["English","French","Japanese","Spanish","Korean","German","Portuguese","Italian","Arabic","Greek","Finnish","Polish","Swedish","Vietnamese"].enumerated().map {ExternalSubtitle(id:"fixture-\($0.offset)",lang:$0.element,url:"https://example.invalid/subtitle")}
         #else
         let owner = library.scope
-        controller.begin(request,resume:request.startOver ? 0 : library.resume(request.videoID)) {seconds,duration in
+        controller.begin(request,resume:request.startOver ? 0 : library.resume(request.videoID),scope:owner) {seconds,duration in
             guard library.scope == owner else {return}
             library.progress(videoID:request.videoID,seconds:seconds,duration:duration)
         }

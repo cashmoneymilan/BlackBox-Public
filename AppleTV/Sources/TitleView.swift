@@ -130,7 +130,8 @@ struct TitleView: View {
         busy = true; notice = ""
         Task {
             defer { busy = false }
-            let urls = await library.streams(item,id)
+            let offers = await library.streamOptions(item,id)
+            let urls = offers.compactMap { $0.url.flatMap(TVFeed.source) }
             guard !urls.isEmpty else {
                 screening = nil
                 notice = library.hasSource(for: item, video: id)
@@ -139,7 +140,7 @@ struct TitleView: View {
                 return
             }
             let offset = history.flatMap { $0.videoID == id && !ContinueWatchingPolicy.finished($0) ? $0.seconds : nil } ?? 0
-            screening = Screening(item:item,video:id,sources:urls,offset:fromStart ? 0 : offset)
+            screening = Screening(item:item,video:id,sources:urls,offset:fromStart ? 0 : offset,offers:offers)
         }
     }
 }

@@ -1,5 +1,6 @@
 import Foundation
 import CoreGraphics
+import CryptoKit
 
 struct MediaItem: Codable, Identifiable, Hashable {
     let id: String
@@ -87,6 +88,7 @@ struct MediaStream: Codable, Identifiable, Hashable {
     }
 }
 struct StreamHints: Codable, Hashable {
+    var bingeGroup: String?
     var filename: String?
     var videoSize: Double?
     var proxyHeaders: ProxyHeaders?
@@ -284,6 +286,77 @@ enum PlaybackEfficiencyPolicy {
 // Remembers per show whether Milan watches the dub (English) or the original
 // (Japanese). Learned from a source he picks or an audio track he switches to;
 // later episodes try matching sources first and select the matching track.
+// A preference describes a repeatable stream family. Never persist signed URLs,
+// provider names, account details, file names or episode-specific track numbers.
+struct PlaybackMemory {
+    let key:String
+    var defaults = UserDefaults.standard
+    init(scope:String, series:String, defaults:UserDefaults = .standard) {
+        key = "blackbox.playback.v2." + Self.digest(scope + "|" + series)
+        self.defaults = defaults
+    }
+    private static func digest(_ value:String) -> String {
+        SHA256.hash(data:Data(value.utf8)).prefix(16).map { String(format:"%02x",$0) }.joined()
+    }
+    private func family(_ stream:MediaStream) -> String? {
+        guard let url = stream.playableURL, let host = url.host else { return nil }
+        let group = stream.behaviorHints?.bingeGroup ?? host
+        return Self.digest(group + "|" + url.pathExtension.lowercased() + "|" + String(PlaybackEfficiencyPolicy.resolution(stream) ?? 0))
+    }
+    private var record:[String:Any] { defaults.dictionary(forKey:key) ?? [:] }
+    var language:String? { record["audio"] as? String }
+    var subtitle:String? { record["subtitle"] as? String }
+    func prefer(_ language:String, subtitle:Bool = false) {
+        guard !language.isEmpty, language.count <= 48, !language.contains("://") else { return }
+        var value=record
+        value[subtitle ? "subtitle" : "audio"]=language
+        defaults.set(value,forKey:key)
+    }
+    func remember(_ stream:MediaStream, manual:Bool, now:Date = Date()) {
+        guard let id=family(stream) else {return}
+        var value=record
+        value["family"]=id
+        value["last"]=now.timeIntervalSince1970
+        if manual, let height=PlaybackEfficiencyPolicy.resolution(stream) { value["height"]=height }
+        defaults.set(value,forKey:key)
+    }
+    func ordered(_ candidates:[MediaStream], videoID:String, title:String? = nil, now:Date = Date()) -> [MediaStream] {
+        let prefs=record
+        let fresh=now.timeIntervalSince1970 - (prefs["last"] as? Double ?? 0) < 30*86400
+        let previous=fresh ? prefs["family"] as? String : nil
+        let quality=prefs["height"] as? Int
+        func score(_ stream:MediaStream) -> Int {
+            let matched=previous != nil && family(stream)==previous
+            let height=quality != nil && PlaybackEfficiencyPolicy.resolution(stream)==quality
+            return (height ? 2 : 0) + (matched ? 1 : 0)
+        }
+        var ranked=candidates
+        if previous != nil || quality != nil {
+            ranked=candidates.map {($0,score($0))}.sorted { $0.1 > $1.1 }.map { $0.0 }
+        }
+        if let language { ranked=AudioLanguagePolicy.ordered(ranked,language:language) }
+        return EpisodeMatchPolicy.ordered(ranked,videoID:videoID,episodeTitle:title)
+    }
+}
+
+struct PlaybackSample {
+    private var lastPosition:Double?
+    private var elapsed = 0
+    private var learned = false
+    // Call once per second. Pauses, initial resume seeks and long jumps earn no credit.
+    mutating func observe(_ position:Double, playing:Bool, audio:Bool) -> Bool {
+        guard !learned, position.isFinite, position >= 0, playing, audio else {
+            lastPosition=nil; elapsed=0; return false
+        }
+        defer {lastPosition=position}
+        guard let lastPosition, position > lastPosition, position-lastPosition <= 3 else {elapsed=0;return false}
+        elapsed += 1
+        if elapsed < 15 {return false}
+        learned=true
+        return true
+    }
+}
+
 enum AudioLanguagePolicy {
     static let known = ["English","Japanese"]
     private static let codes = ["English":["eng","en"],"Japanese":["jpn","ja","jap"]]

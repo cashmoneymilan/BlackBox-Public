@@ -2,6 +2,10 @@
 
 The latest checks are listed first. The platform table records the initial preview on 24 December 2026.
 
+## 2.0 playback preferences
+
+The 97 player policy cases cover a new episode with a rotated link, viewer and show isolation, audio selection, and a seek that must not count as sustained playback. Roku exercised language selection, failed replacements and caption defaults in the player replay. The Mac layout checks passed 22 cases. The three Apple targets compiled after adding single-track detection. An enabled audio track does not prove audible dialogue. Speaker checks and real remote track changes remain open.
+
 ## 2.0 Roku rewatch
 
 The off-device SceneGraph suite passed and the ZIP validated. Replayed The Boondocks S1E2 with each viewer separately ahead on E4. The earlier viewer advanced and the later viewer kept E4. The tests also exercised stale server data, same-episode rewinds, solo replay, a shared direct feed, dismissal, marking a card watched and clearing a confirmed finale. Hardware menu focus, actual sound and authenticated progress from two accounts remain open.

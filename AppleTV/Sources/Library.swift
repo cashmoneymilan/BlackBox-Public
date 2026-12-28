@@ -290,7 +290,11 @@ struct Viewer: Codable {
         return (try? await media.metadata(item)) ?? item
     }
     func streams(_ item:MediaItem, _ id:String) async -> [URL] {
-        if let local = links[id] { return [local] }
+        if let local = links[id] {return [local]}
+        return await streamOptions(item,id).compactMap(\.playableURL)
+    }
+    func streamOptions(_ item:MediaItem,_ id:String) async -> [MediaStream] {
+        if let local = links[id] { return [MediaStream(url:local.absoluteString)] }
         guard !item.fromFeed else { return [] }
         var urls = [MediaStream]()
         let candidates = addons.filter { $0.manifest.supports("stream",type:item.type,videoID:id) }
@@ -302,7 +306,9 @@ struct Viewer: Codable {
                 if urls.contains(where:PlaybackEfficiencyPolicy.isNative) { break }
             }
         }
-        return PlaybackEfficiencyPolicy.candidates(StreamPolicy.candidates(urls)).compactMap(\.playableURL)
+        let eligible=PlaybackEfficiencyPolicy.candidates(StreamPolicy.candidates(urls))
+        if item.live {return eligible}
+        return PlaybackMemory(scope:profile,series:item.id).ordered(eligible,videoID:id,title:item.videos?.first(where:{$0.id==id})?.title)
     }
     func toggle(_ item: MediaItem) {
         let add = !viewer.saved.contains { $0.id == item.id }

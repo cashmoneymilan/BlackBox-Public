@@ -49,6 +49,36 @@ import Foundation
         check(PlaybackEnginePolicy.prefersNative(url:URL(string:"https://example.org/signed/123")!,filename:"Show.MP4"),"extensionless provider filename")
         check(!PlaybackEnginePolicy.prefersNative(url:URL(string:"https://example.org/file.mp4")!,filename:"Show.mkv"),"provider filename takes priority")
         check(!PlaybackEnginePolicy.prefersNative(url:URL(string:"https://example.org/signed/123")!,filename:nil),"unknown containers retain existing engine")
+        let suite = "BlackBox.Playback." + UUID().uuidString
+        let preferences = UserDefaults(suiteName:suite)!
+        defer {preferences.removePersistentDomain(forName:suite)}
+        let memory = PlaybackMemory(scope:"first",series:"tt1486217",defaults:preferences)
+        let secondViewer = PlaybackMemory(scope:"second",series:"tt1486217",defaults:preferences)
+        let otherShow = PlaybackMemory(scope:"first",series:"tt0373732",defaults:preferences)
+        var sample=PlaybackSample()
+        check(!sample.observe(930,playing:true,audio:true),"resume position does not establish success")
+        check(!sample.observe(1100,playing:true,audio:true),"seeking does not establish success")
+        check(!sample.observe(1101,playing:true,audio:false),"missing audio resets source memory")
+        for n in 0..<15 { check(!sample.observe(Double(n),playing:true,audio:true),"wait for sustained audio \(n)") }
+        check(sample.observe(15,playing:true,audio:true),"sustained audio and advancing playback qualify")
+        check(!sample.observe(16,playing:true,audio:true),"do not keep writing during playback")
+        func archer(_ release:String,_ episode:Int,_ res:Int,token:String) -> MediaStream {
+            MediaStream(name:"\(res)p English",url:"https://media.invalid/\(episode).mp4?sig=\(token)",
+                        behaviorHints:StreamHints(bingeGroup:release,filename:"Archer.S10E0\(episode).\(res)p.mp4"))
+        }
+        let original=archer("release A",4,1080,token:"first-private")
+        let rotated=archer("release A",5,1080,token:"second-private")
+        let backup=archer("release B",5,720,token:"fallback")
+        let queue=[backup,original,rotated]
+        memory.remember(original,manual:true)
+        memory.prefer("Japanese")
+        memory.prefer("French",subtitle:true)
+        check(memory.ordered(queue,videoID:"tt1486217:10:5").first==rotated,"fresh episode ahead of old signed link")
+        check(memory.ordered(queue,videoID:"tt1486217:10:5").last==original,"remembered release never promotes wrong file")
+        check(secondViewer.ordered([backup,rotated],videoID:"tt1486217:10:5").first==backup,"other viewer independent")
+        check(otherShow.language==nil && secondViewer.subtitle==nil && memory.subtitle=="French","language preferences are scoped")
+        let record=preferences.dictionary(forKey:memory.key) ?? [:]
+        check(record["height"] as? Int == 1080 && !String(describing:record).contains("first-private") && !String(describing:record).contains("release A") && !String(describing:record).contains("media.invalid"),"signed links and names never persisted")
         func source(_ label:String) -> MediaStream { MediaStream(name:label,url:"https://example.org/" + UUID().uuidString,behaviorHints:StreamHints(filename:label + ".mkv")) }
         let av1 = source("2160p AV1"), hevc = source("2160p HEVC"), hd = source("1080p x264"), unknown = source("2160p")
         check(PlaybackEfficiencyPolicy.candidates([av1,hevc,hd]).map(\.id) == [hd,hevc,av1].map(\.id),"HD preferred to measured costly VLC 4K while retaining every fallback")

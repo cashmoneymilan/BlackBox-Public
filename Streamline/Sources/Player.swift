@@ -108,6 +108,18 @@ final class PlayerController: NSObject, ObservableObject, VLCMediaPlayerDelegate
     private var rememberLanguage = false
     private var audioPreferenceApplied = false
     private var subtitlesChosen = false
+    private var findEnglish = false
+    private var memory:PlaybackMemory?
+    private var sample = PlaybackSample()
+    var subtitleSuggestion:String? { memory?.subtitle }
+    private var returnSource:Int?
+    private var tried=Set<Int>()
+    private func learn(_ position:Double, audio:Bool) {
+        guard let request, let stream = request.streams[safe:attempt], let memory,
+              sample.observe(position,playing:playing,audio:audio) else {return}
+        memory.remember(stream,manual:chosenAttempt == attempt || request.streams.count == 1)
+        returnSource=nil
+    }
     private let decoderProbe = DecoderProbe()
     #if os(macOS)
     private var probing = false
@@ -183,13 +195,20 @@ final class PlayerController: NSObject, ObservableObject, VLCMediaPlayerDelegate
         if ProcessInfo.processInfo.arguments.contains("--thermal-bridgerton-demo") || ProcessInfo.processInfo.arguments.contains("--thermal-fixture-demo") { player.libraryInstance.loggers = [decoderProbe] }
         #endif
     }
-    func begin(_ request: PlaybackRequest, resume: Double, progress: @escaping (Double,Double)->Void) {
+    func begin(_ request: PlaybackRequest, resume: Double, scope:String = "local", progress: @escaping (Double,Double)->Void) {
         timer?.invalidate(); attempt = 0; ended = false; suspendedInBackground = false; tick = 0; manualSource = false; chosenAttempt = nil
         #if os(iOS)
         nativeRejectedAttempt = nil; backgroundTask?.cancel(); backgroundedAt = nil
         #else
         softwareSwitches = 0
         #endif
+        tried.removeAll()
+        returnSource=nil
+        memory=nil
+        if !request.isLive, request.localURL == nil,
+           let id=AudioLanguagePolicy.showID(item:request.item,videoID:request.videoID) {
+            memory=PlaybackMemory(scope:scope,series:id)
+        }
         var efficientRequest = request
         // Live channels and manually selected sources are never reordered. Mac
         // follows the Prefer Efficient Streams setting; iPhone always ranks for heat.
@@ -199,20 +218,13 @@ final class PlayerController: NSObject, ObservableObject, VLCMediaPlayerDelegate
         if !request.isLive && request.localURL == nil && request.streams.count > 1 {
             efficientRequest = PlaybackRequest(title:request.title,videoID:request.videoID,streams:AudioLanguagePolicy.englishFirst(efficientRequest.streams),item:request.item)
         }
-        // Shows with a remembered dub/original choice try matching sources first.
-        if !request.isLive && request.localURL == nil && request.streams.count > 1,
-           let show = AudioLanguagePolicy.showID(item:request.item,videoID:request.videoID), let language = AudioLanguagePolicy.saved(for:show) {
-            efficientRequest = PlaybackRequest(title:request.title,videoID:request.videoID,streams:AudioLanguagePolicy.ordered(efficientRequest.streams,language:language),item:request.item)
-            PlaybackLog.record("LANGUAGE prefer \(language) for \(show)")
-        }
-        // Last, so dub and efficiency preferences never promote a wrong-episode file.
-        if !request.isLive && request.localURL == nil && efficientRequest.streams.count > 1 {
+        if let memory, efficientRequest.streams.count > 1 {
             let title = request.item?.videos?.first { $0.id == request.videoID }?.title
-            let wrong = EpisodeMatchPolicy.mismatches(efficientRequest.streams,videoID:request.videoID,episodeTitle:title)
-            if wrong > 0 {
-                efficientRequest = PlaybackRequest(title:request.title,videoID:request.videoID,streams:EpisodeMatchPolicy.ordered(efficientRequest.streams,videoID:request.videoID,episodeTitle:title),item:request.item)
-                PlaybackLog.record("EPISODE \(wrong) of \(efficientRequest.streams.count) sources name another episode; moved last")
-            }
+            efficientRequest = PlaybackRequest(title:request.title,videoID:request.videoID,
+                streams:memory.ordered(efficientRequest.streams,videoID:request.videoID,title:title),item:request.item)
+        } else if !request.isLive && efficientRequest.streams.count > 1 {
+            efficientRequest = PlaybackRequest(title:request.title,videoID:request.videoID,
+                streams:EpisodeMatchPolicy.ordered(efficientRequest.streams,videoID:request.videoID),item:request.item)
         }
         self.request = efficientRequest
         PlaybackLog.record("BEGIN \(request.title) id=\(request.videoID) streams=\(request.streams.count) live=\(request.isLive) local=\(request.localURL != nil) efficient=\(Self.prefersEfficientStreams)")
@@ -263,6 +275,7 @@ final class PlayerController: NSObject, ObservableObject, VLCMediaPlayerDelegate
         #endif
         pendingSeek = nil; ended = false; pausedByUser = false; startedPlayback = false; started = Date(); lastAdvance = Date(); previousTime = 0; trackPoll = 0; disabledVideoTrack = nil
         rememberLanguage = false; audioPreferenceApplied = false
+        sample = PlaybackSample(); findEnglish = false
         subtitlesChosen = false; subtitleTracks = []; subtitleSelection = "Off"; audioTracks = []; failed = false
         status = attempt == 0 ? "Opening stream…" : "Trying stream \(attempt + 1)…"
         PlaybackLog.record("OPEN attempt \(attempt+1)/\(request.streams.count)\(manualSource ? " (chosen)" : "") \(request.localURL != nil ? "local file" : PlaybackLog.label(request.streams[safe:attempt]))")
@@ -395,7 +408,7 @@ final class PlayerController: NSObject, ObservableObject, VLCMediaPlayerDelegate
             subtitleTracks = tracks(names: player.videoSubTitlesNames, indexes: player.videoSubTitlesIndexes)
             audioTracks = tracks(names: player.audioTrackNames, indexes: player.audioTrackIndexes)
         }
-        if startedPlayback { refreshSegments() }
+        if startedPlayback { refreshSegments(); learn(observedTime,audio:player.currentAudioTrackIndex >= 0) }
         #if os(macOS)
         if probing { checkDecoder() }
         #endif
@@ -468,9 +481,13 @@ final class PlayerController: NSObject, ObservableObject, VLCMediaPlayerDelegate
         if casting { return }
         #endif
         PlaybackLog.record("FAIL attempt \(attempt+1)/\(request.streams.count): \(reason) at \(Int(seconds))s")
-        if seconds > 0 && !request.isLive { resumeSeconds = seconds }
-        if request.localURL == nil && attempt + 1 < request.streams.count {
-            attempt += 1; open()
+        if startedPlayback && seconds > 0 && !request.isLive && pendingSeek == nil { resumeSeconds = seconds }
+        tried.insert(attempt)
+        if request.localURL == nil, let prior = returnSource, prior != attempt, !tried.contains(prior) {
+            returnSource=nil; chosenAttempt=nil; manualSource=false
+            attempt=prior; open()
+        } else if request.localURL == nil, let fallback = request.streams.indices.first(where:{ !tried.contains($0) }) {
+            chosenAttempt=nil; manualSource=false; attempt=fallback; open()
         } else {
             player.stop()
             #if os(iOS)
@@ -540,7 +557,14 @@ final class PlayerController: NSObject, ObservableObject, VLCMediaPlayerDelegate
         if !playing && ended { resumeSeconds = 0; open(); return }
         setPlaying(!playing)
     }
-    func setSubtitle(_ id:Int32) { subtitlesChosen = true; applySubtitle(id) }
+    func setSubtitle(_ id:Int32) {
+        findEnglish=false
+        subtitlesChosen=true
+        if let track=subtitleTracks.first(where:{$0.id == id}), id>=0 {
+            memory?.prefer(SubtitlePolicy.language(track.name),subtitle:true)
+        }
+        applySubtitle(id)
+    }
     private func applySubtitle(_ id:Int32) {
         #if os(iOS)
         if nativePlayback, let item = nativePlayer.currentItem, let group = nativeSubtitleGroup {
@@ -566,9 +590,7 @@ final class PlayerController: NSObject, ObservableObject, VLCMediaPlayerDelegate
     }
     private var showID: String? { request.flatMap { AudioLanguagePolicy.showID(item:$0.item,videoID:$0.videoID) } }
     private func saveLanguage(_ language:String,reason:String) {
-        guard let show = showID, request?.isLive == false else { return }
-        if AudioLanguagePolicy.saved(for:show) != language { PlaybackLog.record("LANGUAGE remembered \(language) for \(show) (\(reason))") }
-        AudioLanguagePolicy.save(language,for:show)
+        memory?.prefer(language)
     }
     // A source Milan picked (or the only one offered) teaches the show's
     // language: directly when it names one language, otherwise from the
@@ -599,7 +621,7 @@ final class PlayerController: NSObject, ObservableObject, VLCMediaPlayerDelegate
             if let language = currentAudioName.flatMap(AudioLanguagePolicy.trackLanguage) { saveLanguage(language,reason:"chosen source track") }
             return
         }
-        guard !audioPreferenceApplied, let show = showID, let language = AudioLanguagePolicy.saved(for:show) else { return }
+        guard !audioPreferenceApplied, let language = memory?.language else { return }
         audioPreferenceApplied = true
         guard let index = AudioLanguagePolicy.trackIndex(tracks.map(\.name),language:language) else { return }
         let track = tracks[index]
@@ -607,14 +629,11 @@ final class PlayerController: NSObject, ObservableObject, VLCMediaPlayerDelegate
         PlaybackLog.record("LANGUAGE audio track \(track.name)")
         setAudio(track.id,remember:false)
     }
-    // Japanese (or any non-English) audio turns on the file's full English subtitles,
-    // unless Milan already picked subtitles or turned them off for this stream.
+    // Only an explicit Find English action may turn captions on after a source change.
     private func autoSubtitles(audioName:String? = nil) {
-        guard startedPlayback, !subtitlesChosen, subtitleSelection == "Off",
-              let language = (audioName ?? currentAudioName).flatMap(AudioLanguagePolicy.trackLanguage), language != "English",
+        guard findEnglish, startedPlayback, !subtitlesChosen, subtitleSelection == "Off",
               let track = subtitleTracks.filter({ $0.id >= 0 && SubtitlePolicy.language($0.name) == "English" }).min(by:{ SubtitlePolicy.priority($0.name) < SubtitlePolicy.priority($1.name) }) else { return }
-        PlaybackLog.record("SUBTITLES English on for \(language) audio: \(track.name)")
-        applySubtitle(track.id); subtitleSelection = "English"
+        setSubtitle(track.id); subtitleSelection = "English"
     }
     // The playing file has no English subtitles: move to the next source that names English,
     // at the same position. Not a manual choice, so the show's remembered audio still applies.
@@ -626,7 +645,7 @@ final class PlayerController: NSObject, ObservableObject, VLCMediaPlayerDelegate
     func findEnglishSubtitles() {
         guard let index = englishSubtitleSource else { return }
         PlaybackLog.record("SUBTITLES none in English; switching to source \(index+1)")
-        selectSource(index); manualSource = false; chosenAttempt = nil
+        selectSource(index); manualSource = false; chosenAttempt = nil; findEnglish=true
     }
     func setRate(_ rate:Float) {
         #if os(iOS)
@@ -641,7 +660,10 @@ final class PlayerController: NSObject, ObservableObject, VLCMediaPlayerDelegate
     func retry() { if request?.localURL != nil { resumeSeconds = seconds; open() } else { let chosen = chosenAttempt; selectSource(attempt); chosenAttempt = chosen } }
     func selectSource(_ index: Int) {
         guard let request, request.streams.indices.contains(index) else { return }
-        resumeSeconds = seconds; attempt = index; ended = false; manualSource = true; chosenAttempt = index; open()
+        tried.removeAll()
+        returnSource = startedPlayback && !failed && index != attempt ? attempt : nil
+        if seconds.isFinite && seconds > 0 { resumeSeconds = seconds }
+        attempt = index; ended = false; manualSource = true; chosenAttempt = index; open()
     }
     func externalSubtitle(_ subtitle: ExternalSubtitle) {
         guard let url = URL(string:subtitle.url), url.scheme == "https", url.user == nil, url.password == nil else { return }
@@ -654,6 +676,8 @@ final class PlayerController: NSObject, ObservableObject, VLCMediaPlayerDelegate
             pausedByUser = wasPaused
         }
         #endif
+        subtitlesChosen=true
+        memory?.prefer(SubtitlePolicy.language(subtitle.lang),subtitle:true)
         _ = player.addPlaybackSlave(url,type:.subtitle,enforce:true)
         subtitleTracks = []; trackPoll = 0
     }
@@ -1020,6 +1044,7 @@ extension PlayerController: AVPlayerViewControllerDelegate {
             status = ""
         }
         if startedPlayback && resumeSeconds > 0 && duration > 0 { seek(min(resumeSeconds,duration-1)); resumeSeconds = 0 }
+        learn(now,audio:currentAudioName != nil || item.tracks.contains { $0.isEnabled && $0.assetTrack?.mediaType == .audio })
         if now != previousTime { lastAdvance = Date(); previousTime = now }
         if !ended && startedPlayback && !pausedByUser && duration > 0 && now >= duration-0.15 && nativePlayer.timeControlStatus == .paused {
             ended = true; seconds = duration; progressCallback?(seconds,duration)
@@ -1335,10 +1360,11 @@ struct PlayerScreen: View {
                 Menu {
                     Menu("Subtitles") {
                         Button { controller.setSubtitle(-1); controller.subtitleSelection = "Off" } label: { Label("Off",systemImage:controller.subtitleSelection == "Off" ? "checkmark" : "captions.bubble") }
+                        if let suggested = controller.subtitleSuggestion, suggested != "English", subtitleLanguages.contains(suggested) { subtitleButton(suggested) }
                         if subtitleLanguages.contains("English") { subtitleButton("English") }
                         else if controller.englishSubtitleSource != nil { Button { controller.findEnglishSubtitles() } label: { Label("Find English subtitles",systemImage:"magnifyingglass") } }
-                        if !subtitleLanguages.filter({$0 != "English"}).isEmpty {
-                            Menu("Other languages") { ForEach(subtitleLanguages.filter {$0 != "English"},id:\.self) { language in subtitleButton(language) } }
+                        if !subtitleLanguages.filter({$0 != "English" && $0 != controller.subtitleSuggestion}).isEmpty {
+                            Menu("Other languages") { ForEach(subtitleLanguages.filter {$0 != "English" && $0 != controller.subtitleSuggestion},id:\.self) { language in subtitleButton(language) } }
                         }
                         if controller.subtitleTracks.filter({$0.id >= 0}).count + externalSubtitles.count > 1 {
                             Menu("Alternate versions") {
@@ -1441,7 +1467,7 @@ struct PlayerScreen: View {
         }
         #endif
         let owner = library.scope
-        controller.begin(value,resume:value.isLive || value.startOver ? 0 : library.resume(value.videoID)) { [library] seconds,duration in
+        controller.begin(value,resume:value.isLive || value.startOver ? 0 : library.resume(value.videoID),scope:owner) { [library] seconds,duration in
             guard library.scope == owner else {return}
             library.progress(videoID:value.videoID,seconds:seconds,duration:duration)
         }

@@ -7,6 +7,7 @@ struct Screening: Identifiable {
     let video: String
     let sources: [URL]
     let offset: Double
+    var offers: [MediaStream] = []
 }
 
 struct PlayerSurface: UIViewControllerRepresentable {
@@ -100,6 +101,13 @@ struct ScreeningView: View {
     @State private var finished = false
     @State private var seek: Double = 0
     @State private var nearEnd = false
+    @State private var sample = PlaybackSample()
+    @State private var rejected = Set<Int>()
+    @State private var priorSource:Int?
+    @State private var manual=false
+    @State private var audioGroup:AVMediaSelectionGroup?
+    @State private var audioTag:String?
+    private var memory:PlaybackMemory {PlaybackMemory(scope:library.profile,series:screening.item.id)}
     @Environment(\.scenePhase) private var phase
     var body: some View {
         ZStack {
@@ -113,7 +121,7 @@ struct ScreeningView: View {
                         Button("Next episode   " + ep.label) { next(ep) }
                     }
                     if failed {
-                        Button("Retry") { source = 0; start() }
+                        Button("Retry") { rejected=[]; priorSource=nil; manual=false; source = 0; start() }
                     }
                     Button("Back") { close() }
                 }.tvActions()
@@ -122,7 +130,10 @@ struct ScreeningView: View {
                     let now = player.currentTime().seconds
                     let paused = player.timeControlStatus == .paused
                     seek = !screening.item.live && now.isFinite ? max(0, now) : 0
-                    source = index
+                    rejected=[]
+                    priorSource=source
+                    source=index
+                    manual=true
                     start(paused: paused)
                 }, next: { episode in save(); player.pause(); next(episode) }, nearEnd: nearEnd)
             }
@@ -148,7 +159,20 @@ struct ScreeningView: View {
             while !Task.isCancelled {
                 do { try await Task.sleep(for:.seconds(1)) } catch { break }
                 guard !failed, !finished else { continue }
-                if player.currentItem?.status == .failed { advance(); continue }
+                if player.currentItem?.status == .failed { advance(); stalled=0; continue }
+                if !screening.item.live, let item=player.currentItem {
+                    let option=audioGroup.flatMap {item.currentMediaSelection.selectedMediaOption(in:$0)}
+                    if let tag=option?.extendedLanguageTag, tag != audioTag {
+                        memory.prefer(tag)
+                        audioTag=tag
+                    }
+                    let audio = option != nil || item.tracks.contains { $0.isEnabled && $0.assetTrack?.mediaType == .audio }
+                    if sample.observe(item.currentTime().seconds,playing:player.timeControlStatus == .playing,audio:audio),
+                       let offer=screening.offers[safe:source] {
+                        memory.remember(offer,manual:manual)
+                        priorSource=nil
+                    }
+                }
                 if player.timeControlStatus == .waitingToPlayAtSpecifiedRate {
                     stalled += 1
                     if stalled >= 18 { stalled = 0; advance() }
@@ -178,15 +202,36 @@ struct ScreeningView: View {
             subtitle.extendedLanguageTag = "und"
             item.externalMetadata.append(subtitle)
         }
+        audioGroup=nil
+        audioTag=nil
+        sample=PlaybackSample()
+        player.appliesMediaSelectionCriteriaAutomatically=false
         player.replaceCurrentItem(with: item)
+        Task { @MainActor in
+            if let captions=try? await item.asset.loadMediaSelectionGroup(for:.legible), player.currentItem === item {
+                item.select(nil,in:captions)
+            }
+            guard let group=try? await item.asset.loadMediaSelectionGroup(for:.audible),player.currentItem === item else {return}
+            if !screening.item.live, let tag=memory.language,let preferred=group.options.first(where:{$0.extendedLanguageTag == tag}) {
+                item.select(preferred,in:group)
+                audioTag=tag
+            } else {
+                audioTag=item.currentMediaSelection.selectedMediaOption(in:group)?.extendedLanguageTag
+            }
+            audioGroup=group
+        }
         if seek > 0 { player.seek(to:CMTime(seconds:seek,preferredTimescale:600)) }
         if !paused { player.play() }
     }
     func advance() {
         let current = player.currentTime().seconds
         if current.isFinite && current > 0 { seek = current }
-        if source + 1 < screening.sources.count { source += 1; start() }
-        else { player.pause(); failed = true }
+        rejected.insert(source)
+        manual=false
+        let fallback=priorSource.flatMap {rejected.contains($0) ? nil : $0} ?? screening.sources.indices.first(where:{!rejected.contains($0)})
+        priorSource=nil
+        if let fallback {source=fallback; start()}
+        else { player.pause(); failed=true }
     }
     func save() {
         guard let item = player.currentItem, item.status == .readyToPlay else { return }

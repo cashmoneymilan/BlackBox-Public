@@ -39,6 +39,7 @@ sub startChoice()
     m.playerMenu.visible=false
     m.attempt++
     m.triedTrack=false
+    m.triedLanguage=false
     m.learnedChoice=false
     m.loadingVideo.visible=true
     m.loadTitle.text=m.selected.label
@@ -464,6 +465,16 @@ sub videoState(event as object)
     status = event.getData()
     if m.playerMenu.visible and m.starting then return
     if status = "playing"
+        if m.starting and m.triedLanguage<>true and m.selected.type="series"
+            m.triedLanguage=true
+            picked=preferredTrack(m.player.availableAudioTracks,languageFor(m.state,m.selected,"Audio"))
+            if picked<>invalid and picked<>m.player.currentAudioTrack
+                m.player.audioTrack=picked
+                m.loadHint.text="Checking audio…"
+                m.checkAudio.control="start"
+                return
+            end if
+        end if
         if m.starting and m.selected.type<>"live" and not usableAudio(m.player.audioFormat,m.player.currentAudioTrack)
             m.loadHint.text="Checking audio…"
             m.checkAudio.control="start"
