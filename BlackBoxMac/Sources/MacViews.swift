@@ -1256,32 +1256,45 @@ struct MacSettings:View {
     @State private var loginTask:Task<Void,Never>?
     @AppStorage("blackbox.preferEfficientStreams") private var preferEfficient = true
     @AppStorage("blackbox.offline.limitGB") private var limit=50
+    @State private var sourceMessage=""
+    private var accountMessage:String? {
+        if !message.isEmpty {return message}
+        if library.syncMessage.hasPrefix("Connected ·") || library.syncMessage=="Progress synced" {return nil}
+        return library.syncMessage.nilIfEmpty
+    }
     var body:some View {
-        ScrollView {
-            VStack(alignment:.leading,spacing:26) {
-                HStack(spacing:10) {
-                    Button {close()} label: {
-                        Image(systemName:"chevron.left").font(.system(size:13,weight:.semibold)).frame(width:30,height:30).background(.white.opacity(0.08),in:Circle())
-                    }.buttonStyle(.plain).help("Back to browsing").accessibilityLabel("Back to browsing").keyboardShortcut("[",modifiers:.command)
-                    Text("Settings").font(.system(size:28,weight:.bold)).accessibilityAddTraits(.isHeader)
-                    Spacer()
-                }
-                groups
-            }.frame(maxWidth:640).padding(.horizontal,28).padding(.top,26).padding(.bottom,48).frame(maxWidth:.infinity)
-        }.scrollIndicators(.never).background(Theme.background).environment(\.colorScheme,.dark)
+        GeometryReader { area in
+            let wide=area.size.width >= 520*2+26+28*2
+            let layout=wide ? AnyLayout(HStackLayout(alignment:.top,spacing:26)) : AnyLayout(VStackLayout(alignment:.leading,spacing:26))
+            ScrollView {
+                VStack(alignment:.leading,spacing:26) {
+                    HStack(spacing:10) {
+                        Button {close()} label: {
+                            Image(systemName:"chevron.left").font(.system(size:13,weight:.semibold)).frame(width:30,height:30).background(.white.opacity(0.08),in:Circle())
+                        }.buttonStyle(.plain).help("Back to browsing").accessibilityLabel("Back to browsing").keyboardShortcut("[",modifiers:.command)
+                        Text("Settings").font(.system(size:28,weight:.bold)).accessibilityAddTraits(.isHeader)
+                        Spacer()
+                    }
+                    layout {
+                        VStack(alignment:.leading,spacing:26) {accountGroups; sources}.frame(maxWidth:.infinity)
+                        VStack(alignment:.leading,spacing:26) {preferences; about}.frame(maxWidth:.infinity)
+                    }
+                }.frame(maxWidth:wide ? 560*2+26 : 640).padding(.horizontal,28).padding(.top,26).padding(.bottom,48).frame(maxWidth:.infinity)
+            }.scrollIndicators(.never).background(Theme.background).environment(\.colorScheme,.dark)
+        }
         .sheet(isPresented:$choosingPicture) {
             PictureGallery(viewer:library.pictureAccount,history:library.history)
         }
         .onDisappear {loginTask?.cancel();signingIn=false}
     }
-    @ViewBuilder private var groups:some View {
+    @ViewBuilder private var accountGroups:some View {
         if !library.accountEmail.isEmpty {
-            BBGroup(title:"Profiles") { HouseholdProfiles() }
+            HouseholdProfiles(changePicture:ProfilePictures.shared.available ? {choosingPicture=true} : nil)
                 .onChange(of:library.scope) { _,_ in close() }
         }
-        BBGroup(title:"Account",footer:[message,library.syncMessage].filter {!$0.isEmpty}.joined(separator:" ").nilIfEmpty) {
-            if ProfilePictures.shared.available {
-                BBRow(title:"Profile picture",detail:"",icon:"person.crop.circle") {
+        BBGroup(title:"Account",footer:accountMessage) {
+            if library.accountEmail.isEmpty && ProfilePictures.shared.available {
+                BBRow(title:"Profile picture",icon:"person.crop.circle") {
                     ProfilePortrait(library.pictureAccount,size:36)
                     Button("Change Picture") {choosingPicture=true}.buttonStyle(BBSoftButton())
                 }
@@ -1292,32 +1305,40 @@ struct MacSettings:View {
                     Button(signingIn ? "Waiting for browser…" : "Sign In") {beginSignIn()}.buttonStyle(MacPrimaryButton()).disabled(signingIn)
                 }
             } else {
-                BBRow(title:library.accountEmail,detail:"Stremio · \(library.addons.count) sources",icon:"person.crop.circle") {
-                    Button(library.syncing ? "Syncing…" : "Sync Now") {Task {await library.refreshAccount()}}.buttonStyle(BBSoftButton()).disabled(library.syncing)
+                BBRow(title:"Stremio",detail:library.accountEmail,icon:"person.crop.circle") {
+                    Button(library.syncing ? "Syncing…" : "Sync Now") {message="";Task {await library.refreshAccount(); if library.syncMessage.hasPrefix("Connected ·") {message="Account synced"}}}.buttonStyle(BBSoftButton()).disabled(library.syncing)
                 }
                 BBRowButton(title:"Sign Out",icon:"rectangle.portrait.and.arrow.right",destructive:true) {library.signOut()}
             }
         }
-        BBGroup(title:"Playback",footer:"Subtitles start off. Space pauses, ← and → skip 10 seconds, F toggles full screen.") {
-            BBRow(title:"Play the next episode automatically") {BBSwitch(isOn:$library.autoplayNext)}
+    }
+    @ViewBuilder private var preferences:some View {
+        BBGroup(title:"Playback",footer:"Subtitles start off. Press Space to pause, ← or → to skip 10 seconds, and F for full screen.") {
+            BBRow(title:"Autoplay next episode") {BBSwitch(isOn:$library.autoplayNext)}
             BBRow(title:"Show skip buttons") {BBSwitch(isOn:$library.showSkipButtons)}
-            BBRow(title:"Prefer energy-efficient streams",detail:"Picks streams your Mac decodes in hardware, usually 1080p over heavy 4K files.") {BBSwitch(isOn:$preferEfficient)}
+            BBRow(title:"Prefer energy-efficient streams",detail:"Use hardware decoding when available to save battery.") {BBSwitch(isOn:$preferEfficient)}
         }
         BBGroup(title:"Downloads") {
-            BBRow(title:"Storage limit",detail:"How much space downloads can use on this Mac.") {
+            BBRow(title:"Storage limit",detail:"Maximum space for downloads on this Mac.") {
                 BBChoiceButton(options:[10,25,50,100,200,500].map {($0,"\($0) GB")},selection:$limit,width:140)
             }
         }
-        BBGroup(title:"Sources") {
+    }
+    private var sources:some View {
+        BBGroup(title:"Sources",footer:sourceMessage.nilIfEmpty) {
             BBRow(title:"\(library.addons.count) \(library.addons.count==1 ? "source" : "sources") connected",icon:"puzzlepiece.extension")
-            BBRow(title:"Add a private source",detail:"Paste an addon manifest link.") {
+            BBRow(title:"Add private source") {
                 SecureField("Manifest link",text:$link).textFieldStyle(.plain).font(.system(size:13)).padding(.horizontal,10).frame(width:200,height:30)
                     .background(.white.opacity(0.06),in:RoundedRectangle(cornerRadius:8)).overlay(RoundedRectangle(cornerRadius:8).strokeBorder(BB.hairline,lineWidth:0.5))
-                Button("Connect") {Task {do {try await library.connectAddon(link);link="";message="Source connected."} catch {message=error.localizedDescription}}}.buttonStyle(BBSoftButton()).disabled(link.isEmpty)
+                Button("Connect") {Task {do {try await library.connectAddon(link);link="";sourceMessage="Source connected."} catch {sourceMessage=error.localizedDescription}}}.buttonStyle(BBSoftButton()).disabled(link.isEmpty)
             }
         }
-        BBGroup(title:"About") {
-            BBRow(title:"BlackBox 1.6",detail:"Video playback: VideoLAN VLCKit (LGPL 2.1). MovieLens-derived recommendation data is for personal, noncommercial use.",icon:"info.circle")
+    }
+    private var about:some View {
+        let version=Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? ""
+        let build=Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? ""
+        return BBGroup(title:"About") {
+            BBRow(title:"BlackBox "+version+" ("+build+")",detail:"Playback uses VideoLAN VLCKit (LGPL 2.1). MovieLens-derived recommendation data is for personal, noncommercial use.",icon:"info.circle")
             BBRowButton(title:"VideoLAN source and license",icon:"arrow.up.right.square",chevron:true) {NSWorkspace.shared.open(URL(string:"https://code.videolan.org/videolan/VLCKit")!)}
         }
     }

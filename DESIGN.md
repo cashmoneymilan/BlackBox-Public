@@ -4,6 +4,10 @@
 
 The local [Duo](build/weekend/iPhone%20Duo-home.png), [Mac](build/weekend/mac-home.png) and [Apple TV](build/weekend/tv-Home.png) Home captures show the same hierarchy with different navigation. Keep the Duo rail clear, preserve desktop sidebar alignment and use the existing tvOS card lift. Put the next episode or remaining time on the landscape card. Put restart, episode choice, watched and remove actions in the existing platform context menu. Reserve a progress bar for actual playback and leave absent or future episodes out of the shelf.
 
+## Mac Settings
+
+The supplied build 49 screenshots showed the current avatar twice and split the profile actions. Keep Change Picture with the current viewer, Switch with other viewers and household actions together. Use the existing BBGroup rows and soft buttons. Keep source counts in Sources and show connection errors near their controls. At [wide sizes](build/qc/settings-wide.png) group profiles, account and sources on the left and device preferences on the right. At [narrow sizes](build/qc/settings-small.png) stack in reading order. These local reference captures stay private.
+
 ## Matchday
 
 Keep the [Mac](build/weekend/mac-live-8239.png) sport strip and [folded Duo](build/weekend/iPhone%20Duo-live.png) rail. Put Follow beside the sport choices, restore with the existing header actions and use the title treatment when neither poster nor team badges exist. Keep [four-way playback](build/weekend/final-grid4.png) unobstructed. The visible blue outline identifies the audio tile. Keep dates under the existing poster shelves, with source setup in the existing primary action on empty installs.

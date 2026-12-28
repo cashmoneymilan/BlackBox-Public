@@ -911,7 +911,7 @@ final class DownloadStore: NSObject, ObservableObject, URLSessionDownloadDelegat
     }
 }
 
-#if !os(tvOS)
+#if !os(tvOS) && !ACCOUNT_TESTS
 struct HouseholdProfiles:View {
     @EnvironmentObject private var library:MediaLibrary
     @State private var pending:TVViewer?
@@ -920,7 +920,74 @@ struct HouseholdProfiles:View {
     @State private var input=""
     @State private var busy=false
     @State private var issue=""
+    #if os(macOS)
+    var changePicture:(()->Void)? = nil
+    @State private var hoveredProfile:String?
+    private var macProfiles:some View {
+        BBGroup(title:"Profiles",footer:issue.isEmpty ? nil : issue) {
+            ForEach(library.profiles) { person in
+                let active=person.id == library.selectedProfile
+                let watching=library.partner?.id == person.id
+                HStack(spacing:12) {
+                    let identity = HStack(spacing:12) {
+                            Image(systemName:"person.crop.circle.fill").font(.largeTitle)
+                                .frame(width:36,height:36).overlay {ProfilePortrait(library.pictureKey(person.id),size:36)}
+                            VStack(alignment:.leading,spacing:2) {
+                                Text(person.name).font(.system(size:13,weight:.semibold)).lineLimit(1)
+                                if active || watching {
+                                    Text(active ? "Current profile" : "Watching together").font(.system(size:12)).foregroundStyle(BB.faint)
+                                }
+                            }
+                            if person.locked {Image(systemName:"lock.fill").foregroundStyle(BB.faint)}
+                            Spacer(minLength:0)
+                        }.contentShape(Rectangle())
+                    if active || watching {
+                        identity.accessibilityAddTraits(.isSelected)
+                    } else {
+                        Button {
+                            input=""
+                            if person.locked {pending=person} else {submit(person)}
+                        } label: {identity}.buttonStyle(.plain).disabled(busy)
+                    }
+                    if active {
+                        if let changePicture {Button("Change Picture",action:changePicture).buttonStyle(BBSoftButton())}
+                    } else if !watching {
+                        Button(pairing ? "Watch Together" : "Switch") {
+                            input=""
+                            if person.locked {pending=person} else {submit(person)}
+                        }.buttonStyle(BBSoftButton()).disabled(busy)
+                    }
+                }
+                .padding(.horizontal,16).padding(.vertical,11)
+                .background(hoveredProfile==person.id && !active && !watching ? BB.hover : .clear)
+                .onHover {hoveredProfile=$0 ? person.id : nil}
+            }
+            if !library.profileIssue.isEmpty {
+                BBRowButton(title:"Retry loading profiles",icon:"arrow.clockwise") {Task {await library.reloadProfiles()}}
+            } else if library.profiles.isEmpty {
+                BBRow(title:"Loading profiles…") {ProgressView().controlSize(.small)}
+            }
+            HStack(spacing:12) {
+                if let partner=library.partner {
+                    Button("Stop Watching Together",systemImage:"person.2") {
+                        Task {do {try await library.endTogether();issue=""} catch {issue="Retry when online to finish syncing."}}
+                    }.help("Watching with "+partner.name)
+                } else if library.profiles.count>1 {
+                    Button(pairing ? "Cancel" : "Watch Together",systemImage:"person.2") {pairing.toggle();issue=""}
+                }
+                if busy {ProgressView().controlSize(.small)}
+                Spacer()
+                if !pairing {Button("Add Profile",systemImage:"plus") {input="";adding=true}}
+                else {Text("Choose a second viewer").font(.system(size:12)).foregroundStyle(BB.faint)}
+            }.buttonStyle(BBSoftButton()).disabled(busy).padding(.horizontal,16).padding(.vertical,11)
+        }
+    }
+    #endif
     var body:some View {
+        Group {
+        #if os(macOS)
+            macProfiles
+        #else
         VStack(alignment:.leading,spacing:12) {
             if let partner=library.partner {
                 Button("Stop Watching Together · "+partner.name) {
@@ -952,9 +1019,8 @@ struct HouseholdProfiles:View {
             if busy {ProgressView()}
             if !issue.isEmpty {Text(issue).font(.caption).foregroundStyle(.secondary)}
         }
-        #if os(macOS)
-        .padding(16)
         #endif
+        }
         .task {await library.reloadProfiles()}
         .alert("Add Profile",isPresented:$adding) {
             TextField("Name",text:$input)
