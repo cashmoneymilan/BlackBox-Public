@@ -13,6 +13,8 @@ Use a test profile you control. No streaming subscription, match feed or title i
 
 ### Roku 1.0.18 in development
 
+**Trying another source.** For episodes and movies, BlackBox remembers your place and retries the previous source once if a manual alternative fails before establishing playback. The previous source keeps its ranking until the alternative passes the playback check. Open **Streams** to see the failure category and a numeric code when Roku supplies one. A listed link may still fail on your device.
+
 **Watch Together** is for two people watching on one Roku. Highlight the first person, press Down, then choose **Watch Together**. Highlight the second viewer and press OK. Enter any required profile PINs on the TV. Back cancels selection. Both portraits appear when the session starts.
 
 The first viewer supplies Home, playback settings, resume position and Watchlist. Movie and episode progress goes to each viewer separately. A shared checkpoint can change either viewer’s place in the show. A personal feed shares progress only when both profiles have the same feed address. Live channels have no episode progress. **Settings → Switch profile** ends the shared session. Quick return applies only to solo viewing.
@@ -82,7 +84,7 @@ BlackBox keeps the loading screen up while checking for playable audio on a movi
 
 For linked movies and shows, BlackBox uses the first 15-second checkpoint with advancing playback and an active audio track to remember a working source. When you return to that movie or start another episode of the series, it looks for a similar release from the same provider among fresh links. The audio check still runs. Use **✱** to switch manually, including when a recognised track sounds silent.
 
-A successful match gets priority for up to 30 days. Sources you leave and links with no playable audio move down for a day. Other playback failures move down for 30 minutes. A later successful selection replaces the prior preference. Each profile keeps at most 12 recent outcomes on that Roku. The records contain short identifiers, an outcome and an expiration time. They exclude media links, filenames and credentials. Live TV and direct feeds keep their existing order.
+A successful match gets priority for up to 30 days. A source replaced after successful playback of an alternative moves down for a day, as do links with no playable audio. Other playback failures move down for 30 minutes. A later successful selection replaces the prior preference. Each profile keeps at most 12 recent outcomes on that Roku. The records contain short identifiers, an outcome and an expiration time. They exclude media links, filenames and credentials. Live TV and direct feeds keep their existing order.
 
 ### Roku search and voice
 

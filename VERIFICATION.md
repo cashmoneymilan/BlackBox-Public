@@ -4,6 +4,8 @@ The latest checks are listed first. The platform table records the initial previ
 
 ## Roku 1.0.18 candidate
 
+- An offline replay of The Boondocks S1E4 reproduced the previous source losing priority before the replacement started. Simulated timeout, missing audio and stream errors now restore the previous selection and position once. A second failure opens Streams. The successful replacement case updates the ranking after sustained playback. Diagnostic labels exclude raw player messages. This exercise used inert links and simulated player events. Actual source availability and speaker volume response are open hardware checks.
+
 - The offline picker test exercises both selection orders, a simulated PIN prompt, cancellation, solo return, picture changes and Home preferences. A failed second progress request stays queued while the first succeeds. A retry clears only the intended checkpoint.
 - Replayed The Boondocks S1E2 through completion and the opening of S1E3 with in-memory playback and storage. A stale acknowledgement could not clear the completion. Switching to solo stopped writes to the other profile. Checked NFL versus NHL filtering, pin ordering, saved and recent series, and empty rows.
 - Reviewed local renders of the picker, two-viewer confirmation and Settings generated from the BrightScript scene with a stand-in renderer. The private gallery is separate. The public and private packages have identical executable files.

@@ -3,6 +3,8 @@ sub playItem(row as object, choices = invalid as dynamic)
     m.switcher.visible = false
     cancelRepeat()
     m.retryAt=invalid
+    m.previousStream=invalid
+    m.returnNote=""
     m.selected = row
     m.streams = []
     if choices<>invalid then m.streams.append(choices)
@@ -69,7 +71,7 @@ end sub
 sub startupTimeout()
     if m.selected = invalid or not m.starting then return
     if m.player.state = "playing" or m.player.state = "paused" then return
-    failedChoice()
+    failedChoice("Timed out")
 end sub
 
 ' Some Roku players emit "finished" immediately after an error. Detach the
@@ -87,17 +89,52 @@ sub renewVideo()
     m.player.observeField("state","videoState")
 end sub
 
+' Roku's raw errors may carry signed media URLs. Only expose known categories and numbers.
+function playbackFailure(info as dynamic, code as dynamic) as string
+    label="Player error"
+    if type(info)="roAssociativeArray"
+        if validLabel(info.category)
+            category=lcase(info.category)
+            if category="http" then label="Stream request failed"
+            if category="mediaerror" then label="Media error"
+            if category="drm" then label="Playback protection error"
+        end if
+        if validNumber(info.errcode) and info.errcode<>0 then code=info.errcode
+    end if
+    if validNumber(code) and code<>0 then label+=" ("+code.toStr()+")"
+    return label
+end function
+
 sub failedChoice(reason="Could not play" as string)
     stopIntro()
     m.startTimeout.control="stop"
     m.checkAudio.control="stop"
     m.checkpoint.control="stop"
-    if reason="No playable audio"
-        rememberSource("silent")
-    else
-        rememberSource("failed")
+    ' Links can share a release ID. Keep the working release's ranking
+    ' when an alternate link for the same release fails.
+    previous=m.previousStream
+    m.previousStream=invalid
+    m.returnNote=""
+    if previous=invalid or m.streams[previous].family<>m.streams[m.streamPos].family
+        if reason="No playable audio"
+            rememberSource("silent")
+        else
+            rememberSource("failed")
+        end if
     end if
     m.rejected[m.streamPos.toStr()]=reason
+    if previous<>invalid and previous<>m.streamPos
+        ' Try the last working link exactly once. Keep the original offset
+        ' when a failed decoder resets position to zero.
+        if not m.starting and m.player.position>0 then m.retryAt=int(m.player.position)
+        m.returnNote=reason+" · Back on source "+(previous+1).toStr()
+        m.streamPos=previous
+        m.manualChoice=true
+        m.attempt=0
+        renewVideo()
+        startChoice()
+        return
+    end if
     if m.starting and not m.manualChoice and m.attempt<4
         for i=0 to m.streams.count()-1
             if m.rejected[i.toStr()]=invalid
@@ -131,8 +168,10 @@ end sub
 
 sub selectStream(index as integer)
     if index<0 or index>=m.streams.count() then return
+    m.previousStream=invalid
+    m.returnNote=""
     if not m.starting
-        if index<>m.streamPos then rememberSource("switched")
+        if index<>m.streamPos and m.selected.type<>"live" then m.previousStream=m.streamPos
         savePosition()
     end if
     if m.selected.type<>"live" and not m.starting then m.retryAt=int(m.player.position)
@@ -183,7 +222,12 @@ sub acceptChoice()
             checkIntro()
         end if
     end if
-    showControls()
+    if validLabel(m.returnNote)
+        showControls(m.returnNote)
+        m.returnNote=""
+    else
+        showControls()
+    end if
 end sub
 
 sub stopIntro()
@@ -231,9 +275,10 @@ sub introReady(event as object)
     checkIntro()
 end sub
 
-sub rememberSource(result as string)
+sub rememberSource(result as string,index=invalid as dynamic)
     if m.selected=invalid or m.selected.type="live" or m.selected.cloud<>true then return
-    pick=m.streams[m.streamPos]
+    if index=invalid then index=m.streamPos
+    pick=m.streams[index]
     if pick=invalid or not validLabel(pick.scope) or not validLabel(pick.family) then return
     nowSec=CreateObject("roDateTime").asSeconds()
     m.state.sourceHistory=sourceOutcome(m.state.sourceHistory,pick,result,nowSec)
@@ -248,6 +293,8 @@ sub playbackCheckpoint()
     if m.player.duration>0 then m.episodeDuration=m.player.duration
     sampleNow=m.player.position
     if not m.learnedChoice and sustainedPlayback(m.player.state,sampleNow-m.samplePosition,m.player.audioFormat,m.player.currentAudioTrack)
+        if m.previousStream<>invalid then rememberSource("switched",m.previousStream)
+        m.previousStream=invalid
         rememberSource("good")
         m.learnedChoice=true
     end if
@@ -381,8 +428,10 @@ sub videoState(event as object)
         m.checkpoint.control="stop"
         m.checkAudio.control="stop"
         showControls()
-    else if status = "error" or (status = "finished" and m.starting)
-        failedChoice()
+    else if status = "error"
+        failedChoice(playbackFailure(m.player.errorInfo,m.player.errorCode))
+    else if status = "finished" and m.starting
+        failedChoice("Ended during startup")
     else if status = "finished"
         savePosition(true)
         m.state.resumeAt.delete(m.selected.id)

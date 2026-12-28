@@ -13,6 +13,8 @@ grep -q '^PASS Roku weekend' build/tv-checks/catalog-test.log
 grep -q '^PASS bounded profile retries' build/tv-checks/roster-test.log
 "$tools/brs" -r Roku Roku/source/Catalog.brs Roku/components/Profiles.brs Roku/components/Navigation.brs Roku/components/Retro.brs Roku/components/Account.brs Roku/tests/ViewerFlow.brs | tee build/tv-checks/viewer-flow.log
 grep -q '^PASS profile picker' build/tv-checks/viewer-flow.log
+"$tools/brs" -r Roku Roku/source/Catalog.brs Roku/components/Playback.brs Roku/tests/StreamSwitch.brs | tee build/tv-checks/stream-switch.log
+grep -q '^PASS episode source switch' build/tv-checks/stream-switch.log
 node Roku/tests/source-flow.cjs
 build/tv-checks/weekend build/tv-checks/roku-progress.json
 "$tools/bsc" --rootDir Roku --outFile build/tv-checks/BlackBox-Roku.zip --no-project --files 'manifest' 'source/**/*' 'components/**/*' 'images/**/*' 'fonts/**/*'
