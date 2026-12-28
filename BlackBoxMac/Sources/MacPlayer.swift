@@ -476,7 +476,11 @@ struct MacPlayerScreen:View {
         metadata=request.item;loadingEpisodes=false
         external=["English","French","Japanese","Spanish","Korean","German","Portuguese","Italian","Arabic","Greek","Finnish","Polish","Swedish","Vietnamese"].enumerated().map {ExternalSubtitle(id:"fixture-\($0.offset)",lang:$0.element,url:"https://example.invalid/subtitle")}
         #else
-        controller.begin(request,resume:library.resume(request.videoID)) {seconds,duration in library.progress(videoID:request.videoID,seconds:seconds,duration:duration)}
+        let owner = library.scope
+        controller.begin(request,resume:request.startOver ? 0 : library.resume(request.videoID)) {seconds,duration in
+            guard library.scope == owner else {return}
+            library.progress(videoID:request.videoID,seconds:seconds,duration:duration)
+        }
         #endif
         installKeys();reveal()
         if let item=request.item,!request.isLive {

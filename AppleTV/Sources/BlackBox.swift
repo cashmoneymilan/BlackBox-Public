@@ -79,6 +79,8 @@ struct Browse: View {
     private struct Destination: Identifiable {
         let item: MediaItem
         var play = false
+        var video:String?
+        var restart = false
         var id: String { item.id }
     }
     @State private var detail: Destination?
@@ -101,7 +103,7 @@ struct Browse: View {
         _route = route
         _library = StateObject(wrappedValue: TVLibrary(viewer.storage, session: session, owner: viewer.owner))
     }
-    var featured:MediaItem? { library.viewer.recent.first ?? library.catalogue.first(where: { !$0.live }) }
+    var featured:MediaItem? { library.recent.first ?? library.catalogue.first(where: { !$0.live }) }
     var live:[MediaItem] { library.catalogue.filter(\.live) }
     var pins:[MediaItem] { library.viewer.saved.filter(\.live).filter { item in live.contains { $0.id == item.id } } }
     @State private var firstLoad = true
@@ -122,6 +124,7 @@ struct Browse: View {
             if viewer != .local { ProfilePictures.shared.refresh(viewer.id) }
             await runStartup()
         }
+        .task(id:ContinueWatchingPolicy.lookupKey(library.viewer.history)) { await library.loadEpisodeDetails() }
     }
 
     private var tabs: some View {
@@ -153,7 +156,7 @@ struct Browse: View {
         .fullScreenCover(item: $detail, onDismiss: {
             if let restore { focus = restore }
         }) { destination in
-            TitleView(library: library, item: destination.item, automatic: destination.play, manage: {
+            TitleView(library: library, item: destination.item, automatic: destination.play, requestedVideo:destination.video, restart:destination.restart, manage: {
                 detail = nil
                 restore = nil
                 route = "Settings"
@@ -202,12 +205,12 @@ struct Browse: View {
                 if let item = featured {
                     let shown = enriched.flatMap { $0.id == item.id ? $0 : nil } ?? item
                     Feature(item: shown) {
-                        let resume = library.viewer.recent.first?.id == item.id
+                        let resume = library.recent.first?.id == item.id
                         if library.sourceCount > 0 {
                             Button {
                                 restore = "hero"; detail = Destination(item: shown, play: true)
                             } label: {
-                                Label(resume ? "Resume" : "Play", systemImage: "play.fill")
+                                Label(resume ? (library.cards.first?.upNext == nil ? "Resume" : "Play Next Episode") : "Play", systemImage: "play.fill")
                             }.focused($focus, equals: "hero")
                         }
                         Button {
@@ -234,7 +237,7 @@ struct Browse: View {
                 } else {
                     empty("No titles available", "Check your connection or add a source.", symbol: "tv")
                 }
-                shelf("Continue Watching", library.viewer.recent, wide: true)
+                shelf("Continue Watching", library.recent, wide: true)
                 if !library.viewer.history.isEmpty || !library.viewer.saved.isEmpty {
                     shelf("For You", library.viewer.picks(library.catalogue))
                 }
@@ -256,17 +259,29 @@ struct Browse: View {
     }
 
     func tile(_ item: MediaItem, _ key: String, wide: Bool) -> some View {
-        let progress = wide ? library.viewer.history.first { $0.item.id == item.id } : nil
+        let progress = wide ? library.cards.first { $0.item.id == item.id } : nil
         return VStack(alignment: .leading, spacing: 16) {
             Button {
                 restore = key
-                detail = Destination(item: item, play: item.live || progress != nil)
+                detail = Destination(item: item, play: item.live || progress != nil,video:progress?.targetID)
             } label: {
                 PosterTile(item: item, wide: wide, progress: progress)
             }
             .buttonStyle(.card).focused($focus, equals: key)
             .accessibilityLabel(item.name)
             .contextMenu {
+                if let entry = progress {
+                    Button("Start Over",systemImage:"arrow.counterclockwise") {
+                        restore = key; detail = Destination(item:item,play:true,video:entry.targetID,restart:true)
+                    }
+                    ForEach(entry.episodeChoices) { episode in
+                        Button(episode.label) {
+                            restore = key; detail = Destination(item:item,play:true,video:episode.id)
+                        }
+                    }
+                    Button("Mark as Watched",systemImage:"checkmark") { library.markWatched(entry) }
+                    Button("Remove from Continue Watching",systemImage:"minus.circle") { library.dismissCard(entry) }
+                }
                 Button("More Info", systemImage: "info.circle") {
                     restore = key; detail = Destination(item: item)
                 }
@@ -277,6 +292,7 @@ struct Browse: View {
                 }
             }
             Text(item.name).font(.caption.weight(.semibold)).lineLimit(1).accessibilityHidden(true)
+            if let progress { Text(progress.shelfLabel).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
         }.frame(width: wide ? 404 : 220, alignment: .leading)
     }
 
@@ -364,7 +380,7 @@ struct Browse: View {
                     }.pickerStyle(.segmented).frame(width: 856)
                 }.padding(.horizontal, 96).focusSection()
                 let items = collection == "Watchlist" ? library.viewer.saved.filter { !$0.live } :
-                    (collection == "Pinned" ? pins : library.viewer.recent)
+                    (collection == "Pinned" ? pins : library.recent)
                 if items.isEmpty {
                     switch collection {
                     case "Pinned": empty("No Pinned Channels", "Hold Select on a live channel to pin it here.", symbol: "pin", go: "Live")

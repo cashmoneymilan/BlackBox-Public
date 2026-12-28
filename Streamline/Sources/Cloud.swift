@@ -90,11 +90,11 @@ enum CloudPolicy {
             let rawDuration = (state["duration"] as? NSNumber)?.doubleValue ?? 0
             guard rawDuration.isFinite, rawDuration >= 0, rawDuration < 31_536_000_000 else { return nil }
             let duration = rawDuration/1000
-            let videoID = complete ? (anchor ?? state["video_id"] as? String ?? id) : (state["video_id"] as? String ?? id)
+            let videoID = (state["video_id"] as? String) ?? (complete ? anchor : nil) ?? id
             let item = MediaItem(id:id,type:row["type"] as? String ?? "movie",name:name,poster:row["poster"] as? String)
             let components = videoID.split(separator:":")
             let label = components.count >= 3 ? "Season \(components[components.count-2]) · Episode \(components.last!)" : name
-            return WatchEntry(id:videoID,item:item,videoID:videoID,label:label,seconds:complete ? duration : offset/1000,duration:duration,updated:date(row["_mtime"] as? String) ?? .distantPast)
+            return WatchEntry(id:videoID,item:item,videoID:videoID,label:label,seconds:complete ? duration : offset/1000,duration:duration,updated:date(row["_mtime"] as? String) ?? .distantPast,markedWatched:complete ? true : nil)
         }
     }
     static func changes(entries: [WatchEntry], bookmarks: [MediaItem], remote: [[String:Any]], bookmarkChanges: [String:Bool]? = nil) -> [[String:Any]] {
@@ -115,11 +115,11 @@ enum CloudPolicy {
             if let bookmarked { row["removed"] = !bookmarked; row["temp"] = !bookmarked && (entry?.seconds ?? 0) > 0 }
             if updateProgress, let entry {
                 var state = row["state"] as? [String:Any] ?? ["timeWatched":0,"overallTimeWatched":0,"timesWatched":0,"flaggedWatched":0,"noNotif":false]
-                let complete = entry.duration > 0 && entry.seconds >= entry.duration * 0.95
+                let complete = ContinueWatchingPolicy.finished(entry)
                 state["video_id"] = entry.videoID; state["timeOffset"] = complete ? 0 : Int(entry.seconds * 1000); state["duration"] = Int(entry.duration * 1000)
                 if complete {
                     if item.type == "series" || item.type == "anime", let field = WatchedCodec.completing(entry.videoID,item:item,previous:state["watched"] as? String) { state["watched"] = field }
-                    if item.type == "movie" { state["flaggedWatched"] = 1 }
+                    if item.type == "movie" || state["watched"] == nil { state["flaggedWatched"] = 1 }
                 }
                 state["lastWatched"] = formatter.string(from:entry.updated)
                 row["state"] = state

@@ -31,6 +31,8 @@ struct TitleView: View {
         return "Play" + name
     }
     var automatic = false
+    var requestedVideo:String?
+    var restart = false
     var manage: () -> Void
     @FocusState private var selected:String?
     var body:some View {
@@ -95,7 +97,13 @@ struct TitleView: View {
             season = episodes.first { $0.id == history?.videoID }?.season ?? episodes.first?.season ?? 1
             busy = false
             selected = "play"
-            if automatic { play(firstID) }
+            if automatic {
+                if let requestedVideo { play(requestedVideo,fromStart:restart) }
+                else if let history, ContinueWatchingPolicy.finished(history), !item.live,
+                        !episodes.isEmpty, EpisodePolicy.next(in:item,after:history.videoID) == nil {
+                    notice = "You’ve finished the available episodes. Choose an episode to watch again."
+                } else { play(firstID) }
+            }
             #if DEBUG
             let page = ProcessInfo.processInfo.environment["BB_PAGE"]
             if (page == "Archer" || page == "ArcherDetail"),
@@ -118,7 +126,7 @@ struct TitleView: View {
             ScreeningView(library:library,screening:run,next:{ ep in play(ep.id) }).id(run.id)
         }
     }
-    func play(_ id:String) {
+    func play(_ id:String,fromStart:Bool = false) {
         busy = true; notice = ""
         Task {
             defer { busy = false }
@@ -131,7 +139,7 @@ struct TitleView: View {
                 return
             }
             let offset = history.flatMap { $0.videoID == id && !ContinueWatchingPolicy.finished($0) ? $0.seconds : nil } ?? 0
-            screening = Screening(item:item,video:id,sources:urls,offset:offset)
+            screening = Screening(item:item,video:id,sources:urls,offset:fromStart ? 0 : offset)
         }
     }
 }

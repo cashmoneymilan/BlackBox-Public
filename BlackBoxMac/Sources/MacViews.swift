@@ -117,6 +117,7 @@ struct MacRoot:View {
             if (ProcessInfo.processInfo.arguments.contains("--controls-demo") || ProcessInfo.processInfo.arguments.contains("--skip-demo") || ProcessInfo.processInfo.arguments.contains("--skip-auto-demo")),let url=Bundle.main.url(forResource:"Demo",withExtension:"mkv") {playback.play(PlaybackRequest(title:"Public playback verification",videoID:"mac-test",streams:[],localURL:url))}
             #endif
         }
+        .task(id:ContinueWatchingPolicy.lookupKey(library.history)) {await library.loadEpisodeDetails()}
         .task(id:HomeFeedPolicy.key(history:library.history,bookmarks:library.bookmarks,revision:homeTaste.revision)) {await HomeFeedStore.shared.load(library)}
         .onChange(of:page) {_,_ in navigation.settingsPresented=false}
         .onChange(of:navigation.pageRequest) {_,request in if let request {page=request.page;navigation.settingsPresented=false}}
@@ -368,6 +369,9 @@ private struct MacEditorialShelf:View {
 // Resume cards: the episode's own still (Cinemeta stills follow imdb:season:episode),
 // time left, and finished series kept as an Up Next card.
 private struct MacResumeCard:View {
+    @EnvironmentObject var library:MediaLibrary
+    @State private var issue:String?
+    @State private var starting=false
     let entry:WatchEntry
     /// nil fills the grid column (Library); Home's shelf uses fixed 300 pt cards.
     var width:CGFloat?=300
@@ -397,12 +401,27 @@ private struct MacResumeCard:View {
                 .clipShape(RoundedRectangle(cornerRadius:14))
             Text(entry.item.name).font(.system(size:14,weight:.semibold)).lineLimit(1).padding(.top,9)
             HStack {
-                Text(finished ? "After "+entry.label : entry.label).lineLimit(1)
+                Text(entry.shelfLabel).lineLimit(1)
                 Spacer(minLength:6)
                 if let timeLeft {Text(timeLeft)}
             }.font(.system(size:12)).foregroundStyle(.white.opacity(0.55)).padding(.top,2)
         }.frame(width:width).frame(maxWidth:width == nil ? .infinity : nil,alignment:.leading).contentShape(Rectangle())
-        .accessibilityElement(children:.ignore).accessibilityLabel(entry.item.name+", "+(finished ? "up next" : entry.label+(timeLeft.map {", "+$0} ?? "")))
+        .overlay { if starting { ProgressView() } }
+        .contextMenu {
+            library.cardMenu(entry) { episode, restart in
+                guard !starting else {return}
+                starting=true
+                Task {
+                    defer {starting=false}
+                    do { DesktopPlayback.shared.play(try await library.playCard(entry,episode:episode,startOver:restart)) }
+                    catch {issue=error.localizedDescription}
+                }
+            }
+        }
+        .alert("Playback Unavailable",isPresented:Binding(get:{issue != nil},set:{if !$0 {issue=nil}})) {
+            Button("OK") {}
+        } message:{Text(issue ?? "")}
+        .accessibilityElement(children:.ignore).accessibilityLabel(entry.item.name+", "+entry.shelfLabel+(timeLeft.map {", "+$0} ?? ""))
     }
 }
 private struct MacContinueShelf:View {
@@ -416,9 +435,7 @@ private struct MacContinueShelf:View {
             ScrollView(.horizontal) {
                 LazyHStack(alignment:.top,spacing:16) {
                     ForEach(entries) {entry in
-                        // A finished episode opens the show without a preferred episode,
-                        // so the detail page resolves and offers the next one.
-                        NavigationLink {MacDetail(item:entry.item,preferredVideo:ContinueWatchingPolicy.finished(entry) ? nil : entry.videoID)} label: {MacResumeCard(entry:entry)}
+                        NavigationLink {MacDetail(item:entry.item,preferredVideo:entry.targetID)} label: {MacResumeCard(entry:entry)}
                             .buttonStyle(.plain).id(entry.id)
                     }
                 }.scrollTargetLayout()
@@ -1012,7 +1029,7 @@ struct MacLibrary:View {
                 MacSectionHeader(title:"In Progress",trailing:inProgress.count>8 ? AnyView(Button(allInProgress ? "Show Less" : "Show All \(inProgress.count)") {withAnimation(.easeOut(duration:0.2)) {allInProgress.toggle()}}.buttonStyle(.plain).font(.system(size:13,weight:.medium)).foregroundStyle(Theme.accentSoft)) : nil)
                 LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:18,alignment:.top),count:4),alignment:.leading,spacing:22) {
                     ForEach(inProgress.prefix(allInProgress ? 48 : 8)) {entry in
-                        NavigationLink {MacDetail(item:entry.item,preferredVideo:ContinueWatchingPolicy.finished(entry) ? nil : entry.videoID)} label: {MacResumeCard(entry:entry,width:nil)}.buttonStyle(.plain)
+                        NavigationLink {MacDetail(item:entry.item,preferredVideo:entry.targetID)} label: {MacResumeCard(entry:entry,width:nil)}.buttonStyle(.plain)
                     }
                 }
             }
@@ -1489,7 +1506,7 @@ struct MacChatGPTSettings:View {
 }
 extension MediaLibrary {
     // Mac resume shelves keep a finished series as an Up Next card.
-    var upNext:[WatchEntry] {ContinueWatchingPolicy.entriesWithUpNext(history)}
+    var upNext:[WatchEntry] {continueWatching}
     /// Every title with real viewing, most recent first, one card per show.
     var watchedTitles:[MediaItem] {
         var seen=Set<String>()

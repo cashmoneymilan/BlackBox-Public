@@ -14,6 +14,7 @@ private struct LibraryState: Codable {
     var bookmarks: [MediaItem] = []
     var edits: [String:Bool] = [:]
     var pending: Set<String> = []
+    var hidden: [String:Date]?
 }
 
 private struct LinkedAccount: Codable {
@@ -57,7 +58,65 @@ private struct LinkedAccount: Codable {
         return !manifest.isEmpty || addons.contains { $0.manifest.resources?.contains(where: {$0.name == "stream"}) == true }
     }
     var catalogs: [CatalogChoice] { addons.flatMap { addon in (addon.manifest.catalogs ?? []).filter {$0.required.isEmpty || $0.required == ["genre"] && $0.extra?.first(where:{$0.name == "genre"})?.options?.isEmpty == false}.map { CatalogChoice(addon:addon,catalog:$0) } } }
-    var continueWatching: [WatchEntry] { ContinueWatchingPolicy.entries(history) }
+    @Published private(set) var shelfDetails:[String:MediaItem] = [:]
+    @Published private var removed:[String:Date] = [:]
+    var continueWatching: [WatchEntry] {
+        ContinueWatchingPolicy.shelf(history,hidden:removed,details:shelfDetails)
+    }
+    func loadEpisodeDetails() async {
+        let epoch = generation
+        let items = ContinueWatchingPolicy.seriesForLookup(history)
+        for item in items {
+            guard !Task.isCancelled, epoch == generation else {return}
+            guard shelfDetails[item.id] == nil else {continue}
+            if let data = try? await metadata(item), data.id == item.id, data.videos?.isEmpty == false,
+               epoch == generation, !Task.isCancelled { shelfDetails[item.id] = data }
+        }
+    }
+    func dismissCard(_ entry: WatchEntry) {
+        removed[entry.item.id] = entry.updated
+        save()
+    }
+    func markWatched(_ card: WatchEntry) {
+        removed[card.item.id] = nil
+        let id = card.targetID
+        let duration = history.first(where:{$0.id == id})?.duration ?? 0
+        let entry = WatchEntry(id:id,item:card.item,videoID:id,label:card.upNext?.label ?? card.label,
+                               seconds:duration,duration:duration,updated:Date(),markedWatched:true)
+        history.removeAll { $0.id == id }
+        history.insert(entry,at:0)
+        if account != nil && !entry.item.id.hasPrefix("local:") { dirty.insert(id) }
+        save()
+        Task { await flushSync() }
+    }
+    func playCard(_ card:WatchEntry, episode:Episode? = nil, startOver:Bool = false) async throws -> PlaybackRequest {
+        let epoch = generation
+        let video = episode?.id ?? card.targetID
+        let label = episode?.label ?? card.upNext?.label ?? card.label
+        let item = card.item
+        let file = DownloadStore.shared.ready(video).flatMap { DownloadStore.shared.localURL($0) }
+        var candidates:[MediaStream] = []
+        if file == nil {
+            candidates = StreamPolicy.candidates(try await streams(item,videoID:video))
+            guard !candidates.isEmpty else { throw AppFailure(message:"No playable source. Open this title to choose a source or check Settings.") }
+        }
+        guard generation == epoch, !Task.isCancelled else { throw CancellationError() }
+        remember(item,videoID:video,label:label)
+        return PlaybackRequest(title:label,videoID:video,streams:candidates,localURL:file,item:item,startOver:startOver)
+    }
+    @ViewBuilder func cardMenu(_ entry:WatchEntry, play:@escaping (Episode?,Bool)->Void) -> some View {
+        Button("Start Over",systemImage:"arrow.counterclockwise") { play(nil,true) }
+        if !entry.episodeChoices.isEmpty {
+            Menu("Choose Episode",systemImage:"list.bullet") {
+                ForEach(entry.episodeChoices) { episode in
+                    Button(episode.label) { play(episode,false) }
+                }
+            }
+        }
+        Button("Mark as Watched",systemImage:"checkmark") { self.markWatched(entry) }
+        Button("Remove from Continue Watching",systemImage:"minus.circle") { self.dismissCard(entry) }
+    }
+
     var autoplayNext: Bool { UserDefaults.standard.object(forKey:"streamline.autoplayNext") as? Bool ?? true }
 
     init(defaults:UserDefaults = .standard, vault:LibraryVault = .device,
@@ -110,6 +169,8 @@ private struct LinkedAccount: Codable {
             try? JSONDecoder().decode(LibraryState.self,from:$0)
         } ?? LibraryState()
         history = state.history
+        shelfDetails = [:]
+        removed = state.hidden ?? [:]
         bookmarks = state.bookmarks
         bookmarkChanges = state.edits
         dirty = state.pending
@@ -348,6 +409,8 @@ private struct LinkedAccount: Codable {
     }
     func progress(videoID: String, seconds: Double, duration: Double) {
         guard let index = history.firstIndex(where: { $0.id == videoID }), seconds > 0 else { return }
+        removed[history[index].item.id] = nil
+        history[index].markedWatched = nil
         history[index].seconds = seconds; history[index].duration = duration; history[index].updated = Date()
         if account != nil && !history[index].item.id.hasPrefix("local:") { dirty.insert(videoID) }; history.sort { $0.updated > $1.updated }
         save()
@@ -369,14 +432,14 @@ private struct LinkedAccount: Codable {
         if history.count != before { save() }
     }
     func resume(_ videoID: String) -> Double {
-        guard let entry = history.first(where: { $0.id == videoID }), entry.duration == 0 || entry.seconds < entry.duration * 0.95 else { return 0 }
+        guard let entry = history.first(where: { $0.id == videoID }), !ContinueWatchingPolicy.finished(entry) else { return 0 }
         return entry.seconds
     }
     private func save() {
         let retained = history.enumerated().compactMap { i,entry in
             i < 60 || dirty.contains(entry.id) ? entry : nil
         }
-        let state = LibraryState(history:retained, bookmarks:bookmarks, edits:bookmarkChanges, pending:dirty)
+        let state = LibraryState(history:retained, bookmarks:bookmarks, edits:bookmarkChanges, pending:dirty,hidden:removed)
         if let data = try? JSONEncoder().encode(state) { defaults.set(data,forKey:storageKey) }
     }
 }

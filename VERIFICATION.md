@@ -2,6 +2,10 @@
 
 The latest checks are listed first. The platform table records the initial preview on 24 December 2026.
 
+## 2.0 Apple handoff
+
+Mac, iOS and tvOS Debug targets built. Offline behavior tests resumed the Roku checkpoint at 15:30 on Apple, removed a card without erasing progress, restored it on fresh playback despite clock skew, advanced from Archer S10E4 to E5 and omitted an unavailable E6. Apple TV tested its separate viewer model with the same completion and finale. Real remote input and real account writes remain pending.
+
 ## 2.0 account separation
 
 The Mac and iOS simulator Debug builds compiled. The Apple regression suite, Mac layout cases and picture service tests passed. The account suite runs the shared library and Stremio client against isolated preferences, an in-memory vault and a closed test transport. Archer S10E4 cleared on sign-out and stayed absent on a second account after reopening. A renewed token restored the right owner. Remote unsave preserved playback. Offline edits survived a restart, uploaded once to their owner, and a delayed library response could not replace the next account. A verified old session recovered its pending edits. Downloads remain device-local. Real Keychain migration and switching accounts on a physical device still require verification.

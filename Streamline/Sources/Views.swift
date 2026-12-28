@@ -92,6 +92,7 @@ struct RootView: View {
         .modifier(BBTabStyle())
         .sideColumn()
         .sheet(isPresented:$detailDemo) {NavigationStack {DetailView(item:MediaItem(id:"tt1486217",type:"series",name:"Archer"))}}
+        .task(id:ContinueWatchingPolicy.lookupKey(library.history)) {await library.loadEpisodeDetails()}
         .task(id:HomeFeedPolicy.key(history:library.history,bookmarks:library.bookmarks,revision:homeTaste.revision)) {await HomeFeedStore.shared.load(library)}
         .onChange(of:library.scope) { _,_ in liveEmbed.close() }
         .onChange(of:scenePhase) { _, phase in
@@ -230,22 +231,46 @@ struct ContinueShelf: View {
     private var even:CGFloat {max(side.leading,side.trailing)}
     private var layout:BBLayout {BBLayout(regular:horizontalSizeClass == .regular,side:side)}
     @EnvironmentObject var library:MediaLibrary
+    @State private var playback:PlaybackRequest?
+    @State private var playbackIssue:String?
+    @State private var pending:String?
     var body: some View {
         VStack(alignment:.leading,spacing:14) {
             Text("Continue Watching").font(.title2.bold()).pageInset(layout)
             ScrollView(.horizontal) { HStack(spacing:layout.gridGutter) { ForEach(library.continueWatching.prefix(12)) { entry in
-                NavigationLink { DetailView(item:entry.item,preferredVideo:entry.videoID) } label: {
+                NavigationLink { DetailView(item:entry.item,preferredVideo:entry.targetID) } label: {
                     ZStack(alignment:.bottomLeading) {
                         Artwork(item:entry.item,wide:true,title:"")
                         LinearGradient(colors:[.clear,.black.opacity(0.9)],startPoint:.center,endPoint:.bottom)
                         VStack(alignment:.leading,spacing:8) {
                             Text(entry.item.name).font(.headline).lineLimit(1)
-                            HStack(spacing:8) { Image(systemName:"play.fill"); ProgressView(value:entry.seconds,total:max(entry.duration,1)).tint(.white).frame(width:42); Text(entry.label).lineLimit(1) }.font(.caption).foregroundStyle(.white.opacity(0.8))
+                            HStack(spacing:8) {
+                                if pending == entry.id { ProgressView() } else { Image(systemName:"play.fill") }
+                                if entry.upNext == nil && entry.duration > 0 {
+                                    ProgressView(value:min(entry.seconds,entry.duration),total:entry.duration).tint(.white).frame(width:42)
+                                }
+                                Text(entry.shelfLabel).lineLimit(1)
+                            }.font(.caption).foregroundStyle(.white.opacity(0.8))
                         }.padding(14)
                     }.frame(width:layout.resumeWidth,height:layout.resumeHeight).clipShape(RoundedRectangle(cornerRadius:13))
-                }.buttonStyle(.plain)
+                }.buttonStyle(.plain).disabled(pending != nil)
+                .contextMenu {
+                    library.cardMenu(entry) { episode, restart in
+                        guard pending == nil else {return}
+                        pending = entry.id
+                        Task {
+                            defer { pending = nil }
+                            do { playback = try await library.playCard(entry,episode:episode,startOver:restart) }
+                            catch { playbackIssue = error.localizedDescription }
+                        }
+                    }
+                }
             } }.pageInset(layout) }.scrollIndicators(.hidden)
         }
+        .fullScreenCover(item:$playback) { PlayerScreen(request:$0) }
+        .alert("Playback Unavailable",isPresented:Binding(get:{playbackIssue != nil},set:{if !$0 {playbackIssue=nil}})) {
+            Button("OK") {}
+        } message:{Text(playbackIssue ?? "")}
     }
 }
 struct StatusScrim: View {

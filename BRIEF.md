@@ -4,7 +4,7 @@
 Keep weekend matches in view on Mac and make a show easy to pick up on another screen. Preserve accounts, signing identities, downloads and the [Retro interface](DESIGN.md).
 
 ## Status
-[2.0 acceptance record](RELEASE-2.md). The shared Mac and mobile library now isolates accounts and offline edits. Account regression tests and unsigned Mac and iOS simulator builds passed. Production installs are unchanged. Continue Watching after credits still differs by platform.
+[2.0 acceptance record](RELEASE-2.md). The shared Mac and mobile library now isolates accounts and offline edits. Account regression tests and unsigned Mac and iOS simulator builds passed. Production installs are unchanged. Apple clients now resolve released episodes on Continue Watching and provide card controls. Device checks are pending.
 
 Roku 1.0.20 and Apple TV build 44 are installed. The private picture service accepted both linked Roku viewers. The physical Roku and isolated Swift client exchanged test portraits both ways. Living Room was asleep after installation, so its live picker check is pending. Phone, tablet and Mac builds compiled with sync. Android TV is deferred.
 

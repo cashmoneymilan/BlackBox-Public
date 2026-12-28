@@ -1,5 +1,9 @@
 # BlackBox TV
 
+## 2.0 continuity
+
+The local [Duo](build/weekend/iPhone%20Duo-home.png), [Mac](build/weekend/mac-home.png) and [Apple TV](build/weekend/tv-Home.png) Home captures show the same hierarchy with different navigation. Keep the Duo rail clear, preserve desktop sidebar alignment and use the existing tvOS card lift. Put the next episode or remaining time on the landscape card. Put restart, episode choice, watched and remove actions in the existing platform context menu. Reserve a progress bar for actual playback and leave absent or future episodes out of the shelf.
+
 ## Apple TV
 
 For a household watching matches and continuing shows, lead with one playback action. The [tvOS Home screen](https://support.apple.com/guide/tv/welcome/tvos) showed the focused tile lifting above its row, and the stock Settings app showed one large identity on the left and system actions on the right. Both were inspected in the Apple TV 4K simulator. The [Apple TV app sidebar](https://support.apple.com/guide/tv/navigate-the-apple-tv-app-atvb59b423ba/27/tvos/27) informed the destinations. A remote test showed the sidebar retained focus, so use native top tabs and land on the title action.

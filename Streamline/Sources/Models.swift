@@ -101,6 +101,7 @@ struct PlaybackRequest: Identifiable {
     var item: MediaItem?
     // Channel variants are metadata only; resolved signed URLs are never persisted here.
     var liveItems: [MediaItem] = []
+    var startOver = false
     var isLive: Bool { localURL == nil && (item?.behaviorHints?.isLive == true || ["tv","channel"].contains(item?.type ?? "")) }
 }
 struct WatchEntry: Codable, Identifiable {
@@ -111,6 +112,7 @@ struct WatchEntry: Codable, Identifiable {
     var seconds: Double
     var duration: Double
     var updated: Date
+    var markedWatched: Bool?
 }
 enum ContinueWatchingPolicy {
     static func entries(_ history: [WatchEntry]) -> [WatchEntry] {
@@ -118,21 +120,61 @@ enum ContinueWatchingPolicy {
         // Select the most recently watched episode before checking completion,
         // otherwise an older unfinished episode reappears after finishing a show.
         return history.sorted { $0.updated > $1.updated }.filter { entry in
-            guard !entry.item.id.hasPrefix("local:"), entry.seconds > 0,
+            guard !entry.item.id.hasPrefix("local:"), entry.seconds > 0 || entry.markedWatched == true,
                   seen.insert(entry.item.type + ":" + entry.item.id).inserted else { return false }
-            return entry.duration <= 0 || entry.seconds < entry.duration * 0.95
+            return !finished(entry)
         }
     }
-    static func finished(_ entry: WatchEntry) -> Bool { entry.duration > 0 && entry.seconds >= entry.duration * 0.95 }
+    static func finished(_ entry: WatchEntry) -> Bool { entry.markedWatched == true || (entry.duration > 0 && entry.seconds >= entry.duration * 0.95) }
     // Keeps a series visible after its latest episode is finished, so its
     // card can offer the following episode. Finished movies still leave.
     static func entriesWithUpNext(_ history: [WatchEntry]) -> [WatchEntry] {
         var seen = Set<String>()
         return history.sorted { $0.updated > $1.updated }.filter { entry in
-            guard !entry.item.id.hasPrefix("local:"), entry.seconds > 0,
+            guard !entry.item.id.hasPrefix("local:"), entry.seconds > 0 || entry.markedWatched == true,
                   seen.insert(entry.item.type + ":" + entry.item.id).inserted else { return false }
             return !finished(entry) || ["series","anime"].contains(entry.item.type)
         }
+    }
+}
+extension WatchEntry {
+    var upNext: Episode? {
+        guard ContinueWatchingPolicy.finished(self) else { return nil }
+        return EpisodePolicy.next(in:item,after:videoID)
+    }
+    var targetID: String { upNext?.id ?? videoID }
+    var shelfLabel: String {
+        if let next = upNext { return "Up next · S\(next.season ?? 1) E\(next.episode ?? 1)" }
+        if let current = item.videos?.first(where: { $0.id == videoID }) { return current.label }
+        return label
+    }
+    var episodeChoices: [Episode] {
+        let list = EpisodePolicy.available(in:item)
+        guard let index = list.firstIndex(where: { $0.id == targetID }) else { return [] }
+        return Array(list[max(0,index-2)..<min(list.count,index+4)])
+    }
+}
+
+extension ContinueWatchingPolicy {
+    // Only offer Up Next if we have resolved the specific released episode.
+    // A completed series must never default to replaying the last episode.
+    static func shelf(_ history:[WatchEntry], hidden:[String:Date] = [:], details:[String:MediaItem] = [:]) -> [WatchEntry] {
+        entriesWithUpNext(history).compactMap { entry in
+            if let dismissed = hidden[entry.item.id], entry.updated <= dismissed { return nil }
+            var card = entry
+            if let enriched = details[card.item.id], enriched.videos?.isEmpty == false { card.item = enriched }
+            if finished(card) && card.upNext == nil { return nil }
+            return card
+        }
+    }
+
+    static func seriesForLookup(_ history:[WatchEntry]) -> [MediaItem] {
+        Array(entriesWithUpNext(history).filter {
+            $0.item.type == "series" || $0.item.type == "anime"
+        }.prefix(24).map(\.item))
+    }
+    static func lookupKey(_ history:[WatchEntry]) -> [String] {
+        entriesWithUpNext(history).prefix(24).map { $0.videoID + (finished($0) ? ":done" : "") }
     }
 }
 enum PlayerOrientationPolicy {
@@ -358,7 +400,12 @@ struct SubtitlesResponse: Decodable { let subtitles: [ExternalSubtitle] }
 
 enum EpisodePolicy {
     static func next(in item: MediaItem, after id: String, now: Date = Date()) -> Episode? {
-        let episodes = (item.videos ?? []).filter {
+        let episodes = available(in:item,now:now)
+        guard let index = episodes.firstIndex(where: {$0.id == id}) else { return nil }
+        return episodes[safe: index + 1]
+    }
+    static func available(in item:MediaItem,now:Date = Date()) -> [Episode] {
+        (item.videos ?? []).filter {
             guard ($0.season ?? 1) > 0 else { return false }
             if let released = $0.released {
                 let fractional = ISO8601DateFormatter(); fractional.formatOptions = [.withInternetDateTime,.withFractionalSeconds]
@@ -366,8 +413,6 @@ enum EpisodePolicy {
             }
             return true
         }.sorted { ($0.season ?? 1, $0.episode ?? 0) < ($1.season ?? 1, $1.episode ?? 0) }
-        guard let index = episodes.firstIndex(where: {$0.id == id}) else { return nil }
-        return episodes[safe: index + 1]
     }
 }
 extension Array { subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil } }

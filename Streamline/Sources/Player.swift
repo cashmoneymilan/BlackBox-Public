@@ -1440,7 +1440,11 @@ struct PlayerScreen: View {
             controller.begin(value,resume:library.resume(value.videoID),progress:{_,_ in}); return
         }
         #endif
-        controller.begin(value,resume:value.isLive ? 0 : library.resume(value.videoID)) { [library] seconds,duration in library.progress(videoID:value.videoID,seconds:seconds,duration:duration) }
+        let owner = library.scope
+        controller.begin(value,resume:value.isLive || value.startOver ? 0 : library.resume(value.videoID)) { [library] seconds,duration in
+            guard library.scope == owner else {return}
+            library.progress(videoID:value.videoID,seconds:seconds,duration:duration)
+        }
     }
     private func loadSubtitles() async {
         externalSubtitles = []

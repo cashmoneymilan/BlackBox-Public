@@ -52,7 +52,12 @@ struct Viewer: Codable {
     var hidden = Set<String>()
     var pending = Set<String>()
     var edits = [String:Bool]()
-    var recent: [MediaItem] { ContinueWatchingPolicy.entries(history).map(\.item) }
+    var removed: [String:Date]?
+    var recent: [MediaItem] { ContinueWatchingPolicy.shelf(history,hidden:removed ?? [:]).map(\.item) }
+    mutating func dismiss(_ entry:WatchEntry) {
+        if removed == nil { removed = [:] }
+        removed?[entry.item.id] = entry.updated
+    }
     mutating func merge(_ rows: [[String:Any]]) {
         for entry in CloudPolicy.entries(rows) {
             if let local = history.first(where: { $0.item.id == entry.item.id }), local.updated > entry.updated { continue }
@@ -101,6 +106,33 @@ struct Viewer: Codable {
     private var revision = 0
     @Published var catalogue = [MediaItem]()
     @Published var viewer: Viewer
+    @Published var details: [String:MediaItem] = [:]
+    var cards:[WatchEntry] {
+        ContinueWatchingPolicy.shelf(viewer.history,hidden:viewer.removed ?? [:],details:details)
+    }
+    var recent:[MediaItem] { cards.map(\.item) }
+    func loadEpisodeDetails() async {
+        for item in ContinueWatchingPolicy.seriesForLookup(viewer.history) {
+            guard !Task.isCancelled else {return}
+            guard details[item.id] == nil else {continue}
+            let result = await enriched(item)
+            guard !Task.isCancelled else {return}
+            if result.id == item.id, result.videos?.isEmpty == false {details[item.id] = result}
+        }
+    }
+    func dismissCard(_ entry:WatchEntry) { viewer.dismiss(entry); persist() }
+    func markWatched(_ entry:WatchEntry) {
+        viewer.removed?[entry.item.id] = nil
+        let duration = entry.upNext == nil ? entry.duration : 0
+        let mark = WatchEntry(id:entry.targetID,item:summary(entry.item),videoID:entry.targetID,
+                              label:entry.upNext?.label ?? entry.label,seconds:duration,duration:duration,
+                              updated:Date(),markedWatched:true)
+        viewer.history.removeAll { $0.item.id == entry.item.id }
+        viewer.history.insert(mark,at:0)
+        if connected && !entry.item.fromFeed { viewer.pending.insert(entry.item.id) }
+        persist()
+        Task { await flush() }
+    }
     @Published var notice = ""
     @Published var busy = false
     // A saved credential lets us queue offline edits, but only a round trip
@@ -286,6 +318,8 @@ struct Viewer: Codable {
     }
     func progress(_ item:MediaItem, id:String, seconds:Double, duration:Double) {
         guard !item.live, seconds.isFinite, seconds > 0, duration.isFinite, duration > 0 else { return }
+        viewer.removed?[item.id] = nil
+        if item.videos?.isEmpty == false && details[item.id] == nil { details[item.id] = item }
         let entry = WatchEntry(id:id,item:summary(item),videoID:id,label:item.name,seconds:seconds,duration:duration,updated:Date())
         viewer.history.removeAll { $0.item.id == item.id }
         viewer.history.insert(entry,at:0)
@@ -303,7 +337,12 @@ struct Viewer: Codable {
             let edits = viewer.edits
             guard !entries.isEmpty || !edits.isEmpty else { return }
             do {
-                try await cloud.save(key:key,entries:entries,bookmarks:viewer.saved.filter { edits[$0.id] == true },bookmarkChanges:edits)
+                let payload = entries.map { entry -> WatchEntry in
+                    var enriched = entry
+                    if let detail = details[entry.item.id] { enriched.item = detail }
+                    return enriched
+                }
+                try await cloud.save(key:key,entries:payload,bookmarks:viewer.saved.filter { edits[$0.id] == true },bookmarkChanges:edits)
                 guard key == token else { return }
                 for e in entries where viewer.history.contains(where: { $0.item.id == e.item.id && $0.updated == e.updated }) { viewer.pending.remove(e.item.id) }
                 for (id,value) in edits where viewer.edits[id] == value { viewer.edits[id] = nil }

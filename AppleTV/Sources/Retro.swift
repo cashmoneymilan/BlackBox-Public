@@ -145,7 +145,7 @@ struct PosterTile: View {
                 }
             }
             .overlay(alignment: .bottom) {
-                if let progress, progress.duration > 0 {
+                if let progress, progress.duration > 0, progress.upNext == nil {
                     ProgressView(value: min(1, max(0, progress.seconds / progress.duration)))
                         .progressViewStyle(.linear).tint(.white).padding(16)
                         .background(LinearGradient(colors: [.clear, .black.opacity(0.78)],

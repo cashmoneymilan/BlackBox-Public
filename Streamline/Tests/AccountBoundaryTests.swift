@@ -140,5 +140,27 @@ private final class Fixture: URLProtocol {
         try await migrated.acceptLinkedAccount(token:"B4",email:"Stremio account")
         precondition(migrated.history.isEmpty && Fixture.writes==["A","A"])
         print("PASS 5 · verified legacy session recovers pending progress once")
+        let shelf = fresh()
+        try await shelf.acceptLinkedAccount(token:"A5",email:"Stremio account")
+        var archer = series
+        archer.videos = [Episode(id:ep,season:10,episode:4),
+            Episode(id:"tt1486217:10:5",season:10,episode:5),
+            Episode(id:"tt1486217:10:6",season:10,episode:6,released:"2099-01-01T00:00:00Z")]
+        shelf.remember(archer,videoID:ep,label:"S10 E4")
+        let current = shelf.continueWatching[0]
+        precondition(current.targetID == ep && current.episodeChoices.count == 2)
+        shelf.dismissCard(current)
+        let after = fresh()
+        precondition(after.continueWatching.isEmpty && after.resume(ep)==960)
+        after.progress(videoID:ep,seconds:1000,duration:1500)
+        precondition(after.continueWatching.first?.targetID == ep)
+        after.markWatched(after.continueWatching[0])
+        await after.flushSync()
+        let card = after.continueWatching[0]
+        precondition(card.targetID=="tt1486217:10:5" && card.shelfLabel=="Up next · S10 E5")
+        after.markWatched(card)
+        await after.flushSync()
+        precondition(after.continueWatching.isEmpty && after.resume(card.targetID)==0)
+        print("PASS 6 · dismiss, resume, mark watched, queued S10E5 and no unaired S10E6")
     }
 }

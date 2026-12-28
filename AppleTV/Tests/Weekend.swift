@@ -53,6 +53,22 @@ import Foundation
         precondition(series.videos?.first?.episode == 4)
         precondition(EpisodePolicy.next(in:series,after:"feed:tt1486217:10:4")?.episode == 5)
         precondition(EpisodePolicy.next(in:series,after:"feed:tt1486217:10:5") == nil)
+        let archer = MediaItem(id:"tt1486217",type:"series",name:"Archer",videos:[
+            Episode(id:"tt1486217:10:4",season:10,episode:4),Episode(id:"tt1486217:10:5",season:10,episode:5)])
+        var handoff=Viewer()
+        var finished:[String:Any] = ["_id":archer.id,"name":archer.name,"type":archer.type,
+            "_mtime":"2026-12-25T10:00:00.345Z","state":["video_id":"tt1486217:10:4","timeOffset":0,"duration":1500000,"flaggedWatched":1]]
+        handoff.merge([finished])
+        precondition(handoff.recent.isEmpty)
+        let next = ContinueWatchingPolicy.shelf(handoff.history,details:[archer.id:archer])
+        precondition(next.first?.targetID=="tt1486217:10:5")
+        handoff.dismiss(next[0])
+        let reopened=try JSONDecoder().decode(Viewer.self,from:JSONEncoder().encode(handoff))
+        precondition(ContinueWatchingPolicy.shelf(reopened.history,hidden:reopened.removed ?? [:],details:[archer.id:archer]).isEmpty)
+        finished["state"]=["video_id":"tt1486217:10:5","timeOffset":0,"duration":1500000,"flaggedWatched":1]
+        handoff.merge([finished])
+        precondition(ContinueWatchingPolicy.shelf(handoff.history,details:[archer.id:archer]).isEmpty)
+        print("PASS TV cross-device completion, resolved next episode, removal and last available episode")
         let archive:[String:Any] = ["_id":"tt1486217","type":"series","name":"Archer","removed":false,
             "_mtime":"2026-12-01T12:30:00.000Z",
             "state":["video_id":"tt1486217:10:4","timeOffset":540000,"duration":1200000]]
