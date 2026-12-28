@@ -2,6 +2,14 @@
 
 The latest checks are listed first. The platform table records the initial preview on 24 December 2026.
 
+## Account switching and episode handoff
+
+An isolated Swift run exercised the shared Mac and mobile library, the Apple TV viewer model and the shelf selection policies. It used in-memory account credentials, a test preferences suite and simulated Stremio responses. No real accounts, app installations or remote data changed. These findings are open.
+
+- **Account separation.** Load Archer S10E4 at 15:30 of 25:00 and save the show on account A. Sign out, link account B with an empty library, then recreate the library and restore the connection. Both the resume card and watchlist item stayed visible to B. Verify B sees neither, A recovers both, offline edits remain with their owner and downloaded files survive.
+- **Watchlist removal.** Refresh with the same record marked removed. Apple TV dropped it. Mac and mobile kept the bookmark. Retest with and without an unsent local edit.
+- **Continue Watching.** Send a newer completion for the episode. The Mac kept the series available for Up Next. The iPhone, iPad and Apple TV shelf policies dropped it. Verify that the next available episode appears across clients, a series finale clears, and a late offline update cannot rewind a newer session.
+
 ## Roku 1.0.20 and Apple TV 44
 
 - Verified the private service rejected a catalogue-only credential and extra data. Tested concurrent saves, stale offline edits, missing records and resets. A dedicated QA identity exchanged choices from Swift to physical Roku and back through the production endpoint. The household choices were not changed by the test.
