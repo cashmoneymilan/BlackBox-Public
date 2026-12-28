@@ -1,7 +1,7 @@
 import SwiftUI
 import CryptoKit
 
-// Only the picture ID is stored, scoped to a viewer on this device.
+// No viewer or account details are included in the gallery feed.
 struct PictureCatalogue: Decodable {
     struct Art: Decodable {
         let file: String?
@@ -29,6 +29,7 @@ struct PictureCatalogue: Decodable {
     var collections: [Title]
     var feed: URL?
     var access: String?
+    var syncToken: String?
 
     static func allowed(_ url: URL?) -> Bool {
         url?.absoluteString.hasPrefix("https://static.tvmaze.com/uploads/images/") == true
@@ -72,10 +73,113 @@ struct PictureCatalogue: Decodable {
     }
 }
 
+struct PictureVersion: Codable, Equatable {
+    let revision: Int
+    let picture: String
+}
+
+// Serialise writes per viewer. An offline edit only applies to the version it was based on.
+@MainActor final class PictureSync {
+    private let defaults: UserDefaults
+    private let session: URLSession
+    private var inFlight = Set<String>()
+
+    init(defaults: UserDefaults = .standard, session: URLSession = .shared) {
+        self.defaults = defaults
+        self.session = session
+    }
+
+    static func identifier(_ id: String, secret: String) -> String {
+        SHA256.hash(data:Data(("picture/v1|" + secret + "|" + id).utf8))
+            .map { String(format:"%02x",$0) }.joined()
+    }
+
+    func queue(local: String, choice: String) {
+        defaults.set(choice,forKey:local)
+        defaults.set(choice.isEmpty ? "initial" : choice,forKey:local+".edit")
+    }
+
+    func reconcile(local: String, viewer: String, catalogue: PictureCatalogue) async {
+        guard let secret = catalogue.syncToken, !secret.isEmpty, !viewer.isEmpty,
+              let feed = catalogue.feed, feed.scheme == "https", feed.lastPathComponent == "catalogue",
+              inFlight.insert(local).inserted else { return }
+        defer { inFlight.remove(local) }
+        let endpoint = feed.deletingLastPathComponent().appendingPathComponent("pictures")
+        let id = Self.identifier(viewer,secret:secret)
+        let revisionKey = local + ".revision." + id
+        while true {
+            let sent = defaults.string(forKey:local+".edit")
+            let revision = defaults.integer(forKey:revisionKey)
+            var body: [String:Any] = ["viewer":id]
+            if let sent { body["picture"] = sent; body["base"] = revision }
+            var request = URLRequest(url:endpoint,timeoutInterval:8)
+            request.httpMethod = "POST"
+            request.setValue("application/json",forHTTPHeaderField:"Content-Type")
+            request.setValue("Bearer " + secret,forHTTPHeaderField:"Authorization")
+            request.httpBody = try? JSONSerialization.data(withJSONObject:body)
+            guard let (data,response) = try? await session.data(for:request),
+                  (response as? HTTPURLResponse)?.statusCode == 200,
+                  let result = try? JSONDecoder().decode(PictureVersion.self,from:data),
+                  result.revision >= revision else { return }
+            if sent != defaults.string(forKey:local+".edit") {
+                // A newer selection was made while the previous request was running.
+                defaults.set(result.revision,forKey:revisionKey)
+                continue
+            }
+            guard result.revision > 0 else { return }
+            let reset = ["initial","tone0","tone1","tone2"].contains(result.picture)
+            guard reset || catalogue.art[result.picture] != nil else { return }
+            let choice = reset ? "" : result.picture
+            if defaults.string(forKey:local) != choice {
+                defaults.set(choice,forKey:local)
+                #if os(tvOS)
+                print("BlackBox applied a new profile picture revision")
+                #endif
+            }
+            defaults.set(result.revision,forKey:revisionKey)
+            defaults.removeObject(forKey:local+".edit")
+            return
+        }
+    }
+}
+
 @MainActor final class ProfilePictures: ObservableObject {
     static let shared = ProfilePictures()
     @Published private(set) var catalogue = PictureCatalogue(art: [:], collections: [])
     var available: Bool { !catalogue.collections.isEmpty }
+    private let sync = PictureSync()
+    private var accountViewers = [String:String]()
+    var syncEnabled: Bool { catalogue.syncToken != nil && catalogue.feed?.scheme == "https" }
+
+    func link(account: String, viewer: String) {
+        guard !account.isEmpty, !viewer.isEmpty else { return }
+        accountViewers[Self.key(account)] = viewer
+        refresh(account)
+    }
+
+    func unlink(account: String) { accountViewers.removeValue(forKey:Self.key(account)) }
+
+    func refresh(_ account: String) {
+        guard syncEnabled else { return }
+        let local = Self.key(account)
+        #if os(tvOS)
+        guard account != "Home", !account.isEmpty else { return }
+        let viewer = account
+        #else
+        guard let viewer = accountViewers[local] else { return }
+        #endif
+        Task { await sync.reconcile(local:local,viewer:viewer,catalogue:catalogue) }
+    }
+
+    func choose(_ choice: String, for account: String) {
+        let local = Self.key(account)
+        if !syncEnabled || account.isEmpty {
+            UserDefaults.standard.set(choice,forKey:local)
+            return
+        }
+        sync.queue(local:local,choice:choice)
+        refresh(account)
+    }
     static func key(_ id: String) -> String {
         "blackbox.portrait." + SHA256.hash(data: Data(id.lowercased().utf8)).map { String(format:"%02x",$0) }.joined()
     }
@@ -126,15 +230,30 @@ struct PortraitImage: View {
 struct ProfilePortrait: View {
     @ObservedObject private var pictures = ProfilePictures.shared
     @AppStorage private var selected: String
+    @Environment(\.scenePhase) private var phase
+    private let viewer: String
     let size: CGFloat
     init(_ viewer: String, size: CGFloat) {
+        self.viewer = viewer
         self.size = size
         _selected = AppStorage(wrappedValue:"",ProfilePictures.key(viewer))
     }
     var body: some View {
-        if let art = pictures.catalogue.art[selected] {
-            PortraitImage(art:art,size:size).accessibilityHidden(true)
-        }
+        Color.clear.frame(width:size,height:size)
+            .overlay {
+                if let art = pictures.catalogue.art[selected] {
+                    PortraitImage(art:art,size:size)
+                }
+            }
+            .accessibilityHidden(true).allowsHitTesting(false)
+            .task(id:viewer) {
+                guard pictures.syncEnabled else { return }
+                while !Task.isCancelled {
+                    if phase != .background { pictures.refresh(viewer) }
+                    do { try await Task.sleep(for:.seconds(30)) } catch { return }
+                }
+            }
+            .onChange(of:phase) { if phase == .active { pictures.refresh(viewer) } }
     }
 }
 
@@ -144,6 +263,7 @@ struct PictureGallery: View {
     @AppStorage private var selected: String
     @State private var title: PictureCatalogue.Title?
     @State private var actor: PictureCatalogue.Character?
+    private let viewer: String
     private let watched: [String]
     #if os(tvOS)
     @FocusState private var focus: String?
@@ -154,6 +274,7 @@ struct PictureGallery: View {
     private let gap: CGFloat = 16
     #endif
     init(viewer: String, history: [WatchEntry]) {
+        self.viewer = viewer
         _selected = AppStorage(wrappedValue:"",ProfilePictures.key(viewer))
         watched = history.filter { $0.seconds >= 60 }.sorted { $0.updated > $1.updated }.map { $0.item.id }
     }
@@ -205,7 +326,7 @@ struct PictureGallery: View {
                     row {
                         ForEach(actor.looks,id:\.self) { key in
                             face(key,name:pictures.catalogue.art[key]?.label ?? actor.name) {
-                                selected = key
+                                pictures.choose(key,for:viewer)
                                 dismiss()
                             }
                         }
@@ -243,7 +364,7 @@ struct PictureGallery: View {
                         }
                     }
                     if !selected.isEmpty {
-                        Button("Reset picture") { selected = ""; dismiss() }.padding(.horizontal,gap)
+                        Button("Reset picture") { pictures.choose("",for:viewer); dismiss() }.padding(.horizontal,gap)
                     }
                 }
             }

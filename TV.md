@@ -23,7 +23,7 @@ The first viewer supplies Home, playback settings, resume position and Watchlist
 
 ### Profile pictures
 
-On **Who’s watching?**, highlight an unlocked viewer and press **✱**. In a gallery build, browse **For you** or press Down for **Browse by title**. Open a title, choose a character and preview their looks. The last tile opens the four initial styles. Press **OK** to save or **Back** to cancel. The choice stays on this Roku and follows the viewer ID if the display name changes. Use **Settings → Switch profile** to return to the picker.
+On **Who’s watching?**, highlight an unlocked viewer and press **✱**. In a gallery build, browse **For you** or press Down for **Browse by title**. Open a title, choose a character and preview their looks. The last tile opens the four initial styles. Press **OK** to save or **Back** to cancel. The picture follows the viewer ID even after a rename. In private sync builds, linked viewers share their picture with Apple TV. Unlinked profiles stay on the device. Use **Settings → Switch profile** to return to the picker.
 
 The public ZIP offers four initial styles. To add local artwork you have permission to use, put one to eight square `.jpg` or `.png` pictures with short lowercase filenames in `build/portraits/`. Run `bash scripts/verify-tv.sh` followed by `python3 scripts/roku-portraits.py`. For every personal update install `build/tv-checks/BlackBox-Home.zip` and keep it private. The script leaves the public `BlackBox-Roku.zip` untouched.
 
@@ -38,6 +38,12 @@ Keep the private directory outside source control. The Apple projects use the em
 The private index contains `choices` (stable artwork keys), `art` (each key has a local file, label, accent and a frame in avatar diameters), and `collections` (IMDb ID, title, cover, and cast with a name and ordered look keys). Place the image files beside the index. Optional `feed` and `access` fields point to the HTTPS catalogue and its read token. Keep these builds private.
 
 For additions, review the full-size picture and a small circular preview. Append unique look keys to the same character or create a title in the cumulative `build/gallery/remote.json` file. Use `url` and `image` for public TVmaze picture and cover references in place of local filenames. Run `scripts/picture-feed.py` with Python to validate the allowed fields, URLs and crops, then deploy only the generated `build/gallery-service` directory. The reader key stays outside the deploy directory. Clients merge additions on launch and preserve bundled IDs. Future online pictures can require a connection. Keep viewer names, play history, credentials and local files out of the remote catalogue.
+
+#### Picture sync
+
+Roku 1.0.20 and Apple TV build 44 refresh on opening the profile picker and about every 30 seconds while it is visible. On Roku only unlocked, linked profiles participate. Roku supplies the initial pictures when the store is empty. Apple TV can change a picture from the profile picker or Settings. The phone, tablet and Mac targets use the signed-in account. Resetting a portrait restores the native placeholder on Apple. An offline change stays queued. If another device already committed a newer revision, that version wins.
+
+The optional sync service uses a dedicated private Vercel Blob store connected to the production catalogue project with OIDC. The deployment script’s `--enable-sync` option creates the local picture key and includes it in the private index. Preserve this key across updates. It scopes the opaque viewer IDs and is separate from the read-only catalogue key. Publish only the generated service folder. Never distribute the home builds or the index containing those keys. The server accepts only a derived viewer ID, an allowed picture key and the previous revision. It checks the storage version on writes. Use the isolated QA viewer for live tests.
 
 ## Artwork
 

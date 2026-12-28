@@ -2,6 +2,13 @@
 
 The latest checks are listed first. The platform table records the initial preview on 24 December 2026.
 
+## Roku 1.0.20 and Apple TV 44
+
+- Verified the private service rejected a catalogue-only credential and extra data. Tested concurrent saves, stale offline edits, missing records and resets. A dedicated QA identity exchanged choices from Swift to physical Roku and back through the production endpoint. The household choices were not changed by the test.
+- Both linked Roku viewers received server revisions. Reinstalled the regular package, verified the installer fingerprint and running version, and checked the two previous portraits on screen.
+- The tvOS release matched the previous signing requirement. Living Room reported build 44 installed. It was asleep and declined foreground launch. The physical Apple TV display check is deferred.
+- Apple device and simulator builds compiled. The isolated Swift client verified the real catalogue and the Apple regression suite ran. Android TV was left untouched.
+
 ## Picture gallery and Roku 1.0.19
 
 - On a 3830CA, the diagnostic build opened the live profile picker, reported a successful read from the private catalogue, showed seven suggestions, opened a cast row, previewed four looks and returned to the same shelf. Checked screenshots at 1080p. Saving was disabled during this test.

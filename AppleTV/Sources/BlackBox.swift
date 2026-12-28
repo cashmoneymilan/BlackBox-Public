@@ -118,7 +118,10 @@ struct Browse: View {
                     .background(TV.background.ignoresSafeArea())
             } else { tabs }
         }
-        .task { await runStartup() }
+        .task {
+            if viewer != .local { ProfilePictures.shared.refresh(viewer.id) }
+            await runStartup()
+        }
     }
 
     private var tabs: some View {
@@ -163,6 +166,7 @@ struct Browse: View {
             Button("OK") {}
         } message: { Text(error) }
         .onChange(of: phase) { _, value in
+            if value == .active && viewer != .local { ProfilePictures.shared.refresh(viewer.id) }
             if value == .active && !firstLoad && detail == nil && grid.isEmpty && !linking && !addingSource {
                 Task { await library.load() }
             }

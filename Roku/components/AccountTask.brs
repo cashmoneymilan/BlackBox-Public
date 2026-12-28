@@ -11,7 +11,7 @@ function fetchJSON(address as string, body = invalid as dynamic, timeoutMs=12000
     req.InitClientCertificates()
     req.setUrl(address)
     if reader<>"" then req.addHeader("Authorization","Bearer "+reader)
-    if instr(1,address,"https://api.theintrodb.org/")=1 then req.addHeader("User-Agent","BlackBox/1.0.19 (Roku)")
+    if instr(1,address,"https://api.theintrodb.org/")=1 then req.addHeader("User-Agent","BlackBox/1.0.20 (Roku)")
     if body <> invalid
         req.addHeader("Content-Type","application/json")
         ok = req.asyncPostFromString(formatJson(body))
@@ -53,7 +53,20 @@ end function
 sub runRequest()
     req = m.top.request
     outcome = {success:false}
-    if req.kind="gallery"
+    if req.kind="pictureSync"
+        digest=CreateObject("roEVPDigest")
+        bytes=CreateObject("roByteArray")
+        if digest<>invalid and digest.setup("sha256")=0 and left(req.address,8)="https://"
+            bytes.fromAsciiString("picture/v1|"+req.access+"|"+req.id)
+            payload={viewer:lcase(digest.process(bytes))}
+            if validLabel(req.picture)
+                payload.picture=req.picture
+                payload.base=req.revision
+            end if
+            data=fetchJSON(req.address,payload,6500,req.access)
+            if type(data)="roAssociativeArray" and data.revision<>invalid then outcome={success:true,data:data}
+        end if
+    else if req.kind="gallery"
         if left(req.address,8)="https://"
             data=fetchJSON(req.address,invalid,6500,req.access)
             if type(data)="roAssociativeArray" then outcome={success:true,data:data}

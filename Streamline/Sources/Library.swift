@@ -47,6 +47,7 @@ import SwiftUI
         syncTask?.cancel(); syncTask = nil
         for key in ["authKey","email","addons","manifest"] { SecretStore.remove(key) }
         dirty = []; bookmarkChanges = [:]; UserDefaults.standard.removeObject(forKey:"streamline.pendingSync"); UserDefaults.standard.removeObject(forKey:"streamline.bookmarkChanges")
+        ProfilePictures.shared.unlink(account:accountEmail)
         addons = []; accountEmail = ""; manifest = ""; syncMessage = "Signed out"
     }
     func connectAddon(_ link: String) async throws {
@@ -63,6 +64,13 @@ import SwiftUI
     func refreshAccount() async {
         let key = SecretStore.read("authKey"); guard !key.isEmpty, !syncing else { return }
         syncing = true; defer { syncing = false }
+        if ProfilePictures.shared.syncEnabled {
+            Task {
+                guard let user = try? await cloud.call("getUser",body:["type":"GetUser","authKey":key]) as? [String:Any],
+                      let id = user["_id"] as? String, SecretStore.read("authKey") == key else { return }
+                ProfilePictures.shared.link(account:accountEmail,viewer:id)
+            }
+        }
         do {
             let imported = try await cloud.addons(key:key)
             let rows = try await cloud.library(key:key)

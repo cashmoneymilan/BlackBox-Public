@@ -82,6 +82,7 @@ sub profileReply(event as object)
         end if
     else
         m.people=result.people
+        syncRosterPictures()
         if kind="profiles" and m.returnID<>""
             target=m.returnID
             m.returnID=""
@@ -296,9 +297,12 @@ sub activateViewer(key as string)
     loadProfile(m.person)
 end sub
 
-' Portraits are local. Selection keys use the stable viewer ID, never the display name.
+' Only opaque viewer keys and picture IDs leave the device. The registry works offline.
 sub loadPictures()
     m.collections=[]
+    m.pictureQueue=[]
+    m.pictureToken=""
+    m.pictureJob=invalid
     m.pictures=["initial"]
     m.pictureDefaults={}
     m.homeDefaults={}
@@ -309,6 +313,15 @@ sub loadPictures()
             m.portraitArt=pack.art
             if type(pack.collections)="roArray" then m.collections=pack.collections
             if validLabel(pack.feed) and validLabel(pack.access)
+                if validLabel(pack.syncToken) and right(pack.feed,10)="/catalogue"
+                    m.pictureToken=pack.syncToken
+                    m.pictureAddress=left(pack.feed,len(pack.feed)-9)+"pictures"
+                    m.pictureTimer=m.top.createChild("Timer")
+                    m.pictureTimer.duration=30
+                    m.pictureTimer.repeat=true
+                    m.pictureTimer.observeField("fire","refreshPictures")
+                    m.pictureTimer.control="start"
+                end if
                 m.galleryJob=CreateObject("roSGNode","AccountTask")
                 m.galleryJob.request={kind:"gallery",address:pack.feed,access:pack.access}
                 m.galleryJob.observeField("result","galleryReply")
@@ -397,8 +410,13 @@ function pictureKey(key as string) as boolean
     if key="right" then m.pictureIndex=bounded(m.pictureIndex+1,m.pictures.count())
     if key="OK"
         who=m.people[m.person]
-        if not m.registry.write("picture-"+who.id,m.pictures[m.pictureIndex]) or not m.registry.flush()
+        chosen=m.pictures[m.pictureIndex]
+        ok=m.registry.write("picture-"+who.id,chosen)
+        if ok and canSyncPicture(who) then ok=m.registry.write("picture-edit-"+who.id,chosen)
+        if not ok or not m.registry.flush()
             m.profileMessage="Couldn’t save the picture."
+        else if canSyncPicture(who)
+            enqueuePicture(who)
         end if
         m.editPicture=false
     else if key="back" or key="options"
@@ -651,3 +669,97 @@ function navigateGallery(key as string) as boolean
     end if
     return false
 end function
+
+function canSyncPicture(who as object) as boolean
+    return validLabel(m.pictureToken) and validLabel(m.household) and validLabel(who.id) and not who.locked
+end function
+
+sub refreshPictures()
+    if m.people=invalid or m.editPicture then return
+    for each who in m.people
+        if canSyncPicture(who) and (m.picking or validLabel(m.registry.read("picture-edit-"+who.id))) then enqueuePicture(who)
+    end for
+end sub
+
+sub syncRosterPictures()
+    for each who in m.people
+        if canSyncPicture(who) then enqueuePicture(who)
+    end for
+end sub
+
+sub enqueuePicture(who as object)
+    if positionOf(m.pictureQueue,who.id)<0 then m.pictureQueue.push(who.id)
+    nextPictureRequest()
+end sub
+
+function pictureRequestFor(who as object) as object
+    id=who.id
+    previous=m.registry.read("picture-rev-"+id)
+    pending=m.registry.read("picture-edit-"+id)
+    req={kind:"pictureSync",id:id,address:m.pictureAddress,access:m.pictureToken,revision:0,edit:pending,picture:""}
+    if validLabel(previous) then req.revision=int(val(previous))
+    style=pending
+    if not validLabel(style) and not validLabel(previous)
+        ' Only seed an empty server record. Never let an old default replace an existing choice.
+        style=pictureFor(who)
+        if style="initial" and not validLabel(m.registry.read("picture-"+id)) then style=""
+    end if
+    if validLabel(style)
+        req.picture=style
+        if left(style,9)="portrait-" then req.picture=mid(style,10)
+    end if
+    return req
+end function
+
+sub nextPictureRequest()
+    if m.pictureJob<>invalid then return
+    while m.pictureQueue.count()>0
+        id=m.pictureQueue.shift()
+        for each who in m.people
+            if who.id=id and canSyncPicture(who)
+                m.pictureJob=syncTask(pictureRequestFor(who),"pictureReply")
+                m.pictureJob.control="run"
+                return
+            end if
+        end for
+    end while
+end sub
+
+function applyPictureReply(req as object, data as object) as boolean
+    id=req.id
+    if data.revision<1 or data.revision<req.revision or not validLabel(data.picture) then return false
+    style=data.picture
+    if style<>"initial" and style<>"tone0" and style<>"tone1" and style<>"tone2" then style="portrait-"+style
+    if positionOf(m.pictures,style)<0 then return false
+    changed=false
+    ' If OK was pressed during the request, keep the newer local choice queued.
+    pending=m.registry.read("picture-edit-"+id)
+    if pending=req.edit
+        if m.registry.read("picture-"+id)<>style
+            if not m.registry.write("picture-"+id,style) then return false
+            changed=true
+        end if
+        if validLabel(pending) then m.registry.write("picture-edit-"+id,"")
+    end if
+    if req.revision<>data.revision or validLabel(pending) or changed
+        m.registry.write("picture-rev-"+id,data.revision.toStr())
+        m.registry.flush()
+    end if
+    return changed
+end function
+
+sub pictureReply(event as object)
+    if m.pictureJob=invalid or not event.getRoSGNode().isSameNode(m.pictureJob) then return
+    req=m.pictureJob.request
+    m.pictureJob=invalid
+    result=event.getData()
+    if result.success=true
+        for each who in m.people
+            if who.id=req.id and canSyncPicture(who)
+                changed=applyPictureReply(req,result.data)
+                if changed and m.picking and not m.editPicture and m.profileJob=invalid then drawProfiles()
+            end if
+        end for
+    end if
+    nextPictureRequest()
+end sub

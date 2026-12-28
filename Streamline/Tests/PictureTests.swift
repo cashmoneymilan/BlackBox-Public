@@ -1,7 +1,7 @@
 import Foundation
 
 @main enum PictureTests {
-    static func main() throws {
+    @MainActor static func main() async throws {
         typealias Pack = PictureCatalogue
         let turtleneck = Pack.Art(file:"spy.jpg",url:nil,frame:[-0.725,-0.035,2.84444,1.6],label:"Turtleneck")
         let archer = Pack.Title(id:"tt1486217",title:"Archer",cover:"cast-poster.jpg",image:nil,cast:[
@@ -34,6 +34,31 @@ import Foundation
                 precondition(full.picks(current:key,watched:[]).first?.looks.contains(key) == true)
             }
             print("Verified \(count) portraits across \(full.collections.count) titles")
+        }
+        if CommandLine.arguments.count == 3 && ProcessInfo.processInfo.environment["PICTURE_TEST_LIVE"] == "1" {
+            let home = try JSONDecoder().decode(Pack.self,from:Data(contentsOf:URL(fileURLWithPath:CommandLine.arguments[1])))
+            let suite = "test.gallery." + UUID().uuidString
+            let defaults = UserDefaults(suiteName:suite)!
+            defer { defaults.removePersistentDomain(forName:suite) }
+            // Dedicated probe shared with the TV diagnostics. Never use a member's profile.
+            let probe = "qa-gallery-sync"
+            let apple = PictureSync(defaults:defaults)
+            let other = PictureSync(defaults:defaults)
+            await apple.reconcile(local:"apple",viewer:probe,catalogue:home)
+            await other.reconcile(local:"other",viewer:probe,catalogue:home)
+            guard let first = defaults.string(forKey:"apple"), !first.isEmpty else { throw URLError(.badServerResponse) }
+            print("Received test choice",first)
+            let next = first == "cap" ? "mask" : "cap"
+            other.queue(local:"other",choice:next)
+            await other.reconcile(local:"other",viewer:probe,catalogue:home)
+            apple.queue(local:"apple",choice:"cast0")
+            await apple.reconcile(local:"apple",viewer:probe,catalogue:home)
+            precondition(defaults.string(forKey:"apple") == next && defaults.object(forKey:"apple.edit") == nil)
+            apple.queue(local:"apple",choice:"mask")
+            await apple.reconcile(local:"apple",viewer:probe,catalogue:home)
+            await other.reconcile(local:"other",viewer:probe,catalogue:home)
+            precondition(defaults.string(forKey:"other") == "mask")
+            print("Live picture write, refresh and late offline edit passed")
         }
         print("Profile choices, local ranking and additive updates passed")
     }

@@ -64,3 +64,26 @@ export default function handler(req,res) {
 }
 """)
 print('Prepared',len(ids),'collections with',len(used),'public references.')
+
+# A separate capability, never the read-only gallery token, permits syncing choices.
+# The deployment receives digests only. No profile mappings or bundled artwork.
+import sys
+source = Path(__file__).with_name('picture-sync')
+writer = local / 'picture-key'
+if '--enable-sync' in sys.argv and not writer.exists():
+    writer.write_text(secrets.token_urlsafe(40))
+if writer.exists():
+    key = writer.read_text().strip()
+    index = local / 'portraits' / 'index.json'
+    home = json.loads(index.read_text())
+    require(len(key) >= 40 and key != token.read_text().strip())
+    ids = used | set(home['choices']) | {'initial', 'tone0', 'tone1', 'tone2'}
+    hashes = sorted(hashlib.sha256(k.encode()).hexdigest() for k in ids)
+    auth = hashlib.sha256(('Bearer ' + key).encode()).hexdigest()
+    endpoint = (source / 'endpoint.mjs').read_text()
+    (service / 'store.mjs').write_text((source / 'store.mjs').read_text())
+    (service / 'api' / 'pictures.mjs').write_text(endpoint.replace('PICTURE_HASHES',json.dumps(hashes)).replace('WRITER_HASH',auth))
+    (service / 'package.json').write_text(json.dumps({'name':'blackbox-picture-library','type':'module','private':True,'dependencies':{'@vercel/blob':'3.0.1'}}))
+    home['syncToken'] = key
+    index.write_text(json.dumps(home,separators=(',',':')))
+    index.chmod(0o600)

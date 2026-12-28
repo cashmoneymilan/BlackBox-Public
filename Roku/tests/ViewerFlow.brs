@@ -165,5 +165,27 @@ sub Main()
     profileKey("OK")
     profileKey("OK")
     if pictureFor(m.people[0])<>"portrait-hunter1" then stop
+    m.pictureToken="test"
+    m.pictureAddress="https://example.invalid/api/pictures"
+    owner=m.people[0]
+    if canSyncPicture(m.people[1]) or not canSyncPicture(owner) then stop
+    seed=pictureRequestFor(owner)
+    if seed.picture<>"hunter1" or seed.revision<>0 then stop
+    if not applyPictureReply(seed,{picture:"spy",revision:2}) or pictureFor(owner)<>"portrait-spy" then stop
+    fetch=pictureRequestFor(owner)
+    if fetch.revision<>2 or fetch.picture<>"" then stop
+    profileKey("options")
+    profileKey("OK")
+    profileKey("right")
+    profileKey("OK")
+    if m.pictureJob.request.picture<>"suit" or m.pictureJob.request.revision<>2 then stop
+    if applyPictureReply(fetch,{picture:"hunter1",revision:3}) or pictureFor(owner)<>"portrait-suit" then stop
+    retry=pictureRequestFor(owner)
+    if retry.picture<>"suit" or retry.revision<>3 then stop
+    if applyPictureReply(retry,{picture:"suit",revision:4}) then stop
+    if pictureRequestFor(owner).picture<>"" then stop
+    if not applyPictureReply(pictureRequestFor(owner),{picture:"initial",revision:5}) or pictureFor(owner)<>"initial" then stop
+    if pictureFor(m.people[1])<>"initial" then stop
+    print "PASS cloud choice, pending edit, revision, reset and PIN isolation"
     print "PASS profile picker, PIN, cancellation, both viewer orders, solo return, themes and Home"
 end sub
