@@ -5,6 +5,8 @@ sub playItem(row as object, choices = invalid as dynamic)
     m.retryAt=invalid
     m.previousStream=invalid
     m.returnNote=""
+    m.introDismissed=false
+    m.nextCancelled=false
     m.selected = row
     m.streams = []
     if choices<>invalid then m.streams.append(choices)
@@ -216,8 +218,8 @@ sub acceptChoice()
     if m.player.duration>0 then m.episodeDuration=m.player.duration
     if fresh
         m.player.suppressCaptions=true
-        if m.selected.type="series" and m.selected.cloud=true and m.state.skipIntros<>false
-            m.intro={handled:false,marker:invalid}
+        if m.selected.type="series" and (m.state.skipIntros<>false or (m.nextItem<>invalid and m.state.autoNext<>false))
+            m.intro={looked:false,ready:false,marker:invalid,credits:invalid}
             m.introTick.control="start"
             checkIntro()
         end if
@@ -235,31 +237,33 @@ sub stopIntro()
     if m.introJob<>invalid then m.introJob.unobserveField("result")
     m.introJob=invalid
     m.intro=invalid
+    if m.episodePrompt<>invalid
+        m.episodePrompt.visible=false
+        clearGroup(m.episodePrompt)
+    end if
+    m.promptKind=""
+    m.countLabel=invalid
+    m.nextButtons=invalid
+    m.hasSkip=false
 end sub
 
 sub checkIntro()
-    if m.intro=invalid or m.selected=invalid or m.starting or m.player.state<>"playing" then return
-    if m.player.duration<=0 then return
+    if m.intro=invalid or m.selected=invalid or m.starting or m.player.duration<=0 then return
+    if m.player.state<>"playing" and m.player.state<>"paused" then return
     m.episodeDuration=m.player.duration
-    if m.introJob<>invalid then return
-    if m.intro.marker=invalid
+    if not m.intro.looked
+        m.intro.looked=true
         req=introRequest(m.selected,m.player.duration)
-        if req=invalid or m.player.position>=780
-            stopIntro()
-            return
+        if req<>invalid
+            m.introJob=CreateObject("roSGNode","AccountTask")
+            m.introJob.request=req
+            m.introJob.observeField("result","introReady")
+            m.introJob.control="run"
+        else
+            m.intro.ready=true
         end if
-        m.introJob=CreateObject("roSGNode","AccountTask")
-        m.introJob.request=req
-        m.introJob.observeField("result","introReady")
-        m.introJob.control="run"
-        return
     end if
-    destination=introSeek(m.intro,m.player.position,true)
-    if m.intro.handled then stopIntro()
-    if destination<>invalid
-        m.samplePosition=destination
-        m.player.seek=destination
-    end if
+    updateEpisodePrompt()
 end sub
 
 sub introReady(event as object)
@@ -267,12 +271,26 @@ sub introReady(event as object)
     result=event.getData()
     m.introJob.unobserveField("result")
     m.introJob=invalid
-    if result.success<>true
-        stopIntro()
-        return
-    end if
+    m.intro.ready=true
     m.intro.marker=result.marker
+    m.intro.credits=result.credits
     checkIntro()
+end sub
+
+sub finishEpisode()
+    savePosition(true)
+    m.state.resumeAt.delete(m.selected.id)
+    persist()
+    m.nextUp=m.nextItem
+    if m.nextCancelled=true then m.nextUp=invalid
+    leaveVideo()
+    if m.nextUp<>invalid
+        if m.state.autoNext=false
+            prompt("next")
+        else
+            choose(m.nextUp)
+        end if
+    end if
 end sub
 
 sub rememberSource(result as string,index=invalid as dynamic)
@@ -433,18 +451,7 @@ sub videoState(event as object)
     else if status = "finished" and m.starting
         failedChoice("Ended during startup")
     else if status = "finished"
-        savePosition(true)
-        m.state.resumeAt.delete(m.selected.id)
-        persist()
-        m.nextUp=m.nextItem
-        leaveVideo()
-        if m.nextUp<>invalid
-            if m.state.autoNext=false
-                prompt("next")
-            else
-                choose(m.nextUp)
-            end if
-        end if
+        finishEpisode()
     end if
 end sub
 

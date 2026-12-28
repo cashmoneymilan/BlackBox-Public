@@ -30,8 +30,128 @@ sub refreshClock()
     end if
 end sub
 
+function skipDestination() as dynamic
+    if m.introDismissed=true or m.state.skipIntros=false then return invalid
+    return introTarget(m.intro,m.player.position,m.player.duration)
+end function
+
+function skipTitle() as string
+    if m.intro.marker=invalid then return "Skip Intro · 85s"
+    return "Skip Intro"
+end function
+
+sub skipOpening()
+    destination=skipDestination()
+    if destination<>invalid then seekTo(destination)
+end sub
+
+sub drawNextButtons()
+    clearGroup(m.nextButtons)
+    pill(m.nextButtons,0,0,246,64,"Play Now",not m.cancelFocus,"Surface","play.fill")
+    pill(m.nextButtons,262,0,198,64,"Cancel",m.cancelFocus,"Surface")
+end sub
+
+sub drawNextCard()
+    item=m.nextItem
+    title="S"+item.season.toStr()+" E"+item.episode.toStr()
+    if validLabel(item.episodeName)
+        title+=" · "+item.episodeName
+    else if validLabel(item.title)
+        title+=" · "+item.title
+    end if
+    panel=groupAt(m.episodePrompt,1316,592)
+    picture(panel,"pkg:/images/Menu.png",0,0,508,416)
+    if validLabel(item.poster)
+        picture(panel,item.poster,24,20,460,192,"scaleToZoom")
+        picture(panel,"pkg:/images/PlayerFade.png",24,20,460,192)
+    end if
+    capsule(panel,286,36,182,44,"Surface")
+    m.countLabel=words(panel,"",286,36,182,44,20,"Strong","0xffffffff","center")
+    words(panel,"UP NEXT",24,208,460,36,20,"Strong","0xd6d9e0ff")
+    words(panel,title,24,244,460,72,26,"Strong","0xffffffff","left",2)
+    m.nextButtons=groupAt(panel,24,328)
+    m.cancelFocus=false
+    m.ticksLeft=20
+    drawNextButtons()
+end sub
+
+' Called by the half-second player timer. Keep the still and the focused
+' buttons mounted. Only the countdown label changes during playback.
+sub updateEpisodePrompt()
+    if m.playerMenu.visible or m.switcher.visible then return
+    kind=""
+    if m.nextItem<>invalid and m.state.autoNext<>false and m.nextCancelled<>true and m.intro.ready
+        if m.player.position>=creditsAt(m.player.duration,m.intro.credits) then kind="next"
+    end if
+    if kind="next"
+        if m.playerBar.visible then dismissControls()
+        if m.promptKind<>"next"
+            clearGroup(m.episodePrompt)
+            drawNextCard()
+        else if m.episodePrompt.visible and m.player.state="playing"
+            m.ticksLeft--
+        end if
+        if m.ticksLeft<=0
+            finishEpisode()
+            return
+        end if
+        label="Paused"
+        if m.player.state="playing" then label="Playing in "+int((m.ticksLeft+1)/2).toStr()
+        if m.countLabel.text<>label then m.countLabel.text=label
+    else
+        available=skipDestination()<>invalid
+        if m.playerBar.visible
+            if available<>m.hasSkip then showControls()
+        else if available
+            kind="intro"
+            if m.promptKind<>kind
+                clearGroup(m.episodePrompt)
+                pill(m.episodePrompt,96,944,270,64,skipTitle(),true,"Surface","next")
+            end if
+        end if
+    end if
+    m.promptKind=kind
+    m.episodePrompt.visible=kind<>""
+end sub
+
+function episodeKey(key as string) as boolean
+    if not m.episodePrompt.visible then return false
+    if m.promptKind="next"
+        if key="left" or key="right"
+            m.cancelFocus=key="right"
+            drawNextButtons()
+        else if key="back" or (key="OK" and m.cancelFocus)
+            m.nextCancelled=true
+            m.episodePrompt.visible=false
+            m.promptKind=""
+        else if key="OK"
+            finishEpisode()
+        else
+            return key="up" or key="down"
+        end if
+        return true
+    end if
+    if key="OK"
+        skipOpening()
+        return true
+    else if key="down" or key="back"
+        m.introDismissed=true
+        m.episodePrompt.visible=false
+        m.promptKind=""
+        return true
+    end if
+    return false
+end function
+
 sub showControls(note="" as string)
     if m.selected=invalid or m.starting or m.switcher.visible or m.playerMenu.visible then return
+    if m.episodePrompt.visible and m.promptKind="next"
+        if m.player.state<>"playing" then m.countLabel.text="Paused"
+        return
+    end if
+    m.episodePrompt.visible=false
+    focused=""
+    if m.playerBar.visible and m.commands<>invalid then focused=m.commands[m.actionIndex]
     m.hideControls.control="stop"
     clearGroup(m.nowPlaying)
     clearGroup(m.actions)
@@ -85,11 +205,25 @@ sub showControls(note="" as string)
     labels=[primary,"Streams","Audio & Subtitles"]
     icons=[icon,"streams","subtitles"]
     widths=[174,208,312]
+    m.hasSkip=skipDestination()<>invalid
+    if m.hasSkip
+        m.commands=["toggle","intro","streams","tracks"]
+        labels=[primary,skipTitle(),"Streams","Audio & Subtitles"]
+        icons=[icon,"next","streams","subtitles"]
+        widths=[174,270,208,312]
+    end if
     if m.nextItem<>invalid and not live
         m.commands.push("next")
         labels.push("Next Episode")
         icons.push("next")
         widths.push(270)
+    end if
+    ' Keep focus on the same action when a late marker adds or removes Skip.
+    if focused<>""
+        m.actionIndex=0
+        for i=0 to m.commands.count()-1
+            if m.commands[i]=focused then m.actionIndex=i
+        end for
     end if
     m.actionIndex=bounded(m.actionIndex,m.commands.count())
     x=86
@@ -141,7 +275,9 @@ function seekTo(seconds as float) as string
         result="success.seek-end"
     end if
     ' A deliberate seek or replay takes priority, even during a marker lookup.
-    stopIntro()
+    m.introDismissed=true
+    m.episodePrompt.visible=false
+    m.promptKind=""
     m.samplePosition=seconds
     m.player.seek = seconds
     showControls("Seeking to "+timeLabel(seconds))
@@ -150,6 +286,7 @@ end function
 
 function playerKey(key as string) as boolean
     if m.playerMenu.visible then return menuKey(key)
+    if episodeKey(key) then return true
     if key="back"
         if m.playerBar.visible and m.player.state="playing"
             dismissControls()
@@ -229,7 +366,9 @@ function playerKey(key as string) as boolean
             togglePlayback()
         else
             command=m.commands[m.actionIndex]
-            if command="next"
+            if command="intro"
+                skipOpening()
+            else if command="next"
                 nextRow=m.nextItem
                 savePosition()
                 leaveVideo()

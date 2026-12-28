@@ -592,9 +592,9 @@ end sub
 sub drawSettings()
     m.cards.visible = false
     words(m.chrome,"Settings",96,160,1200,94,48,"Display")
-    labels = ["Switch profile","Link Stremio","Connect feed","Refresh","Skip intros · On","Auto next episode · On","Home · "+m.state.homeMode,"Disconnect"]
+    labels = ["Switch profile","Link Stremio","Connect feed","Refresh","Skip Intro button · On","Auto next episode · On","Home · "+m.state.homeMode,"Disconnect"]
     if m.token <> "" then labels[1] = "Refresh Stremio"
-    if m.state.skipIntros=false then labels[4]="Skip intros · Off"
+    if m.state.skipIntros=false then labels[4]="Skip Intro button · Off"
     if m.state.autoNext=false then labels[5]="Auto next episode · Off"
     for i = 0 to labels.count()-1
         pill(m.chrome,96,312+i*86,432,72,labels[i],m.zone="settings" and m.controls=i,"Glass")

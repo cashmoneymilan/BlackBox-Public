@@ -1,6 +1,7 @@
 ' Only show sanitized stream metadata. Track changes apply to this video.
 sub showPlayerMenu(kind as string)
     m.hideControls.control="stop"
+    m.episodePrompt.visible=false
     m.playerMenu.visible=true
     m.menuKind=kind
     m.menuIndex=0

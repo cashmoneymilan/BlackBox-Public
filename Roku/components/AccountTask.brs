@@ -55,7 +55,8 @@ sub runRequest()
     if req.kind="intro"
         response=fetchJSON(introAddress(req),invalid,4500)
         marker=introMarker(response,req)
-        if marker<>invalid then outcome={success:true,marker:marker}
+        credits=creditStart(response,req)
+        if marker<>invalid or credits<>invalid then outcome={success:true,marker:marker,credits:credits}
     else if req.kind="art"
         if validLabel(req.id) and CreateObject("roRegex","^tt[0-9]{7,10}$","").isMatch(req.id)
             reply=fetchJSON("https://v3.sg.media-imdb.com/suggestion/t/"+req.id+".json",invalid,4000)

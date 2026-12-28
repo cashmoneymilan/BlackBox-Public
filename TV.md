@@ -11,7 +11,7 @@ Use a test profile you control. No streaming subscription, match feed or title i
 - **Mac** — The DMG uses the same Developer ID requirement as the previous public release. Anyone using a separate development-signed installation should keep it separate. This release doesn't migrate between signing identities.
 - **Android TV** — The [existing Android TV release](https://github.com/cashmoneymilan/blackbox-tv/releases/tag/v1.5.4) is unchanged.
 
-### Roku 1.0.18 in development
+### Roku 1.0.18 preview build
 
 **Trying another source.** For episodes and movies, BlackBox remembers your place and retries the previous source once if a manual alternative fails before establishing playback. The previous source keeps its ranking until the alternative passes the playback check. Open **Streams** to see the failure category and a numeric code when Roku supplies one. A listed link may still fail on your device.
 
@@ -71,10 +71,10 @@ Press **Play/Pause** at any time during playback. With the controls hidden, **OK
 
 - **Streams** opens the source list. **Options (✱)** opens it directly. Switching sources keeps your position in a movie or episode.
 - **Audio & Subtitles** starts with captions off on every stream, including source changes and new episodes. Choose the Roku setting or an available subtitle track for this stream only. Your system setting stays unchanged. If the text is part of the video image, try **Streams**.
-- **Skip intros** is on by default. For supported linked episodes BlackBox asks [TheIntroDB](https://theintrodb.org/) for timing using the public IMDb series ID, season, episode and runtime. The request excludes your account and stream URL. Without a valid marker the intro plays. Seeking manually cancels the automatic skip for that stream.
-- **Auto next episode** starts the next available episode when playback finishes. Turning it off restores the prompt. You can also select **Next Episode** during playback.
+- **Skip Intro** waits for OK. Press Down or Back to dismiss the button without leaving the episode. You can also select it beside Pause while the controls are visible. For supported linked episodes BlackBox asks [TheIntroDB](https://theintrodb.org/) for opening and credits times using the public IMDb series ID, season, episode and runtime. The request excludes your account and stream URL. If the opening time is missing, **Skip Intro · 85s** offers a manual jump during the first four minutes of episodes longer than ten minutes.
+- **Up Next** shows the upcoming episode when credits start, or near the end if timing is unavailable. Choose **Play Now**, or press Right and OK for **Cancel**. Back also cancels for the rest of this episode. Pausing freezes the ten-second countdown. If playback ends first, the next episode starts unless cancelled. Turn off **Auto next episode** to wait for confirmation at the end. **Next Episode** remains available in the player.
 
-Each viewer can change **Skip intros** and **Auto next episode** independently in **Settings** on this Roku.
+Each viewer can change **Skip Intro button** and **Auto next episode** independently in **Settings** on this Roku.
 
 For movies and episodes, press **Up** from the buttons to focus the timeline. **Left / Right** skips ten seconds on the timeline or with controls hidden. Press **Up** again to choose the round skip buttons. **Rewind** goes back ten seconds and **Fast Forward** jumps ahead thirty. **Down** returns to the timeline and buttons. **Back** closes a menu, hides controls during playback or exits the player.
 

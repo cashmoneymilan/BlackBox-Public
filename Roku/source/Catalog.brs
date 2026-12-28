@@ -845,13 +845,38 @@ function introMarker(data as dynamic, req as object) as dynamic
     return invalid
 end function
 
-function introSeek(session as object, seconds as float, playing as boolean) as dynamic
-    if not playing or session.handled or session.marker=invalid then return invalid
+function creditStart(data as dynamic, req as object) as dynamic
+    if type(data)<>"roAssociativeArray" or type(data.credits)<>"roArray" then return invalid
+    if data.season<>req.season or data.episode<>req.episode then return invalid
+    if data.imdb_id<>invalid and data.imdb_id<>req.show then return invalid
+    for each entry in data.credits
+        if type(entry)="roAssociativeArray" and validNumber(entry.start_ms)
+            if entry.start_ms>=req.runtime*0.5 and entry.start_ms<req.runtime then return entry.start_ms/1000.0
+        end if
+    end for
+    return invalid
+end function
+
+function creditsAt(duration as float, marker as dynamic) as float
+    if marker<>invalid and marker>=duration*0.5 and marker<duration then return marker
+    tail=duration*0.04
+    if tail<30 then tail=30
+    if tail>150 then tail=150
+    if tail>duration*0.5 then tail=duration*0.5
+    return duration-tail
+end function
+
+' Reading a target never seeks. Only a viewer selecting the button may use it.
+function introTarget(session as dynamic, seconds as float, duration as float) as dynamic
+    if session=invalid or not session.ready or seconds<0 then return invalid
     marker=session.marker
-    if seconds<marker.startAt then return invalid
-    session.handled=true
-    if seconds>=marker.stopAt-0.5 then return invalid
-    return marker.stopAt
+    if marker<>invalid
+        if seconds>=marker.startAt and seconds<marker.stopAt-0.5 and marker.stopAt<duration then return marker.stopAt
+    else if duration>600 and seconds<240
+        ' Android TV offers a manual 85-second jump for an unmarked opening.
+        return seconds+85
+    end if
+    return invalid
 end function
 
 function subtitleID(track as object) as string

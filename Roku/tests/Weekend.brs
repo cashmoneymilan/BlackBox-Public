@@ -12,16 +12,20 @@ sub Main()
     if introAddress(req)<>"https://api.theintrodb.org/v3/media?imdb_id=tt0373732&season=1&episode=2&duration_ms=1270000" then stop
     if introRequest(wrong,1270)<>invalid then stop
     payload={season:1,episode:2,intro:[{start_ms:invalid,end_ms:31963}],credits:[{start_ms:1245104,end_ms:invalid}]}
-    session={handled:false,marker:introMarker(payload,req)}
-    if introSeek(session,2,false)<>invalid then stop
-    if abs(introSeek(session,2,true)-31.963)>0.01 then stop
-    if introSeek(session,2,true)<>invalid then stop
-    if introSeek({handled:false,marker:session.marker},465,true)<>invalid then stop
+    session={ready:true,marker:introMarker(payload,req)}
+    if abs(introTarget(session,2,1270)-31.963)>0.01 then stop
+    if introTarget(session,465,1270)<>invalid then stop
+    if abs(creditStart(payload,req)-1245.104)>0.01 then stop
+    if creditStart(payload,introRequest(ep3,1270))<>invalid then stop
+    if abs(creditsAt(1270,invalid)-1219.2)>0.01 then stop
+    if creditsAt(60,invalid)<>30 or creditsAt(4500,invalid)<>4350 then stop
+    if introTarget({ready:true},10,1270)<>95 or introTarget({ready:false},10,1270)<>invalid then stop
+    if introTarget({ready:true},240,1270)<>invalid or introTarget({ready:true},2,600)<>invalid then stop
     if introMarker(payload,introRequest(ep3,1270))<>invalid then stop
     payload.intro=[{start_ms:invalid,end_ms:1250000}]
     if introMarker(payload,req)<>invalid then stop
     payload.intro=[{start_ms:10000,end_ms:31963}]
-    if introSeek({handled:false,marker:introMarker(payload,req)},4,true)<>invalid then stop
+    if introTarget({ready:true,marker:introMarker(payload,req)},4,1270)<>invalid then stop
     if subtitleID({trackName:"embedded/1",track:"wrong"})<>"embedded/1" then stop
     if subtitleID({language:"eng"})<>"" then stop
     print "PASS The Boondocks episode 2 intro, replay, resume, captions and next episode"

@@ -58,6 +58,7 @@
       <Rectangle id="played" translation="[86,318]" width="0" height="7" color="0x3d8bffff"/>
       <Group id="actions"/>
     </Group>
+    <Group id="episodePrompt" visible="false"/>
     <Group id="playerMenu" visible="false">
       <Rectangle width="1920" height="1080" color="0x00000099"/>
       <Poster uri="pkg:/images/Menu.png" translation="[504,198]" width="912" height="684"/>

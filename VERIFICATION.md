@@ -2,14 +2,18 @@
 
 The latest checks are listed first. The platform table records the initial preview on 24 December 2026.
 
-## Roku 1.0.18 candidate
+## Roku 1.0.18
+
+- On the 3830CA, a temporary muted test joined two distinct linked profiles. The Boondocks S1E2 played to 17.758 seconds with Skip Intro visible. OK requested the 31.963-second marker and the player reported 32.119 seconds. Inspected the button in the action row and alone after the controls faded.
+- Sought to the credits. Up Next displayed the S1E3 still, name, Play Now and Cancel. The timer held while paused for 15 seconds. Right and OK cancelled it. The test explicitly re-enabled the countdown, observed ten through one, then confirmed S1E3 playback with captions off. Returning to the picker cleared the second viewer.
+- The offline scene test covers Play Now, cancellation through natural completion, disabling autoplay, late marker focus and the paused countdown. The hardware test drove the app’s key handlers and disabled progress persistence and uploads for both viewers. Physical remote input and live writes to both accounts remain unverified.
 
 - An offline replay of The Boondocks S1E4 reproduced the previous source losing priority before the replacement started. Simulated timeout, missing audio and stream errors now restore the previous selection and position once. A second failure opens Streams. The successful replacement case updates the ranking after sustained playback. Diagnostic labels exclude raw player messages. This exercise used inert links and simulated player events. Actual source availability and speaker volume response are open hardware checks.
 
 - The offline picker test exercises both selection orders, a simulated PIN prompt, cancellation, solo return, picture changes and Home preferences. A failed second progress request stays queued while the first succeeds. A retry clears only the intended checkpoint.
 - Replayed The Boondocks S1E2 through completion and the opening of S1E3 with in-memory playback and storage. A stale acknowledgement could not clear the completion. Switching to solo stopped writes to the other profile. Checked NFL versus NHL filtering, pin ordering, saved and recent series, and empty rows.
 - Reviewed local renders of the picker, two-viewer confirmation and Settings generated from the BrightScript scene with a stand-in renderer. The private gallery is separate. The public and private packages have identical executable files.
-- Physical installation, remote input, live two-profile authentication, simultaneous progress writes to Stremio and the appearance of the new controls on a TV remain unverified. The hardware retains 1.0.17.
+- Installed the regular household package in place after testing. Verified the installer fingerprint, running 1.0.18 version, portraits and Watch Together on the linked picker. The public ZIP excludes the household gallery, preferences and test driver.
 
 ## Roku 1.0.17
 

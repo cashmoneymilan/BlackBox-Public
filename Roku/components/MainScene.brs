@@ -4,7 +4,7 @@ sub init()
     for each id in ["firstFrame","reveal","browse","pages","hero","scrim","copy","tray","marker","slide","glide","toast","player","switcher","pin","checkpoint","debounce"]
         m[id] = m.top.findNode(id)
     end for
-    for each id in ["heldArrow","checkAudio","playerBar","nowPlaying","played","durationBar","actions","playerMenu","menuRows","loadingVideo","hideControls","clockTick"]
+    for each id in ["heldArrow","checkAudio","playerBar","nowPlaying","played","durationBar","actions","episodePrompt","playerMenu","menuRows","loadingVideo","hideControls","clockTick"]
         m[id] = m.top.findNode(id)
     end for
     m.heldArrow.observeField("fire","repeatArrow")
