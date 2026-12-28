@@ -66,3 +66,5 @@ V3 opens with matching playback on three screens. The rounded TV in the supplied
 Five concept stills explore a physical CRT icon, blue LED reflections and a matching closing shot. Treat the generated screens as framing references. Use real UI captures and continuous playback footage for the film.
 
 X review — [Pose](https://x.com/Jaytel/status/2059320775841079493) keeps the same face across changing storefronts. [Cova](https://x.com/covacut/status/2100990018391265297) opens with expressive type built around a face and textured imagery. Proposed test — keep one scene fixed while the player and surroundings change. Drop the mirrored floor, blue edge lights and repeated device portraits.
+
+Editorial.py renders two cuts from local app captures. Match anchors on the common search poster. Archive pairs the opening question with the resume time. Both use the actual CRT mark. Inputs, footage and exports stay local.
