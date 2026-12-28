@@ -268,6 +268,7 @@ struct MatchGrid: View {
     @State private var lastSound:String?
     @Environment(\.scenePhase) private var phase
     @State private var suspended=Set<Int>()
+    @State private var gridActive=false
     @State private var players = [AVPlayer]()
     @State private var expanded = false
     @State private var errors = Set<Int>()
@@ -307,7 +308,10 @@ struct MatchGrid: View {
         .ignoresSafeArea()
         .onExitCommand { if expanded { expanded = false } else { close() } }
         .onChange(of:focused) { _,index in if index != nil {audio()} }
-        .onChange(of:phase) { _,value in
+        .onChange(of:phase,initial:true) { _,value in
+            // The long-running task captures its first environment value. Track changes
+            // in State so startup while inactive cannot disable recovery for this grid.
+            gridActive = value == .active
             if value == .background {
                 suspended=Set(players.indices.filter {players[$0].timeControlStatus != .paused})
                 for i in suspended {players[i].pause()}
@@ -342,7 +346,13 @@ struct MatchGrid: View {
             #endif
             while !Task.isCancelled {
                 do { try await Task.sleep(for:.seconds(1)) } catch { return }
-                guard phase == .active else { continue }
+                #if DEBUG
+                if ProcessInfo.processInfo.environment["BB_SWITCH"] == "1" {
+                    print("QA grid",players.count,gridActive)
+                    fflush(stdout)
+                }
+                #endif
+                guard gridActive else { continue }
                 for i in players.indices where !errors.contains(i) {
                     let p=players[i]
                     stalled[i] = p.timeControlStatus == .waitingToPlayAtSpecifiedRate ? (stalled[i] ?? 0)+1 : 0
@@ -359,6 +369,7 @@ struct MatchGrid: View {
                         precondition(players.indices.filter { !players[$0].isMuted } == [2])
                         precondition(players.allSatisfy { $0.currentTime().seconds > 1 })
                         print("QA focus, expand and restore passed")
+                        fflush(stdout)
                     }
                 }
                 if ProcessInfo.processInfo.environment["BB_QA"] != nil {

@@ -218,6 +218,9 @@ private struct LinkedAccount: Codable {
         let target = LinkedAccount(token:token,email:label.isEmpty ? "Stremio account" : label,viewer:id)
         // Commit credentials and ownership together. A failed write keeps the old session usable.
         try vault.write(String(decoding:try JSONEncoder().encode(target),as:UTF8.self),Self.sessionKey)
+        if migrating && defaults.string(forKey:DownloadStore.legacyOwnerKey) == nil {
+            defaults.set(target.scope, forKey:DownloadStore.legacyOwnerKey)
+        }
         switchTo(target)
         if migrating && defaults.data(forKey:storageKey) == nil {
             // Only the original verified session can recover unsent edits. Old clean
@@ -449,82 +452,130 @@ private struct LinkedAccount: Codable {
 }
 
 final class DownloadStore: NSObject, ObservableObject, URLSessionDownloadDelegate {
-    static let shared = DownloadStore()
-    @Published var items: [OfflineItem] = []
+    static let shared:DownloadStore = {
+        #if DEBUG && os(macOS)
+        if ProcessInfo.processInfo.arguments.contains("--sports-layout-demo") {
+            return DownloadStore(location:FileManager.default.temporaryDirectory.appendingPathComponent("BlackBox-Layout/Offline"))
+        }
+        #endif
+        return DownloadStore()
+    }()
+    static let legacyOwnerKey = "blackbox.offline.legacyOwner"
+    @Published private var records: [OfflineItem] = []
+    @Published private var scope = "local"
+    private let defaults:UserDefaults
+    private var generation = UUID()
+    private func belongs(_ item:OfflineItem) -> Bool {
+        if let owner = item.owner { return owner == scope }
+        if item.videoID.hasPrefix("local:") { return scope == "local" }
+        // Never let a new sign-in claim another viewer's pre-upgrade downloads.
+        return defaults.string(forKey:Self.legacyOwnerKey) == scope
+    }
+    var items:[OfflineItem] { records.filter(belongs) }
+    private func visible(_ item:OfflineItem) -> OfflineItem? {
+        records.first { $0.id == item.id && belongs($0) }
+    }
+    @MainActor func activate(_ newScope:String) {
+        guard scope != newScope else { return }
+        generation = UUID()
+        for task in resolving.values { task.cancel() }
+        resolving.removeAll()
+        for i in records.indices where records[i].state == "Finding stream…" {
+            records[i].state = "Queued"
+        }
+        scope = newScope
+        persist()
+        pumpQueue()
+    }
     var backgroundCompletion: (() -> Void)?
     private var session: URLSession!
     private let folder: URL
     private let index: URL
+    private(set) var indexUnavailable = false
+    let indexError = "Reopen BlackBox after unlocking your device. Your files are unchanged."
     private weak var queueLibrary: MediaLibrary?
     private var resolving: [UUID:Task<Void,Never>] = [:]
     private var pumping = false
     #if DEBUG
     private var fixturePeakTransfers = 0
     #endif
-    override init() {
+    override convenience init() { self.init(location:nil) }
+    init(location:URL?, defaults:UserDefaults = .standard) {
+        self.defaults = defaults
         let root = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         #if os(macOS)
-        folder = root.appendingPathComponent("BlackBox/Offline", isDirectory: true)
+        folder = location ?? root.appendingPathComponent("BlackBox/Offline", isDirectory: true)
         #else
-        folder = root.appendingPathComponent("Offline", isDirectory: true)
+        folder = location ?? root.appendingPathComponent("Offline", isDirectory: true)
         #endif
         index = folder.appendingPathComponent("index.json")
         super.init()
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         var values = URLResourceValues(); values.isExcludedFromBackup = true
         var target = folder; try? target.setResourceValues(values)
-        if let data = try? Data(contentsOf: index), let saved = try? JSONDecoder().decode([OfflineItem].self, from: data) { items = saved }
+        if FileManager.default.fileExists(atPath:index.path) {
+            do { records = try JSONDecoder().decode([OfflineItem].self, from:Data(contentsOf:index)) }
+            catch { indexUnavailable = true }
+        }
         #if targetEnvironment(simulator)
         let config = URLSessionConfiguration.default
         #else
-        let config = URLSessionConfiguration.background(withIdentifier: "ca.milan.streamline.downloads.v1")
+        let config = location != nil ? URLSessionConfiguration.ephemeral : URLSessionConfiguration.background(withIdentifier: "ca.milan.streamline.downloads.v1")
         #endif
         config.waitsForConnectivity = true
         config.timeoutIntervalForResource = 3600
         config.httpMaximumConnectionsPerHost = 2
         session = URLSession(configuration: config, delegate: self, delegateQueue: .main)
-        let restoredIDs = Set(items.map(\.id))
+        let restoredIDs = Set(records.map(\.id))
         session.getAllTasks { tasks in
             DispatchQueue.main.async {
-                for i in self.items.indices where restoredIDs.contains(self.items[i].id) && ["Downloading","Finding stream…","Queued"].contains(self.items[i].state) {
-                    if !tasks.contains(where: { $0.taskIdentifier == self.items[i].taskID && $0.taskDescription == self.items[i].id.uuidString }) {
-                        self.items[i].state = self.items[i].state == "Downloading" ? "Interrupted — tap Retry" : "Queued"; self.items[i].taskID = nil
+                for i in self.records.indices where restoredIDs.contains(self.records[i].id) && ["Downloading","Finding stream…","Queued"].contains(self.records[i].state) {
+                    if !tasks.contains(where: { $0.taskIdentifier == self.records[i].taskID && $0.taskDescription == self.records[i].id.uuidString }) {
+                        self.records[i].state = self.records[i].state == "Downloading" ? "Interrupted — tap Retry" : "Queued"; self.records[i].taskID = nil
                     }
                 }
                 self.persist(); Task { @MainActor in self.pumpQueue() }
             }
         }
     }
-    var usedBytes:Int64 { items.reduce(0) {total,item in
-        guard let url=localURL(item) else {return total}
+    var usedBytes:Int64 { bytesUsed(by:items) }
+    private func bytesUsed(by files:[OfflineItem]) -> Int64 { files.reduce(0) {total,item in
+        guard let url=fileURL(item) else {return total}
         return total+Int64((try? url.resourceValues(forKeys:[.fileSizeKey]).fileSize) ?? 0)
     }}
     func checkCapacity(_ bytes:Int64,temporaryCopies:Int64=1,excluding:UUID?=nil) throws {
+        try checkIndex()
         guard bytes>0,bytes<500_000_000_000 else {throw AppFailure(message:"Invalid video size.")}
         let limit=Int64(max(5,UserDefaults.standard.integer(forKey:"blackbox.offline.limitGB")==0 ? 50 : UserDefaults.standard.integer(forKey:"blackbox.offline.limitGB")))*1_000_000_000
-        let reserved=items.filter {$0.id != excluding && ($0.state=="Downloading" || $0.state=="Paused" || $0.state=="Queued")}.reduce(Int64(0)) {$0+($1.expectedBytes ?? 0)}
-        guard usedBytes+reserved+bytes<=limit else {throw AppFailure(message:"Your offline storage limit would be exceeded. Remove a local copy or increase the limit in Settings.")}
+        let reserved=records.filter {$0.id != excluding && ($0.state=="Downloading" || $0.state=="Paused" || $0.state=="Queued")}.reduce(Int64(0)) {$0+($1.expectedBytes ?? 0)}
+        guard bytesUsed(by:records)+reserved+bytes<=limit else {throw AppFailure(message:"Your offline storage limit would be exceeded. Remove a local copy or increase the limit in Settings.")}
         let values=try folder.resourceValues(forKeys:[.volumeAvailableCapacityForImportantUsageKey,.volumeAvailableCapacityKey])
         let available=values.volumeAvailableCapacityForImportantUsage ?? Int64(values.volumeAvailableCapacity ?? 0)
         guard available>bytes*temporaryCopies+300_000_000 else {throw AppFailure(message:"Not enough free space for this offline copy.")}
     }
-    @MainActor func connectQueue(_ library: MediaLibrary) { queueLibrary = library; pumpQueue() }
+    @MainActor func connectQueue(_ library: MediaLibrary) {
+        queueLibrary = library
+        activate(library.scope)
+        pumpQueue()
+    }
     @MainActor @discardableResult func enqueueSeason(_ media: MediaItem, season: Int, library: MediaLibrary) -> Int {
+        guard !indexUnavailable, scope == library.scope else { return 0 }
         queueLibrary = library
         let episodes = SeasonDownloadPolicy.episodes(media,season:season,items:items)
         for episode in episodes {
             // Replace a failed job rather than creating a second entry for that episode.
             for old in items.filter({$0.videoID == episode.id && !SeasonDownloadPolicy.blocksDuplicate($0.state)}) { remove(old) }
-            items.append(OfflineItem(id:UUID(),title:media.name+" · "+episode.label,videoID:episode.id,state:"Queued",media:media,episodeLabel:episode.label))
+            records.append(OfflineItem(id:UUID(),title:media.name+" · "+episode.label,videoID:episode.id,state:"Queued",media:media,episodeLabel:episode.label,owner:scope))
         }
         persist(); pumpQueue(); return episodes.count
     }
     /// One episode into the queue (Suggested downloads). False when it's already saved or queued.
     @MainActor @discardableResult func enqueue(_ media: MediaItem, episode: Episode, library: MediaLibrary) -> Bool {
+        guard !indexUnavailable, scope == library.scope else { return false }
         queueLibrary = library
         guard !items.contains(where:{$0.videoID == episode.id && SeasonDownloadPolicy.blocksDuplicate($0.state)}) else { return false }
         for old in items.filter({$0.videoID == episode.id}) { remove(old) }
-        items.append(OfflineItem(id:UUID(),title:media.name+" · "+episode.label,videoID:episode.id,state:"Queued",media:media,episodeLabel:episode.label))
+        records.append(OfflineItem(id:UUID(),title:media.name+" · "+episode.label,videoID:episode.id,state:"Queued",media:media,episodeLabel:episode.label,owner:scope))
         persist(); pumpQueue(); return true
     }
     @MainActor private func pumpQueue() {
@@ -532,19 +583,23 @@ final class DownloadStore: NSObject, ObservableObject, URLSessionDownloadDelegat
         Task { @MainActor in
             let tasks = await session.allTasks
             pumping = false
-            var slots = max(0,SeasonDownloadPolicy.parallelTransfers-items.filter {SeasonDownloadPolicy.occupiesSlot($0.state)}.count)
+            var slots = max(0,SeasonDownloadPolicy.parallelTransfers-records.filter {SeasonDownloadPolicy.occupiesSlot($0.state)}.count)
             for job in items.filter({$0.state == "Queued"}) where slots > 0 {
-                guard let i = items.firstIndex(where:{$0.id == job.id && $0.state == "Queued"}) else { continue }
+                guard let i = records.firstIndex(where:{$0.id == job.id && $0.state == "Queued"}) else { continue }
                 if let task = tasks.first(where:{$0.taskIdentifier == job.taskID && $0.taskDescription == job.id.uuidString}) {
-                    items[i].state = "Downloading"; task.resume(); slots -= 1
-                } else if let library = queueLibrary, let media = job.media {
-                    items[i].state = "Finding stream…"; slots -= 1
+                    records[i].state = "Downloading"; task.resume(); slots -= 1
+                } else if let library = queueLibrary, library.scope == scope, let media = job.media {
+                    records[i].state = "Finding stream…"; slots -= 1
+                    let epoch = generation
                     resolving[job.id] = Task { @MainActor in
-                        defer { resolving[job.id] = nil; pumpQueue() }
+                        defer {
+                            if generation == epoch { resolving[job.id] = nil; pumpQueue() }
+                        }
+                        guard epoch == generation, library.scope == scope, !Task.isCancelled else { return }
                         do {
                             let sources = SeasonDownloadPolicy.sources(try await library.streams(media,videoID:job.videoID))
                             try Task.checkCancellation()
-                            guard items.contains(where:{$0.id == job.id && $0.state == "Finding stream…"}) else { return }
+                            guard epoch == generation, library.scope == scope, items.contains(where:{$0.id == job.id && $0.state == "Finding stream…"}) else { return }
                             guard !sources.isEmpty else { throw AppFailure(message:"No downloadable file is available. Choose a stream or retry later.") }
                             var started = false
                             var lastError: Error?
@@ -553,8 +608,8 @@ final class DownloadStore: NSObject, ObservableObject, URLSessionDownloadDelegat
                             }
                             guard started else { throw lastError ?? AppFailure(message:"No downloadable source could be started.") }
                         } catch {
-                            if !Task.isCancelled, let index = items.firstIndex(where:{$0.id == job.id}) {
-                                items[index].state = "Failed — "+error.localizedDescription; persist()
+                            if !Task.isCancelled, let index = records.firstIndex(where:{$0.id == job.id}) {
+                                records[index].state = "Failed — "+error.localizedDescription; persist()
                             }
                         }
                     }
@@ -565,11 +620,12 @@ final class DownloadStore: NSObject, ObservableObject, URLSessionDownloadDelegat
     }
     func start(stream: MediaStream, title: String, videoID: String, media: MediaItem? = nil, episodeLabel: String? = nil) throws {
         guard !items.contains(where:{$0.videoID == videoID && SeasonDownloadPolicy.blocksDuplicate($0.state)}) else { throw AppFailure(message:"This episode is already saved or in your download queue.") }
-        let job = OfflineItem(id:UUID(),title:title,videoID:videoID,state:"Queued",media:media,episodeLabel:episodeLabel)
+        let job = OfflineItem(id:UUID(),title:title,videoID:videoID,state:"Queued",media:media,episodeLabel:episodeLabel,owner:scope)
         try begin(stream:stream,job:job,immediate:false)
         Task { @MainActor in pumpQueue() }
     }
     private func begin(stream: MediaStream, job: OfflineItem, immediate: Bool) throws {
+        try checkIndex()
         guard let url = stream.playableURL, !SeasonDownloadPolicy.sources([stream]).isEmpty else { throw AppFailure(message:"Choose a direct HTTPS video file for offline viewing.") }
         if let bytes = stream.behaviorHints?.videoSize {
             guard bytes.isFinite && bytes >= 0 && bytes < 500_000_000_000 else { throw AppFailure(message:"The source reported an invalid file size.") }
@@ -590,7 +646,7 @@ final class DownloadStore: NSObject, ObservableObject, URLSessionDownloadDelegat
         entry.filename = StreamPolicy.filename(id:job.id,hint:stream.behaviorHints?.filename,url:url)
         entry.taskID = task.taskIdentifier; entry.state = immediate ? "Downloading" : "Queued"
         entry.expectedBytes = stream.behaviorHints?.videoSize.map {Int64($0)}
-        if let i = items.firstIndex(where:{$0.id == job.id}) { items[i] = entry } else { items.insert(entry,at:0) }
+        if let i = records.firstIndex(where:{$0.id == job.id}) { records[i] = entry } else { records.insert(entry,at:0) }
         persist(); if immediate { task.resume() }
     }
     func importVideo(_ source: URL) throws -> OfflineItem {
@@ -606,13 +662,13 @@ final class DownloadStore: NSObject, ObservableObject, URLSessionDownloadDelegat
         #if os(iOS)
         try? FileManager.default.setAttributes([.protectionKey:FileProtectionType.completeUntilFirstUserAuthentication],ofItemAtPath:target.path)
         #endif
-        let item = OfflineItem(id:id,title:source.deletingPathExtension().lastPathComponent,videoID:"local:\(id.uuidString)",filename:filename,progress:1,state:"Ready")
-        items.insert(item,at:0); persist(); return item
+        let item = OfflineItem(id:id,title:source.deletingPathExtension().lastPathComponent,videoID:"local:\(id.uuidString)",filename:filename,progress:1,state:"Ready",owner:scope)
+        records.insert(item,at:0); persist(); return item
     }
     @MainActor func retry(_ item: OfflineItem, library: MediaLibrary) async throws {
-        guard !SeasonDownloadPolicy.blocksDuplicate(item.state) else { return }
-        if let media = OfflinePolicy.media(item,history:library.history), let i = items.firstIndex(where:{$0.id == item.id}) {
-            items[i].media = media; items[i].state = "Queued"; items[i].progress = 0; items[i].taskID = nil; items[i].expectedBytes = nil
+        guard library.scope == scope, let item = visible(item), !SeasonDownloadPolicy.blocksDuplicate(item.state) else { return }
+        if let media = OfflinePolicy.media(item,history:library.history), let i = records.firstIndex(where:{$0.id == item.id}) {
+            records[i].media = media; records[i].state = "Queued"; records[i].progress = 0; records[i].taskID = nil; records[i].expectedBytes = nil
             queueLibrary = library; persist(); pumpQueue(); return
         }
         guard let data = SecretStore.read("download-\(item.id.uuidString)").data(using:.utf8), let stream = try? JSONDecoder().decode(MediaStream.self,from:data) else { throw AppFailure(message:"Open the title to choose a new download stream.") }
@@ -620,88 +676,95 @@ final class DownloadStore: NSObject, ObservableObject, URLSessionDownloadDelegat
     }
     func ready(_ videoID: String) -> OfflineItem? { items.first { $0.videoID == videoID && localURL($0) != nil } }
     func localURL(_ item: OfflineItem) -> URL? {
+        guard let current = visible(item) else { return nil }
+        return fileURL(current)
+    }
+    private func fileURL(_ item:OfflineItem) -> URL? {
         guard item.state == "Ready", let filename = item.filename else { return nil }
         let url = folder.appendingPathComponent(filename)
         return FileManager.default.fileExists(atPath: url.path) ? url : nil
     }
     func pause(_ item: OfflineItem) {
-        guard let i = items.firstIndex(where: {$0.id == item.id}), items[i].state == "Downloading" else { return }
-        items[i].state = "Pausing…"; persist()
+        guard let item = visible(item) else { return }
+        guard let i = records.firstIndex(where: {$0.id == item.id}), records[i].state == "Downloading" else { return }
+        records[i].state = "Pausing…"; persist()
         session.getAllTasks { tasks in
             guard let task = tasks.first(where: {$0.taskIdentifier == item.taskID && $0.taskDescription == item.id.uuidString}) as? URLSessionDownloadTask else {
-                DispatchQueue.main.async { if let i = self.items.firstIndex(where:{$0.id == item.id}) { self.items[i].state = "Interrupted — tap Retry"; self.persist() } }; return
+                DispatchQueue.main.async { if let i = self.records.firstIndex(where:{$0.id == item.id}) { self.records[i].state = "Interrupted — tap Retry"; self.persist() } }; return
             }
             task.cancel { data in
                 DispatchQueue.main.async {
-                    guard let index = self.items.firstIndex(where: {$0.id == item.id}), self.items[index].state == "Pausing…" else { return }
+                    guard let index = self.records.firstIndex(where: {$0.id == item.id}), self.records[index].state == "Pausing…" else { return }
                     if let data {
                         try? data.write(to:self.folder.appendingPathComponent("\(item.id.uuidString).resume"),options:[.atomic,.completeFileProtectionUntilFirstUserAuthentication])
-                        self.items[index].state = "Paused"
-                    } else { self.items[index].state = "Interrupted — tap Retry" }
+                        self.records[index].state = "Paused"
+                    } else { self.records[index].state = "Interrupted — tap Retry" }
                     self.persist(); Task { @MainActor in self.pumpQueue() }
                 }
             }
         }
     }
     func resume(_ item: OfflineItem) {
-        guard let i = items.firstIndex(where: {$0.id == item.id}),
+        guard let item = visible(item), item.state == "Paused" else { return }
+        guard let i = records.firstIndex(where: {$0.id == item.id}),
               let data = try? Data(contentsOf:folder.appendingPathComponent("\(item.id.uuidString).resume")) else { return }
         let task = session.downloadTask(withResumeData:data)
         task.taskDescription = item.id.uuidString
-        items[i].taskID = task.taskIdentifier; items[i].state = "Queued"; persist(); Task { @MainActor in pumpQueue() }
+        records[i].taskID = task.taskIdentifier; records[i].state = "Queued"; persist(); Task { @MainActor in pumpQueue() }
     }
     func remove(_ item: OfflineItem) {
+        guard let item = visible(item) else { return }
         resolving.removeValue(forKey:item.id)?.cancel()
         session.getAllTasks { tasks in tasks.first(where: { $0.taskIdentifier == item.taskID && $0.taskDescription == item.id.uuidString })?.cancel() }
         if let filename = item.filename { try? FileManager.default.removeItem(at: folder.appendingPathComponent(filename)) }
         try? FileManager.default.removeItem(at:folder.appendingPathComponent("\(item.id.uuidString).resume"))
         SecretStore.remove("download-\(item.id.uuidString)")
-        items.removeAll { $0.id == item.id }; persist(); Task { @MainActor in pumpQueue() }
+        records.removeAll { $0.id == item.id }; persist(); Task { @MainActor in pumpQueue() }
     }
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64,
                     totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
-        if let i = items.firstIndex(where: { $0.id.uuidString == downloadTask.taskDescription }), totalBytesExpectedToWrite > 0 {
-            items[i].progress = Double(totalBytesWritten) / Double(totalBytesExpectedToWrite)
+        if let i = records.firstIndex(where: { $0.id.uuidString == downloadTask.taskDescription && $0.taskID == downloadTask.taskIdentifier }), totalBytesExpectedToWrite > 0 {
+            records[i].progress = Double(totalBytesWritten) / Double(totalBytesExpectedToWrite)
         }
     }
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
-        guard let i = items.firstIndex(where: { $0.id.uuidString == downloadTask.taskDescription }), let filename = items[i].filename else { return }
+        guard let i = records.firstIndex(where: { $0.id.uuidString == downloadTask.taskDescription && $0.taskID == downloadTask.taskIdentifier }), let filename = records[i].filename else { return }
         let response = downloadTask.response as? HTTPURLResponse
         let mime = response?.mimeType?.lowercased() ?? ""
         guard let response, (200...299).contains(response.statusCode), !mime.contains("html"), !mime.contains("json"), !mime.contains("mpegurl"), !mime.contains("text") else {
-            items[i].state = "Failed — the link did not return a video"; persist(); return
+            records[i].state = "Failed — the link did not return a video"; persist(); return
         }
         do {
             let file = try FileHandle(forReadingFrom:location); defer { try? file.close() }
             let prefix = try file.read(upToCount:512) ?? Data()
-            guard VideoFilePolicy.isVideo(prefix) else { items[i].state = "Failed — the file is not a supported video"; persist(); return }
+            guard VideoFilePolicy.isVideo(prefix) else { records[i].state = "Failed — the file is not a supported video"; persist(); return }
             let bytes=Int64(try location.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0)
-            try checkCapacity(bytes,excluding:items[i].id)
+            try checkCapacity(bytes,excluding:records[i].id)
             try FileManager.default.moveItem(at: location, to: folder.appendingPathComponent(filename))
             #if os(iOS)
             try? FileManager.default.setAttributes([.protectionKey:FileProtectionType.completeUntilFirstUserAuthentication],ofItemAtPath:folder.appendingPathComponent(filename).path)
             #endif
-            try? FileManager.default.removeItem(at:folder.appendingPathComponent("\(items[i].id.uuidString).resume"))
-            items[i].state = "Ready"; items[i].progress = 1
+            try? FileManager.default.removeItem(at:folder.appendingPathComponent("\(records[i].id.uuidString).resume"))
+            records[i].state = "Ready"; records[i].progress = 1
             #if DEBUG
-            let proof:[String:Any] = ["videoID":items[i].videoID,"bytes":(try? FileManager.default.attributesOfItem(atPath:folder.appendingPathComponent(filename).path)[.size] as? Int64) ?? 0,"backgroundSession":session.configuration.identifier != nil]
+            let proof:[String:Any] = ["videoID":records[i].videoID,"bytes":(try? FileManager.default.attributesOfItem(atPath:folder.appendingPathComponent(filename).path)[.size] as? Int64) ?? 0,"backgroundSession":session.configuration.identifier != nil]
             if let data = try? JSONSerialization.data(withJSONObject:proof) { try? data.write(to:FileManager.default.urls(for:.documentDirectory,in:.userDomainMask)[0].appendingPathComponent("download-runtime-proof.json"),options:.atomic) }
             #endif
-            SecretStore.remove("download-\(items[i].id.uuidString)")
-        } catch { items[i].state = "Failed — "+error.localizedDescription }
+            SecretStore.remove("download-\(records[i].id.uuidString)")
+        } catch { records[i].state = "Failed — "+error.localizedDescription }
         persist()
     }
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         defer { Task { @MainActor in pumpQueue() } }
-        guard let error, let i = items.firstIndex(where: { $0.id.uuidString == task.taskDescription }) else { return }
+        guard let error, let i = records.firstIndex(where: { $0.id.uuidString == task.taskDescription && $0.taskID == task.taskIdentifier }) else { return }
         #if DEBUG
-        let payload:[String:Any] = ["code":(error as NSError).code,"domain":(error as NSError).domain,"title":items[i].title]
+        let payload:[String:Any] = ["code":(error as NSError).code,"domain":(error as NSError).domain,"title":records[i].title]
         if let data = try? JSONSerialization.data(withJSONObject:payload) {
-            try? data.write(to:folder.appendingPathComponent("download-error-\(items[i].id.uuidString).json"),options:.atomic)
+            try? data.write(to:folder.appendingPathComponent("download-error-\(records[i].id.uuidString).json"),options:.atomic)
         }
         #endif
-        guard items[i].state != "Paused", items[i].state != "Pausing…" else { return }
-        items[i].state = (error as NSError).code == NSURLErrorCancelled ? "Cancelled" : "Failed — tap Retry for a fresh stream"
+        guard records[i].state != "Paused", records[i].state != "Pausing…" else { return }
+        records[i].state = (error as NSError).code == NSURLErrorCancelled ? "Cancelled" : "Failed — tap Retry for a fresh stream"
         persist()
     }
     func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
@@ -715,21 +778,27 @@ final class DownloadStore: NSObject, ObservableObject, URLSessionDownloadDelegat
             let id = UUID(); let filename = "\(id.uuidString).mkv"
             do {
                 try FileManager.default.copyItem(at:source,to:folder.appendingPathComponent(filename))
-                items.insert(OfflineItem(id:id,title:"Playback Test Series · Episode \(number)",videoID:"fixture-download-show:1:\(number)",filename:filename,progress:1,state:"Ready",media:media,episodeLabel:"S1 · E\(number)"),at:0)
+                records.insert(OfflineItem(id:id,title:"Playback Test Series · Episode \(number)",videoID:"fixture-download-show:1:\(number)",filename:filename,progress:1,state:"Ready",media:media,episodeLabel:"S1 · E\(number)",owner:scope),at:0)
             } catch { }
         }
         persist()
     }
     #endif
+    private func checkIndex() throws {
+        if indexUnavailable {
+            throw AppFailure(message:"Can’t open saved downloads. " + indexError)
+        }
+    }
     private func persist() {
+        guard !indexUnavailable else { return }
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("--season-download-demo") {
-            let jobs = items.filter {$0.media?.id == "fixture-season"}
+            let jobs = records.filter {$0.media?.id == "fixture-season"}
             fixturePeakTransfers = max(fixturePeakTransfers,jobs.filter {SeasonDownloadPolicy.occupiesSlot($0.state)}.count)
             let proof: [String:Any] = ["peakTransfers":fixturePeakTransfers,"jobs":jobs.map {["videoID":$0.videoID,"state":$0.state,"progress":$0.progress] as [String:Any]}]
             if let data = try? JSONSerialization.data(withJSONObject:proof) { try? data.write(to:FileManager.default.urls(for:.documentDirectory,in:.userDomainMask)[0].appendingPathComponent("season-download-proof.json"),options:.atomic) }
         }
         #endif
-        if let data = try? JSONEncoder().encode(items) { try? data.write(to: index, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]) }
+        if let data = try? JSONEncoder().encode(records) { try? data.write(to: index, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]) }
     }
 }

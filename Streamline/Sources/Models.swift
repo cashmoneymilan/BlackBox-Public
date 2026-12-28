@@ -418,6 +418,7 @@ struct OfflineItem: Codable, Identifiable {
     var episodeLabel: String?
     var created: Date? = Date()
     var expectedBytes: Int64?
+    var owner: String?
 }
 
 struct AddonDescriptor: Codable, Identifiable {

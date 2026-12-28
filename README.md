@@ -1,10 +1,12 @@
 # BlackBox
 
-A native video player for Mac, iPhone and iPad. Bring your own files and sources.
+BlackBox brings shows, films and live games together on Mac, iPhone, iPad, Apple TV and Roku. Bring your own video files and sources.
 
-**TV preview** — [Apple TV and Roku installation, account linking and controls](TV.md) · [Preview 3 downloads for Mac, iPhone, iPad, Apple TV and Roku](https://github.com/cashmoneymilan/BlackBox-Public/releases/tag/v1.9.1-preview.3)
+**[BlackBox 2.0 preview downloads](https://github.com/cashmoneymilan/BlackBox-Public/releases/tag/v2.0.0-preview.1)** · [TV setup and controls](TV.md) · [Verification and limits](VERIFICATION.md)
 
-[Roku 1.0.17 preview](https://github.com/cashmoneymilan/BlackBox-Public/releases/tag/roku-v1.0.17-preview) adds profile pictures, starts streams with captions off, and can skip timed intros and play the next episode. Preview 3 includes Apple TV build 43 and artwork recovery across Apple devices. See [test results and limits](VERIFICATION.md). The links below point to the stable release.
+Pick up the next released episode, follow teams and restore a match grid. On Roku, choose two profiles to watch together without rolling back the person who is further ahead. The Mac disk image is notarized. iOS and tvOS require signing. The public Roku package uses initials. Keep your existing gallery build if you use a personal catalogue.
+
+## Stable release
 
 [Download BlackBox for Mac](https://github.com/cashmoneymilan/BlackBox-Public/releases/latest/download/BlackBox.dmg) · [All downloads and checksums](https://github.com/cashmoneymilan/BlackBox-Public/releases/latest)
 
@@ -27,7 +29,7 @@ Use recent Xcode and CocoaPods. Run `pod install --deployment` in the folder for
 
 Choose your own team for device builds. Keep signing settings local. The developer-signed Mac download and a build you sign yourself have different signing identities. Keep them separate if you already have an authenticated installation.
 
-Run `bash scripts/verify.sh` for playback, account, discovery and download behavior and `bash scripts/verify-mac-player.sh` for the Mac layout cases.
+Run **scripts/verify-preview.sh** with Bash to exercise playback, downloads, accounts, discovery, match grids, TV handoff and picture sync. Add **--build** to compile all Apple targets without signing.
 
 ## Credits
 

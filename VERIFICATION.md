@@ -1,6 +1,16 @@
-# BlackBox 1.9.1 preview checks
+# BlackBox preview checks
 
 The latest checks are listed first. The platform table records the initial preview on 24 December 2026.
+
+## 2.0 preview 1
+
+- **Mac, iOS and tvOS** compiled in Release and Debug. Build 45. The mounted Mac disk image passed signature verification, notarization, stapling and Gatekeeper checks. Its designated requirement and entitlements match the previous public distribution. A separate development-signed Mac installation was left untouched.
+- **Offline files** passed nine account checks including a real local MP4 import, sign-out, stale remove, pause, resume and retry attempts, switching back after restart, and an unreadable index. A signed-out device does not assign unattributed provider downloads to a new sign-in.
+- **Phone and tablet** ran a silent local clip on the iPhone 18 Pro, folded Duo and iPad Pro 11-inch simulators. A 35-second checkpoint resumed at 35.68, 35.67 and 35.74 seconds respectively. Each sought forward and back by about 15 seconds with subtitles disabled. The two phone runtimes reported PiP unavailable and suspended playback in the background. iPad reported active PiP over Settings. The compact iPad sheet now shows the primary action on opening.
+- **Apple TV simulator** verified four advancing AVPlayers, one audio selection moving from the first tile to the third, and unchanged players after expanding and restoring. Startup during an inactive scene no longer disables the recovery loop.
+- **Distribution** checked version, bundle, manifests, notices, package contents and SHA-256 hashes. The private Roku ZIP failed the public packaging test as expected. No household gallery is in the downloads. Public iOS and tvOS packages require signing.
+- **Android TV** remains on the separate 1.5.4 distribution. An isolated preview passed 90 JVM tests. An API 34 emulator opened the picker, Home, Library, Live, Archer, source setup, Search and the Google voice prompt. Silent video paused and resumed. A controlled service failure verified Home retry. The previous production APK installed separately. A signed upgrade, speech recognition and physical playback remain unverified.
+- **Still open** are a physical TV-to-TV sync round trip, audible playback with real sources, remote and HDR checks, physical phone PiP, and a full live match with sleep and wake. A simulator or a silent clip cannot certify those results.
 
 ## Roku 2.0.1 on hardware
 
@@ -11,9 +21,9 @@ The physical player opened a silent H.264/AAC file with two episode IDs, showed 
 ## 2.0 Matchday and empty setup
 
 - Mac, iOS and tvOS Debug targets built. Tested exact team matching, four-tile failover and retry, relaunch with fresh links, expired events, changed sound, mute, and account switching. Apple TV restored the NFL and NHL fixture in order with NHL selected for sound. Upcoming episodes use confirmed dates within 60 days. The Archer fixture excludes unavailable dates and duplicate shows.
-- Captured a silent local movie playing on the iPhone 18 Pro, folded Duo and iPad Pro 11-inch simulators. Reviewed Home, Live, library, downloads, search and settings. Rechecked Live and Archer detail after adding channel fallback titles and direct setup. The iPad detail sheet still needs a shorter hero.
+- Captured a silent local movie playing on the iPhone 18 Pro, folded Duo and iPad Pro 11-inch simulators. Reviewed Home, Live, library, downloads, search and settings. Rechecked Live and Archer detail after adding channel fallback titles and direct setup. The compact iPad hero was subsequently shortened in build 45.
 - Mac captures behind other windows were black. With the QA window in front, the four local videos advanced with changing decoded frames and one unmuted element. Reviewed the Mac library, search, settings and fallback titles. A full fixture with sleep and an audible transition remains open.
-- Inspected Apple TV simulator profiles, Home, Live, two and four direct-feed tiles, settings and Archer detail. The captured four-tile image does not prove remote audio switching. The simulator produced no focus trace in the first run.
+- Inspected Apple TV simulator profiles, Home, Live, two and four direct-feed tiles, settings and Archer detail. The captured four-tile image does not prove remote audio switching. The follow-up check above verified the handoff.
 - These isolated QA apps use separate identifiers. No paired TV, authenticated Mac or phone installation was replaced for these checks.
 
 ## 2.0 playback preferences
@@ -32,7 +42,7 @@ Mac, iOS and tvOS Debug targets built. Offline behavior tests resumed the Roku c
 
 The Mac and iOS simulator Debug builds compiled. The Apple regression suite, Mac layout cases and picture service tests passed. The account suite runs the shared library and Stremio client against isolated preferences, an in-memory vault and a closed test transport. Archer S10E4 cleared on sign-out and stayed absent on a second account after reopening. A renewed token restored the right owner. Remote unsave preserved playback. Offline edits survived a restart, uploaded once to their owner, and a delayed library response could not replace the next account. A verified old session recovered its pending edits. Downloads remain device-local. Real Keychain migration and switching accounts on a physical device still require verification.
 
-## Account switching and episode handoff
+## Original failures before the 2.0 fixes
 
 An isolated Swift run exercised the shared Mac and mobile library, the Apple TV viewer model and the shelf selection policies. It used in-memory account credentials, a test preferences suite and simulated Stremio responses. No real accounts, app installations or remote data changed. These were the baseline findings before 2.0.
 

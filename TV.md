@@ -2,7 +2,7 @@
 
 Use a test profile you control. No streaming subscription, match feed or title is bundled. You can browse some catalogues without a source. Playback requires an authorized direct video stream that your TV can decode. Web-only players in the Mac and phone Live tabs won't open on these TV players.
 
-[Roku 1.0.17 preview](https://github.com/cashmoneymilan/BlackBox-Public/releases/tag/roku-v1.0.17-preview) · [Preview 3 for Mac, iPhone, iPad and Apple TV](https://github.com/cashmoneymilan/BlackBox-Public/releases/tag/v1.9.1-preview.3)
+[Download the 2.0 preview](https://github.com/cashmoneymilan/BlackBox-Public/releases/tag/v2.0.0-preview.1) · [Check what was tested](VERIFICATION.md)
 
 ## Install
 
@@ -11,7 +11,7 @@ Use a test profile you control. No streaming subscription, match feed or title i
 - **Mac** — The DMG uses the same Developer ID requirement as the previous public release. Anyone using a separate development-signed installation should keep it separate. This release doesn't migrate between signing identities.
 - **Android TV** — The [existing Android TV release](https://github.com/cashmoneymilan/blackbox-tv/releases/tag/v1.5.4) is unchanged.
 
-### Roku 1.0.18 preview build
+### Roku 2.0.1
 
 **Trying another source.** For episodes and movies, BlackBox remembers your place and retries the previous source once if a manual alternative fails before establishing playback. The previous source keeps its ranking until the alternative passes the playback check. Open **Streams** to see the failure category and a numeric code when Roku supplies one. A listed link may still fail on your device.
 
@@ -27,7 +27,7 @@ On **Who’s watching?**, highlight an unlocked viewer and press **✱**. In a g
 
 The public ZIP offers four initial styles. To add local artwork you have permission to use, put one to eight square `.jpg` or `.png` pictures with short lowercase filenames in `build/portraits/`. Run `bash scripts/verify-tv.sh` followed by `python3 scripts/roku-portraits.py`. For every personal update install `build/tv-checks/BlackBox-Home.zip` and keep it private. The script leaves the public `BlackBox-Roku.zip` untouched.
 
-In the 1.0.18 build, the optional local `build/portraits/preferences.json` supports an `accents` object mapping portrait filenames without extensions to blue, red, gold, teal or slate, and a `home` object mapping profile display names to the initial Home choice. A viewer’s saved Home choice takes precedence.
+The optional local `build/portraits/preferences.json` supports an `accents` object mapping portrait filenames without extensions to blue, red, gold, teal or slate, and a `home` object mapping profile display names to the initial Home choice. A viewer’s saved Home choice takes precedence.
 
 On Apple TV, hold Select on an unlocked viewer or use **Settings → Change Picture**. On iPhone, iPad and Mac use the picture option in account settings. The gallery appears when local artwork is configured.
 

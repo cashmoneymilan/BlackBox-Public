@@ -12,6 +12,7 @@ import AppKit
     private var discovery = HomeDiscovery.shared
     private(set) var scope = ""
     static func activate(_ scope:String) {
+        DownloadStore.shared.activate(scope)
         let store = shared
         guard store.scope != scope else { return }
         store.scope = scope

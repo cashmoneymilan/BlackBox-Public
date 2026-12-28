@@ -1026,7 +1026,11 @@ struct MacLibrary:View {
         ScrollView {
             VStack(alignment:.leading,spacing:32) {
                 header
-                if (tab.isEmpty ? initialTab : tab)=="Downloads" {downloadsPage} else {libraryPage}
+                if (tab.isEmpty ? initialTab : tab)=="Downloads" {
+                    if downloads.indexUnavailable {
+                        BBEmpty(icon:"exclamationmark.circle",title:"Can’t open saved downloads",text:downloads.indexError)
+                    } else {downloadsPage}
+                } else {libraryPage}
                 if let error {Label(error,systemImage:"exclamationmark.circle").font(.callout).foregroundStyle(.red)}
             }.padding(.horizontal,28).padding(.bottom,40).frame(maxWidth:.infinity,alignment:.leading)
         }.frame(maxWidth:.infinity,maxHeight:.infinity).background(Theme.background)

@@ -175,5 +175,53 @@ private final class Fixture: URLProtocol {
         precondition(EpisodePolicy.next(in:archer,after:card.targetID,now:scheduleTime)==nil)
         precondition(ScheduledEpisode.upcoming([archer],details:[:],now:Date()).isEmpty)
         print("PASS 7 · confirmed Archer schedule date, no duplicates, expired or undated episodes")
+        let directory = URL(fileURLWithPath:"build/qc",isDirectory:true).appendingPathComponent(suite)
+        let files = DownloadStore(location:directory, defaults:defaults)
+        let owner = MediaLibrary(defaults:defaults,vault:vault,cloud:client,activate:files.activate)
+        files.connectQueue(owner)
+        let clip = directory.appendingPathComponent("Archer S10E4.mp4")
+        let input = URL(fileURLWithPath:"build/qc/silent.mp4")
+        if FileManager.default.fileExists(atPath:input.path) {
+            try FileManager.default.copyItem(at:input,to:clip)
+        } else {
+            // Offline index/import validation only. Decoding is checked separately in the player.
+            try Data([0,0,0,20,102,116,121,112,105,115,111,109,0,0,0,0,105,115,111,109]).write(to:clip)
+        }
+        let imported = try files.importVideo(clip)
+        let file = files.localURL(imported)!
+        precondition(files.usedBytes > 0 && imported.owner == owner.scope)
+        let otherViewer = "B"
+        let first = owner.scope
+        owner.signOut()
+        precondition(files.items.isEmpty && files.ready(imported.videoID) == nil)
+        try await owner.acceptLinkedAccount(token:otherViewer+"7",email:"")
+        precondition(owner.scope != first && files.usedBytes == 0)
+        files.remove(imported)
+        files.resume(imported)
+        files.pause(imported)
+        try await files.retry(imported,library:owner)
+        precondition(files.localURL(imported) == nil && FileManager.default.fileExists(atPath:file.path))
+        let other = try files.importVideo(clip)
+        precondition(files.items.map(\.id) == [other.id])
+        let reopened = DownloadStore(location:directory, defaults:defaults)
+        let nextOwner = MediaLibrary(defaults:defaults,vault:vault,cloud:client,activate:reopened.activate)
+        precondition(reopened.items.map(\.id) == [other.id])
+        try await nextOwner.acceptLinkedAccount(token:"A7",email:"")
+        precondition(nextOwner.scope == first && reopened.items.map(\.id) == [imported.id])
+        precondition(reopened.localURL(imported) == file && reopened.localURL(other) == nil)
+        print("PASS 8 · offline import, stale controls, sign-out, restart and original viewer recovery")
+        let broken = directory.appendingPathComponent("unavailable")
+        try FileManager.default.createDirectory(at:broken,withIntermediateDirectories:true)
+        let index = broken.appendingPathComponent("index.json")
+        let truncated = Data("[{".utf8)
+        try truncated.write(to:index)
+        let saved = DownloadStore(location:broken,defaults:defaults)
+        saved.activate(first)
+        precondition(saved.indexUnavailable)
+        precondition((try? saved.importVideo(clip)) == nil)
+        let original = try Data(contentsOf:index)
+        precondition(original == truncated)
+        print("PASS 9 · an unreadable download index is never replaced by an empty library")
+
     }
 }

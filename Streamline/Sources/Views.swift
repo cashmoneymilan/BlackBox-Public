@@ -484,7 +484,8 @@ struct DetailView: View {
             let width = geometry.size.width+side.leading+side.trailing
             ScrollView {
                 LazyVStack(alignment:.leading,spacing:layout.sectionSpacing(28)) {
-                    detailHero(height:layout.regular ? min(width*0.56,560) : min(660,width*1.4))
+                    detailHero(height:layout.regular || UIDevice.current.userInterfaceIdiom == .pad
+                        ? min(width*0.56,geometry.size.height*0.56,560) : min(660,width*1.4))
                     VStack(alignment:.leading,spacing:14) {
                         HStack(spacing:12) {
                             Button {
@@ -586,7 +587,7 @@ struct DetailView: View {
     private func detailHero(height:CGFloat) -> some View {
         ZStack(alignment:.bottom) {
             // Unfolded the banner is wide, so use the landscape backdrop; the tall poster stays for the normal iPhone.
-            Artwork(item:metadata ?? item,wide:layout.regular,title:"")
+            Artwork(item:metadata ?? item,wide:layout.regular || UIDevice.current.userInterfaceIdiom == .pad,title:"")
             LinearGradient(stops:[.init(color:.clear,location:0.3),.init(color:.black.opacity(0.6),location:0.7),.init(color:.black,location:1)],startPoint:.top,endPoint:.bottom)
             VStack(alignment:layout.regular ? .leading : .center,spacing:12) {
                 if let logo = metadata?.logo {
@@ -672,7 +673,9 @@ struct DownloadsView: View {
     var body: some View {
         VStack(alignment:.leading,spacing:20) {
             HStack { Text(UIDevice.current.userInterfaceIdiom == .pad ? "On this iPad" : "On this iPhone").font(.title2.bold()); Spacer(); Button { importFile = true } label: { Image(systemName:"folder.badge.plus").frame(width:44,height:44) }.accessibilityLabel("Import video") }
-            if downloads.items.isEmpty { ContentUnavailableView("Watch anywhere",systemImage:"arrow.down.circle",description:Text("Download an episode or movie to keep it here for offline viewing.")) }
+            if downloads.indexUnavailable {
+                ContentUnavailableView("Can’t open saved downloads",systemImage:"exclamationmark.circle",description:Text(downloads.indexError))
+            } else if downloads.items.isEmpty { ContentUnavailableView("Watch anywhere",systemImage:"arrow.down.circle",description:Text("Download an episode or movie to keep it here for offline viewing.")) }
             ForEach(groups) { group in
                 NavigationLink { DownloadEpisodesView(group:group) } label: {
                     HStack(spacing:16) {
