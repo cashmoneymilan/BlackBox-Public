@@ -920,8 +920,8 @@ struct HouseholdProfiles:View {
     @State private var input=""
     @State private var busy=false
     @State private var issue=""
-    #if os(macOS)
     var changePicture:(()->Void)? = nil
+    #if os(macOS)
     @State private var hoveredProfile:String?
     private var macProfiles:some View {
         BBGroup(title:"Profiles",footer:issue.isEmpty ? nil : issue) {
@@ -988,37 +988,57 @@ struct HouseholdProfiles:View {
         #if os(macOS)
             macProfiles
         #else
-        VStack(alignment:.leading,spacing:12) {
-            if let partner=library.partner {
-                Button("Stop Watching Together · "+partner.name) {
-                    Task {do {try await library.endTogether()} catch {issue="Retry when online to finish syncing."}}
-                }
-            } else if library.profiles.count>1 {
-                Button(pairing ? "Cancel · Choose a second viewer" : "Watch Together",systemImage:"person.2") {pairing.toggle()}
-            }
-            ForEach(library.profiles) { person in
-                Button {
-                    input=""
-                    guard person.id != library.selectedProfile else {return}
-                    if person.locked {pending=person} else {submit(person)}
-                } label: {
-                    HStack(spacing:12) {
+            Section("Profiles") {
+                ForEach(library.profiles) { person in
+                    let active=person.id == library.selectedProfile
+                    let watching=library.partner?.id == person.id
+                    let identity=HStack(spacing:12) {
                         Image(systemName:"person.crop.circle.fill").font(.largeTitle)
-                            .frame(width:36,height:36).overlay {ProfilePortrait(library.pictureKey(person.id),size:36)}
-                        Text(person.name).font(.headline).lineLimit(1)
-                        if person.locked { Image(systemName:"lock.fill").foregroundStyle(.secondary) }
-                        Spacer()
-                        if person.id == library.selectedProfile {Image(systemName:"checkmark").foregroundStyle(Color.accentColor)}
-                    }.padding(.vertical,8).contentShape(Rectangle())
-                }.buttonStyle(.plain).disabled(busy).accessibilityAddTraits(library.selectedProfile == person.id ? .isSelected : [])
+                            .frame(width:44,height:44).overlay {ProfilePortrait(library.pictureKey(person.id),size:44)}
+                        VStack(alignment:.leading,spacing:4) {
+                            Text(person.name).font(.headline).foregroundStyle(.primary)
+                            if active || watching {
+                                Text(active ? "Current profile" : "Watching together").font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                        if person.locked {Image(systemName:"lock.fill").foregroundStyle(.secondary)}
+                    }
+                    if active || watching {
+                        HStack {
+                            identity.accessibilityAddTraits(.isSelected)
+                            Spacer()
+                            if active, let changePicture {
+                                Button("Change Picture",action:changePicture).font(.subheadline).buttonStyle(.borderless)
+                            }
+                        }
+                    } else {
+                        Button {
+                            input=""
+                            if person.locked {pending=person} else {submit(person)}
+                        } label: {
+                            HStack {
+                                identity.foregroundStyle(.primary)
+                                Spacer()
+                                Text(pairing ? "Watch Together" : "Switch").font(.subheadline).foregroundStyle(.tint)
+                            }.contentShape(Rectangle())
+                        }.buttonStyle(.plain).disabled(busy)
+                    }
+                }
+                if !library.profileIssue.isEmpty {
+                    Button("Retry loading profiles") {Task {await library.reloadProfiles()}}
+                } else if library.profiles.isEmpty {ProgressView("Loading profiles…")}
+                if library.partner != nil {
+                    Button("Stop Watching Together",systemImage:"person.2") {
+                        Task {do {try await library.endTogether();issue=""} catch {issue="Retry when online to finish syncing."}}
+                    }.disabled(busy)
+                } else if library.profiles.count>1 {
+                    Button(pairing ? "Cancel" : "Watch Together",systemImage:"person.2") {pairing.toggle();issue=""}.disabled(busy)
+                }
+                if pairing {Text("Choose a second viewer").font(.caption).foregroundStyle(.secondary)}
+                else {Button("Add Profile",systemImage:"plus") {input="";adding=true}.disabled(busy)}
+                if busy {ProgressView()}
+                if !issue.isEmpty {Text(issue).font(.caption).foregroundStyle(.secondary)}
             }
-            if !library.profileIssue.isEmpty {
-                Button("Retry loading profiles") {Task {await library.reloadProfiles()}}
-            } else if library.profiles.isEmpty {ProgressView("Loading profiles…")}
-            Button("Add Profile",systemImage:"plus") { input="";adding=true }.disabled(busy)
-            if busy {ProgressView()}
-            if !issue.isEmpty {Text(issue).font(.caption).foregroundStyle(.secondary)}
-        }
         #endif
         }
         .task {await library.reloadProfiles()}

@@ -113,14 +113,14 @@ sub settingsAction()
     if m.controls = 1 and m.token = "" then accountRequest({kind:"link"})
     if m.controls = 2 then prompt("feed")
     if m.controls = 3 and m.state.address <> "" then loadFeed(m.state.address)
-    if (m.controls = 1 or m.controls = 3) and m.token <> "" then accountRequest({kind:"library"})
+    if m.controls = 1 and m.token <> "" then accountRequest({kind:"library"})
     if m.controls = 3
         m.seriesJob = discover("series")
         m.movieJob = discover("movie")
     end if
     if m.controls=4 or m.controls=5
-        if m.controls=4 then m.state.skipIntros=(m.state.skipIntros=false)
-        if m.controls=5 then m.state.autoNext=(m.state.autoNext=false)
+        if m.controls=5 then m.state.skipIntros=(m.state.skipIntros=false)
+        if m.controls=4 then m.state.autoNext=(m.state.autoNext=false)
         persist()
         showShelf()
     end if

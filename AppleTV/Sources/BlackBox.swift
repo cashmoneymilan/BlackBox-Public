@@ -471,6 +471,7 @@ struct Browse: View {
         [("Action",0x8e2c2c),("Comedy",0x8a6a1f),("Crime",0x3a3f55),("Drama",0x5b2e6e),("Animation",0x1f6e6a),("Science Fiction",0x1e4c8f),("Horror",0x4a1414),("Thriller",0x2f4f3a),("Documentary",0x5a4a2e),("Romance",0x8c3a5e)]
     }
 
+    @State private var showSkipButtons = true
     @State private var autoplayNext = true
     @State private var second:TVViewer?
     @State private var secondPIN=""
@@ -488,23 +489,16 @@ struct Browse: View {
                 }
             }.frame(width: 696)
             List {
-                Section("Account") {
+                Section("Profiles") {
                     if ProfilePictures.shared.available {
                         Button("Change Picture",systemImage:"person.crop.circle") { choosingPicture = true }
                     }
                     Button(action: switchViewer) { HStack(spacing: 24) { Image(systemName:"person.2"); Text("Switch Profile") } }
-                    if !library.connected {
-                        Button("Link Stremio", systemImage: "link") { linking = true }
-                            .disabled(library.busy)
-                    }
-                    Button("Refresh", systemImage: "arrow.clockwise") {
-                        Task { await library.load() }
-                    }.disabled(library.busy)
                 }
-                if library.connected {
+                if library.connected && (!library.people.isEmpty || library.partner != nil) {
                     Section("Watch Together") {
                         if let partner=library.partner {
-                            Button("Stop Watching With "+partner.name) {Task {await library.pair(nil,pin:"")}}
+                            Button("Stop Watching Together · "+partner.name) {Task {await library.pair(nil,pin:"")}}
                         } else {
                             ForEach(library.people) { person in
                                 Button(person.name) {
@@ -514,7 +508,6 @@ struct Browse: View {
                             }
                         }
                     }
-                    .task {await library.loadPeople()}
                     .alert("Profile PIN",isPresented:Binding(get:{second != nil},set:{if !$0 {second=nil;secondPIN=""}})) {
                         SecureField("PIN",text:$secondPIN)
                         Button("Continue") {
@@ -523,23 +516,36 @@ struct Browse: View {
                         Button("Cancel",role:.cancel) {}
                     }
                 }
-                Section("Playback") {
-                    Toggle("Automatically play next episode",isOn:$autoplayNext)
-                        .onAppear {autoplayNext=UserDefaults.standard.object(forKey:"streamline.autoplayNext." + profile) as? Bool ?? true}
-                        .onChange(of:autoplayNext) { _, value in UserDefaults.standard.set(value,forKey:"streamline.autoplayNext." + profile) }
+                Section("Account") {
+                    if !library.connected {
+                        Button("Sign In to Stremio",systemImage:"link") {linking=true}.disabled(library.busy)
+                    }
+                    Button(library.connected ? "Sync Now" : "Refresh",systemImage:"arrow.clockwise") {
+                        Task {await library.load()}
+                    }.disabled(library.busy)
+                    if viewer.owner && library.connected {
+                        Button("Sign Out",systemImage:"rectangle.portrait.and.arrow.right",role:.destructive) {confirm=true}.disabled(library.busy)
+                    }
                 }
                 Section("Sources") {
-                    Button("Add a Source", systemImage: "plus") { addingSource = true }.disabled(library.busy)
-                    if viewer.owner && library.connected {
-                        Button("Disconnect Stremio", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
-                            confirm = true
-                        }.disabled(library.busy)
-                    }
+                    Button("Add Private Source",systemImage:"plus") {addingSource=true}.disabled(library.busy)
+                }
+                Section("Playback") {
+                    Toggle("Autoplay next episode",isOn:$autoplayNext)
+                        .onAppear {autoplayNext=UserDefaults.standard.object(forKey:"streamline.autoplayNext." + profile) as? Bool ?? true}
+                        .onChange(of:autoplayNext) { _, value in UserDefaults.standard.set(value,forKey:"streamline.autoplayNext." + profile) }
+                    Toggle("Show skip buttons",isOn:$showSkipButtons)
+                        .onAppear {showSkipButtons=UserDefaults.standard.object(forKey:"blackbox.showSkipButtons."+profile) as? Bool ?? true}
+                        .onChange(of:showSkipButtons) {_,value in UserDefaults.standard.set(value,forKey:"blackbox.showSkipButtons."+profile)}
+                }
+                Section("About") {
+                    Text("BlackBox "+(Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "")+" ("+(Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "")+")")
                 }
             }.frame(maxWidth: .infinity)
         }
         .padding(.horizontal, 96)
         .background(TV.background.ignoresSafeArea())
+        .task(id:library.connected) {await library.loadPeople()}
         .fullScreenCover(isPresented:$choosingPicture) {
             PictureGallery(viewer:viewer.id,history:library.viewer.history)
         }

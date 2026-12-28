@@ -592,31 +592,36 @@ end sub
 sub drawSettings()
     m.cards.visible = false
     words(m.chrome,"Settings",96,160,1200,94,48,"Display")
-    labels = ["Switch profile","Link Stremio","Connect feed","Refresh","Skip Intro button · On","Auto next episode · On","Home · "+m.state.homeMode,"Disconnect"]
-    if m.token <> "" then labels[1] = "Refresh Stremio"
-    if m.state.skipIntros=false then labels[4]="Skip Intro button · Off"
-    if m.state.autoNext=false then labels[5]="Auto next episode · Off"
-    for i = 0 to labels.count()-1
+    labels=["Switch Profile","Sign In to Stremio","Add Private Source","Refresh","Autoplay next episode · On","Show skip buttons · On","Home · "+m.state.homeMode,"Disconnect"]
+    if m.token<>"" then labels[1]="Sync Now"
+    if m.token<>"" then labels[3]="Refresh Catalog"
+    if m.state.autoNext=false then labels[4]="Autoplay next episode · Off"
+    if m.state.skipIntros=false then labels[5]="Show skip buttons · Off"
+    if m.token<>"" and m.people[m.profileIndex].owner then labels[7]="Sign Out"
+    for i=0 to labels.count()-1
         pill(m.chrome,96,312+i*86,432,72,labels[i],m.zone="settings" and m.controls=i,"Glass")
     end for
     name=m.profiles[m.profileIndex]
-    info="Stremio sources are shared. Watchlists and progress follow each profile."
+    info="Choose Switch Profile to add a profile or start Watch Together. Press * on an unlocked profile to change its picture."
     if m.partner<>invalid
         name+=" + "+m.people[m.partner.idx].name
-        info="Progress saves to both profiles. Home and Watchlist belong to "+m.profiles[m.profileIndex]+". Switch profile to end Watch Together."
+        info="Watch Together saves progress for both viewers. Choose Switch Profile to end the session."
     end if
     words(m.chrome,name,676,308,1000,74,44,"Strong")
     words(m.chrome,info,676,400,1000,148,28,"Text","0xb8bbc4ff","left",3)
-    if m.zone="settings" and m.controls=6
-        words(m.chrome,"Press OK to choose the first row on Home.",676,764,1000,52,26,"Strong")
-        words(m.chrome,"Continue Watching, Football, favourite shows or pinned channels. Empty rows stay hidden.",676,820,1000,104,26,"Text","0xb8bbc4ff","left",2)
-    end if
-    cloud = "Stremio     ·     Not linked"
-    if m.token <> "" then cloud = "Stremio     ·     Linked"
-    feed = "Personal feed     ·     Not connected"
-    if m.state.address <> "" then feed = "Personal feed     ·     Connected"
-    words(m.chrome,cloud,676,556,1100,52,26,"Strong")
+    account="Stremio · Not linked"
+    if m.token<>"" then account="Stremio · Connected"
+    feed="Private source · Not connected"
+    if m.state.address<>"" then feed="Private source · Connected"
+    words(m.chrome,account,676,556,1100,52,26,"Strong")
     words(m.chrome,feed,676,634,1100,52,26,"Strong")
+    headings=["Profiles","Account","Sources","Sources","Playback","Playback","Home","Account"]
+    notes=["Each viewer has a separate watchlist and viewing history.","Sign in to bring your sources and progress to this Roku.","Connect a private feed with its HTTPS link.","Refresh the catalog and your private feed.","Up Next waits 10 seconds after the episode ends.","Press OK to skip an intro or recap. Subtitles start off.","Press OK to change the first row. Empty rows stay hidden.","Disconnecting clears local data for this profile."]
+    if m.token<>"" then notes[1]="Sync this profile’s watchlist, progress and ratings."
+    if m.token<>"" and m.people[m.profileIndex].owner then notes[7]="Signing out disconnects this Roku and clears this profile’s local data."
+    words(m.chrome,headings[m.controls],676,764,1000,52,26,"Strong")
+    words(m.chrome,notes[m.controls],676,820,1000,104,26,"Text","0xb8bbc4ff","left",2)
+    if validLabel(m.settingsVersion) then words(m.chrome,"BlackBox "+m.settingsVersion,676,946,1000,52,23,"Text","0xb8bbc4ff")
 end sub
 
 sub onInfo(event as object)

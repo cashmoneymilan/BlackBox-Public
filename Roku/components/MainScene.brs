@@ -1,4 +1,5 @@
 sub init()
+    m.settingsVersion=CreateObject("roAppInfo").getVersion()
     m.top.backgroundColor = "0x101114ff"
     m.top.backgroundURI = "pkg:/images/Splash.png"
     for each id in ["firstFrame","reveal","browse","pages","hero","scrim","copy","tray","marker","slide","glide","toast","player","switcher","pin","checkpoint","debounce"]
@@ -269,8 +270,8 @@ sub prompt(kind as string)
     else if kind = "settings"
         dialog = CreateObject("roSGNode","Dialog")
         dialog.title = "Watching as " + m.profiles[m.profileIndex]
-        dialog.buttons = ["Switch profile","Connect feed","Refresh","Disconnect","Cancel"]
-        if m.token = "" then dialog.buttons = ["Switch profile","Connect feed","Refresh","Disconnect","Link Stremio","Cancel"]
+        dialog.buttons = ["Switch Profile","Add Private Source","Sync Now","Disconnect","Cancel"]
+        if m.token = "" then dialog.buttons = ["Switch Profile","Add Private Source","Refresh","Disconnect","Sign In to Stremio","Cancel"]
     else if kind = "profiles"
         showProfiles()
         return

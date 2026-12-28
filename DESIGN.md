@@ -8,6 +8,10 @@ The local [Duo](build/weekend/iPhone%20Duo-home.png), [Mac](build/weekend/mac-ho
 
 The supplied build 49 screenshots showed the current avatar twice and split the profile actions. Keep Change Picture with the current viewer, Switch with other viewers and household actions together. Use the existing BBGroup rows and soft buttons. Keep source counts in Sources and show connection errors near their controls. At [wide sizes](build/qc/settings-wide.png) group profiles, account and sources on the left and device preferences on the right. At [narrow sizes](build/qc/settings-small.png) stack in reading order. These local reference captures stay private.
 
+## Mobile and TV Settings
+
+Keep the [folded Duo](build/qc/duo1-preview.png) form inside the system status rail. Match the Mac profile actions and keep source controls one tap away. The [Apple TV](build/qc/tv-preview.png) profile summary stays visible next to native list sections. Keep Roku’s remote-friendly action list with details alongside. Separate automatic episode playback from the manual skip prompt on every platform. Preserve destructive confirmation on TV disconnect. Local previews stay out of the repository.
+
 ## Matchday
 
 Keep the [Mac](build/weekend/mac-live-8239.png) sport strip and [folded Duo](build/weekend/iPhone%20Duo-live.png) rail. Put Follow beside the sport choices, restore with the existing header actions and use the title treatment when neither poster nor team badges exist. Keep [four-way playback](build/weekend/final-grid4.png) unobstructed. The visible blue outline identifies the audio tile. Keep dates under the existing poster shelves, with source setup in the existing primary action on empty installs.

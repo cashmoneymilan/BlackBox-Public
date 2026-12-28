@@ -135,6 +135,22 @@ sub Main()
     profileKey("OK")
     if m.active<>0 or m.registry.read("lastViewer")<>"one" or m.partner<>invalid then stop
     m.state={homeMode:"Continue"}
+    m.picking=true
+    m.cards=testNode("Group")
+    m.chrome=testNode("Group")
+    m.profiles=["One","Two"]
+    m.profileIndex=0
+    m.zone="settings"
+    m.state.address=""
+    m.controls=4
+    settingsAction()
+    if m.state.autoNext<>false or m.state.skipIntros<>invalid then stop
+    drawSettings()
+    m.controls=5
+    settingsAction()
+    if m.state.skipIntros<>false or m.state.autoNext<>false then stop
+    settingsAction()
+    if not m.state.skipIntros or m.state.autoNext<>false then stop
     m.controls=6
     settingsAction()
     if not m.discarded or m.storedMode<>"Football" then stop

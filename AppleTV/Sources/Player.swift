@@ -118,6 +118,9 @@ struct ScreeningView: View {
     @State private var nearEnd = false
     @State private var markers:[SkipSegment]?
     @State private var markerTask:Task<Void,Never>?
+    private var showSkipButtons:Bool {
+        UserDefaults.standard.object(forKey:"blackbox.showSkipButtons."+library.profile) as? Bool ?? true
+    }
     @State private var segment:SkipSegment?
     @State private var usedFallback = false
     @State private var countdown:Int?
@@ -169,7 +172,7 @@ struct ScreeningView: View {
                     source=index
                     manual=true
                     start(paused: paused)
-                }, next:playNext, nearEnd:nearEnd, segment:segment, acceptSkip:{
+                }, next:playNext, nearEnd:nearEnd, segment:showSkipButtons ? segment : nil, acceptSkip:{
                     guard let segment,let item=player.currentItem else {return}
                     let now=item.currentTime().seconds
                     guard let active=EpisodePrompts.skip(markers ?? [],seconds:now,duration:item.duration.seconds,
