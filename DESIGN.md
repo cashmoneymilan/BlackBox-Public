@@ -60,3 +60,5 @@ Show the selected character first, then one character per title with recently wa
 [Knock Knock at 0m14s](https://www.youtube.com/watch?v=RC_0NzJ2mWA&t=14s) inspired the screen crossings. Keep the white fox moving across the bezels, open the phone ahead of it and pull back to reveal the wordmark. This illustrates playback continuity. Both crossings were inspected in the rendered MP4.
 
 V2 uses the search result and selected episode to link the devices. The 11-second 1080p review export uses simulated input over app captures and a short supplied recording. Replace the legacy player shot before release.
+
+V3 opens with matching playback on three screens. The rounded TV in the supplied clip transitions into the app icon. Studio.py renders Cycles plates and projections. StudioCut.py uses OpenCV, Pillow and NumPy with private V2 frames, search and detail captures, and the folded Duo debug overlay on black. Keep all media local. Episode labels and progress graphics are composited.
