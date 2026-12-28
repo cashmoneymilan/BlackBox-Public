@@ -597,7 +597,7 @@ enum MacScreenRoute {
 }
 
 /// Moves the window's close / minimise / zoom buttons into the floating glass sidebar (Oct 25:
-/// left at the window's top edge they straddled the panel's border). They stay there with the sidebar hidden and go back
+/// left at the window's top edge they straddled the panel's border). They go back
 /// to the window edge while the player is up.
 struct MacTrafficLights:NSViewRepresentable {
     var inset:Bool
@@ -650,7 +650,7 @@ struct MacTrafficLights:NSViewRepresentable {
 /// 20 pt grid: 1.6 pt round strokes, soft corners. Selected icons fill their body with the accent
 /// and draw their marks on top, so the selected page reads at a glance.
 struct BBIcon:View {
-    enum Kind {case search,home,forYou,live,library,downloads,sidebar}
+    enum Kind {case search,home,forYou,live,library,downloads}
     let kind:Kind
     var selected=false
     var size:CGFloat=20
@@ -699,10 +699,6 @@ struct BBIcon:View {
                 outline.addLine(to:p(15.2,17));outline.addQuadCurve(to:p(17,15.2),control:p(17,17));outline.addLine(to:p(17,12))
                 marks.move(to:p(10,3));marks.addLine(to:p(10,12.4))
                 marks.move(to:p(6.4,9));marks.addLine(to:p(10,12.6));marks.addLine(to:p(13.6,9))
-            case .sidebar:
-                outline.addRoundedRect(in:r(2.6,3.6,14.8,12.8),cornerSize:CGSize(width:3*s,height:3*s))
-                marks.move(to:p(8,3.8));marks.addLine(to:p(8,16.2))
-                marks.move(to:p(4.6,7));marks.addLine(to:p(5.8,7));marks.move(to:p(4.6,9.4));marks.addLine(to:p(5.8,9.4))
             }
             if selected && kind != .downloads {context.fill(outline,with:.color(body))}
             context.stroke(outline,with:.color(ink),style:line)

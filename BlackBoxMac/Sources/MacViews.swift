@@ -34,10 +34,8 @@ struct MacRoot:View {
     @ObservedObject private var playback=DesktopPlayback.shared
     @ObservedObject private var navigation=DesktopNavigation.shared
     @ObservedObject private var downloads=DownloadStore.shared
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var page:MacPage? = ["search":.search,"search-results":.search,"library":.library,"downloads":.downloads,"live":.live,"live-player":.live][MacScreenRoute.screen] ?? .home
-    @State private var sidebarVisible=MacScreenRoute.screen != "sidebar-hidden"
-    private var sidebarInset:CGFloat {MacRetroSidebar.inset(expanded:sidebarVisible)}
+    private let sidebarInset=MacRetroSidebar.inset
     @ObservedObject private var embed=LiveEmbed.shared
     private var browsing:Bool {(playback.request == nil || playback.miniPlayerActive) && embed.match == nil}
     private var sidebarSelection:Binding<MacPage?> {
@@ -55,7 +53,7 @@ struct MacRoot:View {
                 Group {
                     if MacScreenRoute.screen.hasPrefix("detail"),let show=library.history.first(where:{$0.item.name=="Archer"})?.item ?? library.history.first?.item {MacDetail(item:show)}
                     else if MacScreenRoute.screen=="category" {MacCategoryPage(category:MacCategory.all[4])}
-                    else if MacScreenRoute.screen=="icons" {VStack(spacing:40) {ForEach([false,true],id:\.self) {on in HStack(spacing:40) {ForEach([BBIcon.Kind.search,.home,.live,.library,.downloads,.sidebar],id:\.self) {BBIcon(kind:$0,selected:on,size:80)}}}}.frame(maxWidth:.infinity,maxHeight:.infinity).background(Theme.background)}
+                    else if MacScreenRoute.screen=="icons" {VStack(spacing:40) {ForEach([false,true],id:\.self) {on in HStack(spacing:40) {ForEach([BBIcon.Kind.search,.home,.live,.library,.downloads],id:\.self) {BBIcon(kind:$0,selected:on,size:80)}}}}.frame(maxWidth:.infinity,maxHeight:.infinity).background(Theme.background)}
                     else {switch page ?? .home {
                     case .home:MacHome()
                     case .live:MacLive()
@@ -76,8 +74,8 @@ struct MacRoot:View {
                     }
                 }
 
-            MacRetroSidebar(expanded:sidebarVisible,selection:sidebarSelection,accountName:accountName,pictureAccount:library.pictureAccount,watchlistCount:library.bookmarks.count,
-                            openSettings:{navigation.settingsPresented=true},toggle:{toggleSidebar()})
+            MacRetroSidebar(selection:sidebarSelection,accountName:accountName,pictureAccount:library.pictureAccount,watchlistCount:library.bookmarks.count,
+                            openSettings:{navigation.settingsPresented=true})
             .frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.topLeading).ignoresSafeArea()
             .allowsHitTesting(browsing).accessibilityHidden(!browsing).opacity(browsing ? 1 : 0)
             if embed.match != nil {MacEmbedPlayer().ignoresSafeArea().zIndex(4).transition(.opacity)}
@@ -96,7 +94,6 @@ struct MacRoot:View {
             DownloadStore.shared.connectQueue(library)
             library.removeDemoHistory()
             #if DEBUG
-            if MacScreenRoute.screen=="sidebar-anim" {try? await Task.sleep(for:.seconds(8));toggleSidebar()}
             if MacScreenRoute.screen=="live-player" {for _ in 0..<40 where LiveStore.shared.live.isEmpty {await LiveStore.shared.load();try? await Task.sleep(for:.milliseconds(500))};if let match=LiveStore.shared.live.first {LiveEmbed.shared.open(match)}}
             if MacScreenRoute.screen.hasPrefix("live-match=") || MacScreenRoute.screen.hasPrefix("live-controls=") {let name=String(MacScreenRoute.screen.split(separator:"=").last ?? "");for _ in 0..<40 where LiveStore.shared.live.isEmpty {await LiveStore.shared.load(force:true);try? await Task.sleep(for:.milliseconds(500))};if let match=LiveStore.shared.live.first(where:{$0.title.contains(name)}) {LiveEmbed.shared.open(match)}}
             if ProcessInfo.processInfo.arguments.contains("--sports-layout-demo"),
@@ -116,59 +113,42 @@ struct MacRoot:View {
         .task(id:HomeFeedPolicy.key(history:library.history,bookmarks:library.bookmarks,revision:homeTaste.revision)) {await HomeFeedStore.shared.load(library)}
         .onChange(of:page) {_,_ in navigation.settingsPresented=false}
         .onChange(of:navigation.pageRequest) {_,request in if let request {page=request.page;navigation.settingsPresented=false}}
-        .onChange(of:navigation.sidebarToggles) {_,_ in toggleSidebar()}
         .onChange(of:playback.request?.id) {_,id in if id != nil {navigation.settingsPresented=false}}
     }
-    private func toggleSidebar() {withAnimation(reduceMotion ? nil : .spring(response:0.36,dampingFraction:0.9)) {sidebarVisible.toggle()}}
 }
-// Sidebar (Oct 25, Milan: use the new macOS sidebar): a floating Liquid Glass panel inset from the
-// window's edges, as in macOS 26's own apps; artwork runs underneath it. Collapsing it leaves an
-// icon-only rail (Milan: "what if you just did icons"), and the panel and page resize in one spring
-// instead of the panel sliding away while the page jumped. Cmd-1…6 move between destinations.
 struct MacRetroSidebar:View {
     // Oct 25, Milan: narrow, but wide enough for "Downloads" at full size (10+22+10+73+10 pt row, 10 pt panel inset each side).
     static let width:CGFloat=150
-    static let railWidth:CGFloat=60
     static let margin:CGFloat=8
-    /// The rail starts under the window buttons, which sit 28 pt down.
-    static let railTop:CGFloat=44
-    static func inset(expanded:Bool)->CGFloat {(expanded ? width : railWidth)+margin*2}
-    var expanded:Bool
+    static let inset=width+margin*2
     @Binding var selection:MacPage?
     let accountName:String
     let pictureAccount:String
     let watchlistCount:Int
     var openSettings:()->Void
-    var toggle:()->Void
     var body:some View {
-        VStack(alignment:expanded ? .leading : .center,spacing:2) {
-            Button(action:toggle) {BBIcon(kind:.sidebar,size:18).frame(width:28,height:24).contentShape(Rectangle())}
-                .buttonStyle(.plain).help(expanded ? "Collapse sidebar (⌃⌘S)" : "Expand sidebar (⌃⌘S)").accessibilityLabel(expanded ? "Collapse sidebar" : "Expand sidebar")
-                .frame(maxWidth:.infinity,alignment:expanded ? .trailing : .center).frame(height:24).padding(.top,8).padding(.bottom,16)
+        VStack(alignment:.leading,spacing:2) {
+            // Leave room for the window controls.
+            Color.clear.frame(height:24).padding(.top,8).padding(.bottom,16).allowsHitTesting(false)
             ForEach(Array([MacPage.search,.home,.live].enumerated()),id:\.element) {index,page in row(page,shortcut:index+1)}
-            Group {
-                if expanded {Text("Library").font(.system(size:11,weight:.semibold)).foregroundStyle(.white.opacity(0.38)).padding(.leading,10).padding(.top,20).padding(.bottom,6).transition(.opacity)}
-                else {Rectangle().fill(BB.hairline).frame(width:24,height:1).padding(.vertical,14).transition(.opacity)}
-            }
+            Text("Library").font(.system(size:11,weight:.semibold)).foregroundStyle(.white.opacity(0.38)).padding(.leading,10).padding(.top,20).padding(.bottom,6)
             row(.library,shortcut:4,count:watchlistCount)
             Spacer(minLength:12)
             Button(action:openSettings) {
                 HStack(spacing:8) {
                     Text(String(accountName.prefix(1)).uppercased()).font(.system(size:12,weight:.semibold))
                         .frame(width:26,height:26).background(Theme.surface2,in:Circle()).overlay { ProfilePortrait(pictureAccount,size:26) }.overlay(Circle().strokeBorder(.white.opacity(0.12),lineWidth:0.5))
-                    if expanded {
-                        Text(accountName).font(.system(size:13,weight:.semibold)).lineLimit(1).truncationMode(.tail).transition(.opacity)
-                        Spacer(minLength:0)
-                        Image(systemName:"person.2").foregroundStyle(BB.faint)
-                    }
+                    Text(accountName).font(.system(size:13,weight:.semibold)).lineLimit(1).truncationMode(.tail)
+                    Spacer(minLength:0)
+                    Image(systemName:"person.2").foregroundStyle(BB.faint)
                 }.padding(6).contentShape(Rectangle())
             }.buttonStyle(.plain).help("Profiles and settings").accessibilityLabel("Profiles and settings: "+accountName)
         }
-        .padding(.horizontal,expanded ? 10 : 8).padding(.bottom,10)
-        .frame(width:expanded ? Self.width : Self.railWidth).frame(maxHeight:.infinity)
+        .padding(.horizontal,10).padding(.bottom,10)
+        .frame(width:Self.width).frame(maxHeight:.infinity)
         .clipped()
         .modifier(MacGlassPanel())
-        .padding(.leading,Self.margin).padding(.bottom,Self.margin).padding(.top,expanded ? Self.margin : Self.railTop)
+        .padding(.leading,Self.margin).padding(.bottom,Self.margin).padding(.top,Self.margin)
     }
     private func row(_ page:MacPage,shortcut:Int,count:Int?=nil)->some View {
         // Downloads lives inside Library now, so either selects the Library row.
@@ -176,13 +156,11 @@ struct MacRetroSidebar:View {
         return Button {selection=page} label: {
             HStack(spacing:10) {
                 BBIcon(kind:page.drawnIcon,selected:selected).frame(width:22)
-                if expanded {
-                    Text(page.rawValue).font(.system(size:14,weight:.medium)).lineLimit(1).fixedSize().transition(.opacity)
-                    Spacer(minLength:4)
-                    if let count,count>0 {Text("\(count)").font(.system(size:12,weight:.medium)).foregroundStyle(.white.opacity(0.38)).monospacedDigit()}
-                }
+                Text(page.rawValue).font(.system(size:14,weight:.medium)).lineLimit(1).fixedSize()
+                Spacer(minLength:4)
+                if let count,count>0 {Text("\(count)").font(.system(size:12,weight:.medium)).foregroundStyle(.white.opacity(0.38)).monospacedDigit()}
             }
-            .padding(.horizontal,expanded ? 10 : 0).frame(maxWidth:.infinity,alignment:expanded ? .leading : .center).frame(height:34)
+            .padding(.horizontal,10).frame(maxWidth:.infinity,alignment:.leading).frame(height:34)
             .background {
                 if selected {RoundedRectangle(cornerRadius:10,style:.continuous).fill(.white.opacity(0.12))}
             }
