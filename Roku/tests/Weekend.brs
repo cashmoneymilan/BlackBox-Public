@@ -72,6 +72,11 @@ sub Main()
     episode = following(rows,rows[1])
     if episode.id <> "tt1486217:10:5" then stop
     if following(rows,episode) <> invalid then stop
+    ahead={resumeAt:{}}
+    ahead.resumeAt[episode.id]=27
+    if advanceFeedViewer(ahead,rows[1],rows,60,1200,"2026-12-25T11:00:00Z") then stop
+    if not advanceFeedViewer(ahead,episode,rows,110,1200,"2026-12-25T11:01:00Z") then stop
+    if ahead.resumeAt[episode.id]<>110 then stop
     viewer = {saved:{nfl:true},resumeAt:{},hidden:{},favorite:"Archer"}
     viewer.resumeAt["tt1486217:10:4"] = 257
     if shelfItems(rows,"Search","archer",viewer).count() <> 2 then stop
@@ -250,5 +255,29 @@ sub testHistory()
     entourage.state.timeOffset=0
     entourage.state.timesWatched=1
     if recentRows(cloudRows(records,state),state).count()<>2 then stop
+    state.pending={}
+    state.resumeAt={}
+    cards=cloudRows([archer],state)
+    hideCard(state,cards[0])
+    if recentRows(cards,state).count()<>0 or state.resumeAt["tt1486217:10:4"]<>930 then stop
+    markCard(state,cards[0],"2026-12-25T11:01:00Z")
+    pending=state.pending[archer._id]
+    if not pending.marked or state.resumeAt[pending.video]<>invalid then stop
+    if recentRows(cards,state).count()<>1 then stop
+    cards[0].noNext=true
+    if recentRows(cards,state).count()<>0 then stop
+    completed=cloudProgress(pending,archer)
+    if completed.state.timeOffset<>0 or completed.state.flaggedWatched<>1 then stop
+    change={id:archer._id,video:"tt1486217:10:3",kind:"series",shared:true,seconds:300,duration:1500,at:"2026-12-25T11:10:00Z"}
+    if cloudProgress(change,completed)<>invalid then stop
+    change.video="tt1486217:10:4"
+    if cloudProgress(change,completed)<>invalid then stop
+    change.video="tt1486217:10:5"
+    if cloudProgress(change,completed)=invalid then stop
+    change.seconds=200
+    if cloudProgress(change,completed)<>invalid then stop
+    change.shared=false
+    if cloudProgress(change,completed)=invalid then stop
+    print "PASS dismiss, mark, finale, shared checkpoint ordering and solo replay"
     print "PASS Continue Watching order, labels, completion and pending writes"
 end sub

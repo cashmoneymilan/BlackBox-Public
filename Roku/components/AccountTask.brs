@@ -220,7 +220,13 @@ sub runRequest()
         data=fetchJSON("https://v3-cinemeta.strem.io/meta/series/"+encode(req.id)+".json",invalid,3500)
         if data<>invalid and data.meta<>invalid and type(data.meta.videos)="roArray"
             upcoming=nextFromVideos(data.meta.videos,req.video,CreateObject("roDateTime").toISOString())
-            if upcoming<>invalid then outcome={success:true,video:upcoming.id}
+            if upcoming<>invalid
+                outcome={success:true,video:upcoming.id}
+            else
+                for each ep in data.meta.videos
+                    if ep.id=req.video then outcome={success:true,noNext:true}
+                end for
+            end if
         end if
     else if req.kind = "episodes"
         data = fetchJSON("https://v3-cinemeta.strem.io/meta/series/" + encode(req.row.id) + ".json")

@@ -164,9 +164,94 @@ function cloudBookmark(change as object, remote as dynamic) as dynamic
     return row
 end function
 
+' A shared rewatch cannot rewind someone who is already further along.
+' Deliberate seeks and rewatches in a solo session keep their usual semantics.
+function advanceFeedViewer(state as object, row as object, rows as object, cursor as integer, total as float, stamp as string) as boolean
+    if state.feedTimes=invalid then state.feedTimes={}
+    if state.resumeAt[row.id]<>invalid and state.resumeAt[row.id]>cursor then return false
+    if row.type="series"
+        for each other in rows
+            if other.type="series" and other.series=row.series and state.resumeAt[other.id]<>invalid
+                if other.season>row.season or (other.season=row.season and other.episode>row.episode) then return false
+            end if
+        end for
+    end if
+    if unfinished(cursor,total)
+        state.resumeAt[row.id]=cursor
+        state.feedTimes[row.id]=stamp
+    else
+        state.resumeAt.delete(row.id)
+        state.feedTimes.delete(row.id)
+    end if
+    return true
+end function
+
+function earlierViewing(update as object, prior as dynamic) as boolean
+    if prior=invalid or not validLabel(prior.video) then return false
+    if update.video=prior.video
+        if prior.done=true then return true
+        if prior.seconds=invalid then return false
+        if prior.duration<>invalid and prior.duration>0 and prior.seconds>=prior.duration*0.95 then return true
+        return update.seconds<prior.seconds
+    end if
+    if update.kind<>"series" then return false
+    pattern=CreateObject("roRegex","^(.+):([0-9]+):([0-9]+)$","")
+    a=pattern.match(update.video)
+    b=pattern.match(prior.video)
+    if a.count()<>4 or b.count()<>4 then return true
+    if a[1]<>b[1] then return true
+    if val(a[2])<>val(b[2]) then return val(a[2])<val(b[2])
+    return val(a[3])<val(b[3])
+end function
+
+function keepViewerPosition(state as object, change as object) as boolean
+    if state.pending<>invalid and earlierViewing(change,state.pending[change.id]) then return true
+    if state.resumeAt<>invalid
+        here=state.resumeAt[change.video]
+        if here<>invalid and here>change.seconds then return true
+    end if
+    if type(state.places)="roArray"
+        for each marker in state.places
+            if marker.id=change.id then return earlierViewing(change,marker)
+        end for
+    end if
+    return false
+end function
+
+sub rememberViewerPosition(state as object, change as object)
+    places=[{id:change.id,video:change.video,seconds:int(change.seconds),duration:int(change.duration)}]
+    if type(state.places)="roArray"
+        for each marker in state.places
+            if marker.id<>change.id then places.push(marker)
+            if places.count()>=12 then exit for
+        end for
+    end if
+    state.places=places
+end sub
+
+function priorPosition(remote as object) as dynamic
+    if type(remote.state)<>"roAssociativeArray" then return invalid
+    s=remote.state
+    video=s.video_id
+    if not validLabel(video) then video=remote._id
+    resumeSeconds=0
+    total=0
+    if validNumber(s.timeOffset) then resumeSeconds=s.timeOffset/1000
+    if validNumber(s.duration) then total=s.duration/1000
+    done=false
+    if resumeSeconds=0
+        anchor=completedAnchor(s.watched,remote._id)
+        if anchor<>"" and not validLabel(s.video_id) then video=anchor
+        done=anchor<>"" or (validNumber(s.timesWatched) and s.timesWatched>0) or (validNumber(s.flaggedWatched) and s.flaggedWatched>0)
+    end if
+    if resumeSeconds=0 and not done then return invalid
+    return {video:video,seconds:resumeSeconds,duration:total,done:done}
+end function
+
 function cloudProgress(change as object, remote as dynamic) as dynamic
     if remote <> invalid
-        if validLabel(remote._mtime) and remote._mtime > change.at then return invalid
+        if watchTime(remote._mtime)>watchTime(change.at) then return invalid
+        if change.shared=true and earlierViewing(change,priorPosition(remote)) then return invalid
         row = remote
     else
         row = {_id:change.id, type:change.kind, name:change.title, removed:true, temp:true, posterShape:"poster", _ctime:change.at}
@@ -179,6 +264,10 @@ function cloudProgress(change as object, remote as dynamic) as dynamic
     row.state.delete("timeoffset")
     row.state.delete("lastwatched")
     row.state["timeOffset"] = change.seconds * 1000
+    if change.marked=true or (change.duration>0 and change.seconds>=change.duration*0.95)
+        row.state["timeOffset"]=0
+        row.state["flaggedWatched"]=1
+    end if
     row.state.duration = change.duration * 1000
     row.state.video_id = change.video
     row.state["lastWatched"] = change.at
@@ -305,6 +394,8 @@ sub setResume(row as object, state as object, video as string, seconds as float,
     row.updated=watchTime(stamp)
     row.lastEpisode=invalid
     row.finishedVideo=invalid
+    row.noNext=false
+    row.totalSeconds=int(duration)
     row.minutesLeft=invalid
     if unfinished(seconds,duration)
         row.lastEpisode=video
@@ -341,7 +432,7 @@ function cloudRows(records as object,state as object) as object
                 if validNumber(item.state.duration) then duration=item.state.duration/1000
                 if seconds=0 and validNumber(item.state.timeOffset) and row.type="series"
                     anchor=completedAnchor(item.state.watched,id)
-                    if anchor<>"" then video=anchor
+                    if anchor<>"" and not validLabel(item.state.video_id) then video=anchor
                     if anchor<>"" or (validNumber(item.state.timesWatched) and item.state.timesWatched>0) or (validNumber(item.state.flaggedWatched) and item.state.flaggedWatched>0)
                         if duration<=0 then duration=1
                         seconds=duration
@@ -349,8 +440,13 @@ function cloudRows(records as object,state as object) as object
                 end if
             end if
             pending=state.pending[id]
+            if pending<>invalid and pending.shared=true and earlierViewing(pending,priorPosition(item)) then pending=invalid
             if pending<>invalid and watchTime(pending.at)>=watchTime(stamp)
                 setResume(row,state,pending.video,pending.seconds,pending.duration,pending.at)
+                if pending.marked=true and pending.kind="series"
+                    row.lastEpisode=pending.video
+                    row.finishedVideo=pending.video
+                end if
             else
                 setResume(row,state,video,seconds,duration,stamp)
             end if
@@ -363,11 +459,54 @@ function cloudRows(records as object,state as object) as object
         if seen[id]<>true and (pending.kind="series" or unfinished(pending.seconds,pending.duration))
             row={id:pending.id,title:pending.title,label:pending.title,type:pending.kind,description:"",cloud:true}
             setResume(row,state,pending.video,pending.seconds,pending.duration,pending.at)
+            if pending.marked=true and pending.kind="series"
+                row.lastEpisode=pending.video
+                row.finishedVideo=pending.video
+            end if
             rows.push(row)
         end if
     end for
     return rows
 end function
+
+function cardID(row as object) as string
+    if validLabel(row.lastEpisode) then return row.lastEpisode
+    return row.id
+end function
+
+function cardKey(row as object) as string
+    if row.type="series" and row.cloud<>true and validLabel(row.series) then return "series:"+row.series
+    return row.type+":"+row.id
+end function
+
+sub hideCard(state as object,row as object)
+    if state.dismissed=invalid then state.dismissed={}
+    stamp=""
+    if validLabel(row.updated) then stamp=row.updated
+    if row.cloud<>true and state.feedTimes<>invalid then stamp=watchTime(state.feedTimes[row.id])
+    state.dismissed[cardKey(row)]=stamp
+end sub
+
+sub markCard(state as object,row as object,stamp as string)
+    id=cardID(row)
+    state.resumeAt.delete(id)
+    if row.cloud<>true
+        if state.feedTimes<>invalid then state.feedTimes.delete(id)
+        return
+    end if
+    total=0
+    if row.lastEpisode<>invalid and row.lastEpisode<>row.finishedVideo and row.finishedVideo=invalid and validNumber(row.totalSeconds) then total=row.totalSeconds
+    change={id:row.id,video:id,kind:row.type,title:row.title,marked:true,seconds:total,duration:total,at:stamp}
+    state.pending[row.id]=change
+    row.updated=watchTime(stamp)
+    row.minutesLeft=invalid
+    row.noNext=false
+    row.lastEpisode=invalid
+    if row.type="series"
+        row.finishedVideo=id
+        row.lastEpisode=id
+    end if
+end sub
 
 function recentRows(rows as object,state as object) as object
     candidates=[]
@@ -376,8 +515,7 @@ function recentRows(rows as object,state as object) as object
             stamp=""
             if validLabel(row.updated) then stamp=row.updated
             if row.cloud<>true and state.feedTimes<>invalid then stamp=watchTime(state.feedTimes[row.id])
-            key=row.type+":"+row.id
-            if row.type="series" and row.cloud<>true and validLabel(row.series) then key="series:"+row.series
+            key=cardKey(row)
             candidates.push({entry:row,stamp:stamp,key:key})
         end if
     end for
@@ -388,7 +526,11 @@ function recentRows(rows as object,state as object) as object
     for each item in candidates
         if not seen.doesExist(item.key)
             seen[item.key]=true
-            recent.push(item.entry)
+            hidden=false
+            if state.dismissed<>invalid and state.dismissed[item.key]<>invalid
+                hidden=state.dismissed[item.key]>=item.stamp
+            end if
+            if not hidden and item.entry.noNext<>true then recent.push(item.entry)
             if recent.count()=12 then exit for
         end if
     end for
@@ -913,10 +1055,13 @@ end function
 ' Share one playback checkpoint only. Library edits, preferences, signed
 ' addresses, source history and credentials never travel with this object.
 function recordPartnerProgress(other as object,change as object) as boolean
+    if keepViewerPosition(other.state,change) then return false
     old=other.state.pending[change.id]
     if old<>invalid and watchTime(old.at)>watchTime(change.at) then return false
     if old<>invalid and old.video<>change.video then other.state.resumeAt.delete(old.video)
     copy={id:change.id,video:change.video,kind:change.kind,title:change.title,seconds:change.seconds,duration:change.duration,at:change.at}
+    copy.shared=true
+    rememberViewerPosition(other.state,copy)
     other.state.pending[copy.id]=copy
     other.writes[copy.id]=copy
     if unfinished(copy.seconds,copy.duration)

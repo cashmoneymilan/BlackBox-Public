@@ -17,7 +17,7 @@ Use a test profile you control. No streaming subscription, match feed or title i
 
 **Watch Together** is for two people watching on one Roku. Highlight the first person, press Down, then choose **Watch Together**. Highlight the second viewer and press OK. Enter any required profile PINs on the TV. Back cancels selection. Both portraits appear when the session starts.
 
-The first viewer supplies Home, playback settings, resume position and Watchlist. Movie and episode progress goes to each viewer separately. A shared checkpoint can change either viewer’s place in the show. A personal feed shares progress only when both profiles have the same feed address. Live channels have no episode progress. **Settings → Switch profile** ends the shared session. Quick return applies only to solo viewing.
+The first viewer supplies Home, playback settings, resume position and Watchlist. Movie and episode progress goes to each viewer separately. The 2.0 branch compares shared checkpoints separately for each viewer. A later season, episode or position on a linked profile keeps its place when you rewatch together. Solo replays still work. A personal feed shares progress only when both profiles have the same feed address. Live channels have no episode progress. **Settings → Switch profile** ends the shared session. Quick return applies only to solo viewing.
 
 **Settings → Home** cycles through Continue, Football, Shows and Pinned. Football puts pinned football channels first, including NFL. Shows leads with saved series or recent shows. If the selected row is empty the next available row appears. The picture sets the accent on the profile, selected tab and player timeline.
 
@@ -80,6 +80,10 @@ Optional fields include `poster` and `description`. Use HTTPS for artwork and me
 **Apple TV** — Pin two to four direct channels from their detail screens. Select Multiview in Live. Move focus to hand off sound. Select to enlarge one game, then press Back to restore the grid. Play or Pause controls the focused player. The Top Shelf opens Home, Live or Library without putting personal titles on the system screen.
 
 **Roku** — Press Options (*) on live channels to pin them. During playback press Down, move between pins, then press OK to switch or Back to cancel. One stream plays at a time. Options also saves regular titles. For You uses local viewing history. Press Instant Replay on a recommendation to hide it. Hold an arrow to move through a row or tab bar.
+
+### Continue Watching in the 2.0 branch
+
+On Roku highlight a Continue Watching card and press **✱** for Start Over, Choose Episode, Mark as Watched, Remove or Watchlist. On Apple devices use the card’s context menu. Removing a card on one device preserves progress. Resuming the title brings it back. A confirmed finale leaves the row.
 
 ### Roku player
 

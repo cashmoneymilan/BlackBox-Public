@@ -2,6 +2,10 @@
 
 The latest checks are listed first. The platform table records the initial preview on 24 December 2026.
 
+## 2.0 Roku rewatch
+
+The off-device SceneGraph suite passed and the ZIP validated. Replayed The Boondocks S1E2 with each viewer separately ahead on E4. The earlier viewer advanced and the later viewer kept E4. The tests also exercised stale server data, same-episode rewinds, solo replay, a shared direct feed, dismissal, marking a card watched and clearing a confirmed finale. Hardware menu focus, actual sound and authenticated progress from two accounts remain open.
+
 ## 2.0 Apple handoff
 
 Mac, iOS and tvOS Debug targets built. Offline behavior tests resumed the Roku checkpoint at 15:30 on Apple, removed a card without erasing progress, restored it on fresh playback despite clock skew, advanced from Archer S10E4 to E5 and omitted an unavailable E6. Apple TV tested its separate viewer model with the same completion and finale. Real remote input and real account writes remain pending.

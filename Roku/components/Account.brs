@@ -49,6 +49,7 @@ sub onAccount(event as object)
         end if
         m.linkCode = ""
         m.message = "Couldn’t connect. Try again from Settings."
+        if req.kind="episodes" or req.kind="resolve" then m.restartVideo=invalid
         if req.kind = "resolve"
             m.message = "No compatible stream. Check your sources in Settings."
             if m.player.visible
@@ -71,6 +72,13 @@ sub onAccount(event as object)
     else if req.kind = "library"
         m.sources = data.sources
         m.libraryRows=cloudRows(data.library,m.state)
+        for each row in recentRows(m.libraryRows,m.state)
+            if validLabel(row.lastEpisode) and m.state.pending[row.id]=invalid
+                resumeSeconds=m.state.resumeAt[row.lastEpisode]
+                if resumeSeconds=invalid then resumeSeconds=row.totalSeconds
+                if resumeSeconds<>invalid then rememberViewerPosition(m.state,{id:row.id,video:row.lastEpisode,seconds:resumeSeconds,duration:row.totalSeconds})
+            end if
+        end for
         m.syncedSaves={}
         for each row in m.libraryRows
             if row.bookmarked=true then m.syncedSaves[row.id]=true
@@ -227,7 +235,10 @@ sub onUpcoming(event as object)
     if reply.success=true
         for each row in m.libraryRows
             if row.id=request.id and row.finishedVideo=request.video
-                row.lastEpisode=reply.video
+                row.noNext=(reply.noNext=true)
+                m.feature=invalid
+                m.holdHome=false
+                if validLabel(reply.video) then row.lastEpisode=reply.video
                 if m.sectionIndex=1 and m.detail=invalid and m.player.visible=false then showShelf()
                 exit for
             end if

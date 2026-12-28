@@ -70,6 +70,21 @@ sub Main()
     m.selected={id:"tt0373732:1:2",showId:"tt0373732",type:"series",series:"The Boondocks",title:"The Trial of R. Kelly",cloud:true}
     m.player.position=64
     m.player.duration=1276
+    later={id:"tt0373732",video:"tt0373732:1:4",seconds:700,duration:1276}
+    rememberViewerPosition(m.state,later)
+    savePosition()
+    if m.state.pending["tt0373732"]<>invalid or m.partner.writes["tt0373732"].seconds<>64 then stop
+    m.state.places=[]
+    rememberViewerPosition(m.partner.state,later)
+    m.player.position=121
+    savePosition()
+    if m.state.pending["tt0373732"].seconds<>121 or m.partner.writes["tt0373732"].seconds<>64 then stop
+    m.partner.state.places=[]
+    m.state.places=[]
+    m.state.pending={}
+    m.state.resumeAt={}
+    m.player.position=64
+    print "PASS either viewer can advance without rewinding the other"
     savePosition()
     firstChange=parseJson(m.secondSend)[m.selected.showId]
     if firstChange.seconds<>64 or firstChange.video<>m.selected.id or parseJson(m.sent)[m.selected.showId].seconds<>64 then stop

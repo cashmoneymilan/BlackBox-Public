@@ -3,6 +3,8 @@ sub playItem(row as object, choices = invalid as dynamic)
     m.switcher.visible = false
     cancelRepeat()
     m.retryAt=invalid
+    if m.restartVideo=row.id then m.retryAt=0
+    m.restartVideo=invalid
     m.previousStream=invalid
     m.returnNote=""
     m.introDismissed=false
@@ -331,31 +333,51 @@ sub savePosition(completed=false as boolean)
     end if
     if cursor <= 0 then return
     id = m.selected.id
+    stamp=CreateObject("roDateTime").toISOString()
+    if m.selected.cloud=true and m.token<>"" and total>0
+        parent=id
+        title=m.selected.title
+        if m.selected.type="series"
+            parent=m.selected.showId
+            title=m.selected.series
+        end if
+        change={id:parent,video:id,title:title,kind:m.selected.type,seconds:cursor,duration:int(total),at:stamp}
+        if m.partner<>invalid and m.partner.key<>m.key
+            change.shared=true
+            ' Let the other viewer advance even when the first is ahead.
+            if recordPartnerProgress(m.partner,change)
+                persistPartner()
+                sendPartnerProgress()
+            end if
+            if keepViewerPosition(m.state,change) then return
+        end if
+        rememberViewerPosition(m.state,change)
+    end if
+    if m.selected.cloud<>true and m.partner<>invalid and validLabel(m.state.address) and m.partner.state.address=m.state.address
+        ' Feed episode IDs can be opaque. Compare season / episode from this feed.
+        advanceFeedViewer(m.partner.state,m.selected,m.feedRows,cursor,total,stamp)
+        persistPartner()
+        if not advanceFeedViewer(m.state,m.selected,m.feedRows,cursor,total,stamp) then return
+    end if
+    if m.state.dismissed<>invalid
+        if m.selected.cloud=true and validLabel(m.selected.showId)
+            m.state.dismissed.delete("series:"+m.selected.showId)
+        else
+            m.state.dismissed.delete(cardKey(m.selected))
+        end if
+    end if
     if total > 0 and cursor >= total * 0.95
         m.state.resumeAt.delete(id)
     else
         m.state.resumeAt[id] = cursor
     end if
     if m.selected.type = "series" then m.state.favorite = m.selected.series
-    stamp=CreateObject("roDateTime").toISOString()
     if m.selected.cloud<>true
         if m.state.feedTimes=invalid then m.state.feedTimes={}
         if m.state.resumeAt[id]<>invalid
             m.state.feedTimes[id]=stamp
         else
             m.state.feedTimes.delete(id)
-        end if
-        ' Local IDs only have meaning inside the same personal feed.
-        if m.partner<>invalid and validLabel(m.state.address) and m.partner.state.address=m.state.address
-            if m.partner.state.feedTimes=invalid then m.partner.state.feedTimes={}
-            if m.state.resumeAt[id]<>invalid
-                m.partner.state.resumeAt[id]=cursor
-                m.partner.state.feedTimes[id]=stamp
-            else
-                m.partner.state.resumeAt.delete(id)
-                m.partner.state.feedTimes.delete(id)
-            end if
-            persistPartner()
         end if
     end if
     if m.selected.cloud = true and m.token <> "" and total > 0
@@ -397,13 +419,7 @@ sub savePosition(completed=false as boolean)
                 m.partner.state.seenShows=partnerSeen
             end if
         end if
-        m.state.pending[parent] = {id:parent,video:id,title:title,kind:m.selected.type,seconds:cursor,duration:int(total),at:stamp}
-        if m.partner<>invalid and m.partner.key<>m.key
-            if recordPartnerProgress(m.partner,m.state.pending[parent])
-                persistPartner()
-                sendPartnerProgress()
-            end if
-        end if
+        m.state.pending[parent] = change
         sendProgress()
     end if
     persist()

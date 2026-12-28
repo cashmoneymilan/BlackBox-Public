@@ -130,6 +130,8 @@ sub loadProfile(index as integer)
     m.sectionIndex = 1
     m.cursor = 0
     m.state=readViewerState(m.key)
+    m.restartVideo=invalid
+    m.cardAction=invalid
     m.syncedSaves={}
     if not validLabel(m.state.homeMode)
         m.state.homeMode="Continue"
@@ -237,7 +239,15 @@ end sub
 sub prompt(kind as string)
     cancelRepeat()
     m.dialogKind = kind
-    if kind = "settings"
+    if kind="card"
+        dialog=CreateObject("roSGNode","Dialog")
+        dialog.title=m.cardAction.title
+        saved="Add to Watchlist"
+        if isSaved(m.cardAction) then saved="Remove from Watchlist"
+        detail="More Info"
+        if m.cardAction.type="series" then detail="Choose Episode"
+        dialog.buttons=["Start Over",detail,"Mark as Watched","Remove from Continue Watching",saved,"Cancel"]
+    else if kind = "settings"
         dialog = CreateObject("roSGNode","Dialog")
         dialog.title = "Watching as " + m.profiles[m.profileIndex]
         dialog.buttons = ["Switch profile","Connect feed","Refresh","Disconnect","Cancel"]
@@ -289,7 +299,33 @@ sub answer(event as object)
     d = m.top.dialog
     d.unobserveField("buttonSelected")
     d.close = true
-    if m.dialogKind="newViewer" and n=0
+    if m.dialogKind="card"
+        row=m.cardAction
+        m.cardAction=invalid
+        if row=invalid then return
+        if n=0
+            m.restartVideo=cardID(row)
+            choose(row)
+            return
+        else if n=1
+            openTitle(row,false)
+            return
+        else if n=2
+            markCard(m.state,row,CreateObject("roDateTime").toISOString())
+            sendProgress()
+            loadUpcoming()
+        else if n=3
+            hideCard(m.state,row)
+        else if n=4
+            toggleSaved(row)
+        else
+            return
+        end if
+        m.holdHome=false
+        m.feature=invalid
+        persist()
+        showShelf()
+    else if m.dialogKind="newViewer" and n=0
         title=d.text.trim()
         if title<>"" and len(title)<=32 then profileRequest({kind:"createViewer",name:title})
     else if m.dialogKind="viewerPin" and n=0

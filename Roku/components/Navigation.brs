@@ -45,6 +45,7 @@ sub openTitle(row as object,autoPlay as boolean)
 end sub
 
 sub leaveTitle()
+    m.restartVideo=invalid
     if m.accountJob <> invalid
         if m.accountJob.request.kind = "episodes" or m.accountJob.request.kind = "resolve"
             m.accountJob.unobserveField("result")
@@ -289,6 +290,11 @@ function navigate(key as string) as boolean
             end if
             return true
         else if key = "options"
+            if m.sectionIndex=1 and m.detail=invalid and m.rails[m.rail].name="Continue Watching"
+                m.cardAction=m.shown[m.cursor]
+                prompt("card")
+                return true
+            end if
             toggleSaved(m.shown[m.cursor])
         else if m.detail <> invalid
             m.cursor = bounded(m.cursor+dx,m.shown.count())
