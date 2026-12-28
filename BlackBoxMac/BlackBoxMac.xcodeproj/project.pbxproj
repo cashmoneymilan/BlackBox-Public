@@ -16,6 +16,7 @@
 		37808E59A37EDD0BC98BA037 /* ChatGPTPlanProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = B01FD14552D96F767785071F /* ChatGPTPlanProvider.swift */; };
 		3CCBBC2F093914B355BC9E19 /* Network.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59B48CEE400DE95929EF8498 /* Network.swift */; };
 		4833BD93465B0E678202D11A /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE9DE391247704C3E1C07FC1 /* Models.swift */; };
+		CC75C3F219F4598A8A777E68 /* PictureGallery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16E93613A17F5862ABACF4FD /* PictureGallery.swift */; };
 		A8975CE7D5F59DB381112623 /* Streamed.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C8563C196D69D74C50A0097 /* Streamed.swift */; };
 		498981836DB2CCF4138F66DD /* IntentModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A1427AA555DD6DC7735D1D0 /* IntentModel.swift */; };
 		5F6E968C8F2923F4AD585900 /* Library.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30E8AAE0102CDE308D364255 /* Library.swift */; };
@@ -37,6 +38,7 @@
 		CFF42B223C14F18126780202 /* MacApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91DFAD88FF9353853B71B6DE /* MacApp.swift */; };
 		D746CE0E7A2F7B6BB53F1AAC /* ChatGPTRecommendations.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF9612B9ECF9ADD68E23202B /* ChatGPTRecommendations.swift */; };
 		FEC5C1816317D37138C4CD35 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = BACB38164771823B778D914B /* Assets.xcassets */; };
+		47438FEC413A590EBCE98109 /* portraits in Resources */ = {isa = PBXBuildFile; fileRef = 58B300C79CBC50ACB8A7DBA5 /* portraits */; };
 		42D343BE09134B4090283833 /* SkipSegments.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABC343BE09134B4090283833 /* SkipSegments.swift */; };
 		42D343BE09134B4090283831 /* AnimeDiscovery.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABC343BE09134B4090283831 /* AnimeDiscovery.swift */; };
 /* End PBXBuildFile section */
@@ -68,9 +70,11 @@
 		A493D9E0E999B147929BD891 /* Pods_BlackBoxMac.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_BlackBoxMac.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		B01FD14552D96F767785071F /* ChatGPTPlanProvider.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ChatGPTPlanProvider.swift; sourceTree = "<group>"; };
 		BACB38164771823B778D914B /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		58B300C79CBC50ACB8A7DBA5 /* portraits */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder; name = portraits; path = "$(BB_GALLERY_DIR)/portraits"; sourceTree = "<absolute>"; };
 		BDDE4647BE562A1415DD2FE3 /* Cloud.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Cloud.swift; sourceTree = "<group>"; };
 		C340A91CE50F7176A4031E6D /* ChatGPTPlanOIDC.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ChatGPTPlanOIDC.swift; sourceTree = "<group>"; };
 		CE9DE391247704C3E1C07FC1 /* Models.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
+		16E93613A17F5862ABACF4FD /* PictureGallery.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PictureGallery.swift; sourceTree = "<group>"; };
 		2C8563C196D69D74C50A0097 /* Streamed.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Streamed.swift; sourceTree = "<group>"; };
 		D0A04FE701D42204643DD224 /* Pods-BlackBoxMac.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-BlackBoxMac.debug.xcconfig"; path = "Target Support Files/Pods-BlackBoxMac/Pods-BlackBoxMac.debug.xcconfig"; sourceTree = "<group>"; };
 		E69C76B8B24345FBABFE1BBE /* Player.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Player.swift; sourceTree = "<group>"; };
@@ -116,6 +120,7 @@
 			isa = PBXGroup;
 			children = (
 				CE9DE391247704C3E1C07FC1 /* Models.swift */,
+				16E93613A17F5862ABACF4FD /* PictureGallery.swift */,
 				2C8563C196D69D74C50A0097 /* Streamed.swift */,
 				59B48CEE400DE95929EF8498 /* Network.swift */,
 				BDDE4647BE562A1415DD2FE3 /* Cloud.swift */,
@@ -153,6 +158,7 @@
 			isa = PBXGroup;
 			children = (
 				BACB38164771823B778D914B /* Assets.xcassets */,
+				58B300C79CBC50ACB8A7DBA5 /* portraits */,
 				A20E5CA1713CA797533F15DE /* MovieNeighbours.json */,
 				40A7FFE2E4E6A7404B3418A4 /* Licenses */,
 			);
@@ -262,6 +268,7 @@
 			files = (
 				72B6A456BE6BCAA9AF604DC7 /* BlackBox.icns in Resources */,
 				FEC5C1816317D37138C4CD35 /* Assets.xcassets in Resources */,
+				47438FEC413A590EBCE98109 /* portraits in Resources */,
 				B9AF0676BBFAF301C8236184 /* MovieNeighbours.json in Resources */,
 				25091BDECF4ACA3CA75F9169 /* Licenses in Resources */,
 			);
@@ -324,6 +331,7 @@
 				B1ACB0C0C0A0000000000004 /* MacLive.swift in Sources */,
 				05FE2556DDB710157A8A89CF /* MacPlayer.swift in Sources */,
 				4833BD93465B0E678202D11A /* Models.swift in Sources */,
+				CC75C3F219F4598A8A777E68 /* PictureGallery.swift in Sources */,
 				A8975CE7D5F59DB381112623 /* Streamed.swift in Sources */,
 				3CCBBC2F093914B355BC9E19 /* Network.swift in Sources */,
 				99DA162B73ACA2FF11BF96B3 /* Cloud.swift in Sources */,
@@ -427,6 +435,7 @@
 					"$(inherited)",
 					"-lz",
 				);
+				BB_GALLERY_DIR = "$(SRCROOT)/../scripts";
 				PRODUCT_BUNDLE_IDENTIFIER = ca.milan.blackbox.mac;
 				PRODUCT_NAME = BlackBox;
 				SDKROOT = macosx;
@@ -521,6 +530,7 @@
 					"$(inherited)",
 					"-lz",
 				);
+				BB_GALLERY_DIR = "$(SRCROOT)/../scripts";
 				PRODUCT_BUNDLE_IDENTIFIER = ca.milan.blackbox.mac;
 				PRODUCT_NAME = BlackBox;
 				SDKROOT = macosx;

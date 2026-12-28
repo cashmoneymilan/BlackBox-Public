@@ -184,9 +184,10 @@ struct Artwork: View {
     }
 }
 struct ProfileButton: View {
-    @State private var settings = ScreenshotRoute.screen == "settings"
+    @EnvironmentObject var library: MediaLibrary
+    @State private var settings = ["settings","pictures"].contains(ScreenshotRoute.screen)
     var body: some View {
-        Button { settings = true } label: { Image(systemName:"person.crop.circle.fill").font(.system(size:36)).symbolRenderingMode(.hierarchical).foregroundStyle(.white).frame(width:44,height:44).background(.ultraThinMaterial,in:Circle()) }.buttonStyle(.plain).accessibilityLabel("Account and settings")
+        Button { settings = true } label: { Image(systemName:"person.crop.circle.fill").font(.system(size:36)).symbolRenderingMode(.hierarchical).foregroundStyle(.white).frame(width:44,height:44).background(.ultraThinMaterial,in:Circle()).overlay { ProfilePortrait(library.accountEmail,size:44) } }.buttonStyle(.plain).accessibilityLabel("Account and settings")
             .sheet(isPresented:$settings) { SettingsView() }
     }
 }
@@ -711,6 +712,7 @@ struct DownloadEpisodesView: View {
     }
 }
 struct SettingsView: View {
+    @State private var choosingPicture = ScreenshotRoute.screen == "pictures"
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.sideInsets) private var side
     private var even:CGFloat {max(side.leading,side.trailing)}
@@ -729,6 +731,21 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                if ProfilePictures.shared.available {
+                    Section {
+                        Button { choosingPicture = true } label: {
+                            HStack {
+                                Image(systemName:"person.crop.circle.fill").font(.largeTitle)
+                                    .frame(width:44,height:44).overlay { ProfilePortrait(library.accountEmail,size:44) }
+                                Text("Change Picture")
+                            }
+                        }.sheet(isPresented:$choosingPicture) {
+                            PictureGallery(viewer:library.accountEmail,history:library.history)
+                                .presentationDetents([.height(560),.large])
+                                .presentationBackground(Theme.surface)
+                        }
+                    }
+                }
                 Section {
                     if library.accountEmail.isEmpty {
                         VStack(spacing:16) {

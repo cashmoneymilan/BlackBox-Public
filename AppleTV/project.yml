@@ -22,6 +22,10 @@ targets:
       - Sources
       - ../Roku/fonts
       - ../Streamline/Sources/Models.swift
+      - ../Streamline/Sources/PictureGallery.swift
+      - path: ../scripts/portraits
+        type: folder
+        buildPhase: resources
       - ../Streamline/Sources/Network.swift
       - ../Streamline/Sources/Watched.swift
       - ../Streamline/Sources/Cloud.swift

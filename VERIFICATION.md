@@ -2,6 +2,13 @@
 
 The latest checks are listed first. The platform table records the initial preview on 24 December 2026.
 
+## Picture gallery and Roku 1.0.19
+
+- On a 3830CA, the diagnostic build opened the live profile picker, reported a successful read from the private catalogue, showed seven suggestions, opened a cast row, previewed four looks and returned to the same shelf. Checked screenshots at 1080p. Saving was disabled during this test.
+- Replaced the diagnostic package with the regular home package. The installer fingerprint matched the local ZIP. Device info reported 1.0.19 and the previous pictures remained selected. Persistence, Back, per-viewer isolation and repeated catalogue updates passed off device.
+- Verified the catalogue rejects missing and incorrect reader keys and serves the approved reference list with a valid key. Checked artwork against the packaged files and confirmed no gallery in the public Roku ZIP. The Apple targets built with and without the optional gallery. Inspected stock phone, tablet and TV simulator screens plus the isolated Mac view. No authenticated Apple installation changed.
+- Pending hardware checks include saving a different picture on a spare viewer and trying new remote-only artwork after a cold launch.
+
 ## Roku 1.0.18
 
 - On the 3830CA, a temporary muted test joined two distinct linked profiles. The Boondocks S1E2 played to 17.758 seconds with Skip Intro visible. OK requested the 31.963-second marker and the player reported 32.119 seconds. Inspected the button in the action row and alone after the controls faded.

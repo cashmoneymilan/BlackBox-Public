@@ -88,6 +88,7 @@ struct Browse: View {
     @State private var feed = ""
     @State private var linking = false
     @State private var addingSource = false
+    @State private var choosingPicture = false
     @State private var searching = false
     @State private var searchFailed = false
     @State private var confirm = false
@@ -443,6 +444,7 @@ struct Browse: View {
         HStack(spacing: 96) {
             VStack(spacing: 24) {
                 Image(systemName: "person.crop.circle.fill").font(.system(size: 160)).foregroundStyle(TV.soft)
+                    .overlay { ProfilePortrait(viewer.id,size:160) }
                 Text(viewer.name).font(.title.bold()).lineLimit(1)
                 Label(library.account.rawValue, systemImage: library.account == .verified ? "checkmark.circle.fill" : "link")
                     .font(.headline).foregroundStyle(.secondary)
@@ -453,6 +455,9 @@ struct Browse: View {
             }.frame(width: 696)
             List {
                 Section("Account") {
+                    if ProfilePictures.shared.available {
+                        Button("Change Picture",systemImage:"person.crop.circle") { choosingPicture = true }
+                    }
                     Button(action: switchViewer) { HStack(spacing: 24) { Image(systemName:"person.2"); Text("Switch Profile") } }
                     if !library.connected {
                         Button("Link Stremio", systemImage: "link") { linking = true }
@@ -474,6 +479,9 @@ struct Browse: View {
         }
         .padding(.horizontal, 96)
         .background(TV.background.ignoresSafeArea())
+        .fullScreenCover(isPresented:$choosingPicture) {
+            PictureGallery(viewer:viewer.id,history:library.viewer.history)
+        }
         .confirmationDialog("Disconnect this TV and clear this profile’s local data?", isPresented: $confirm) {
             Button("Disconnect", role: .destructive) { library.disconnect(); switchViewer() }
         }
@@ -542,6 +550,7 @@ private struct ViewerPicker: View {
     @State private var busy = true
     @State private var message = ""
     @State private var refresh = 0
+    @State private var pictureViewer: TVViewer?
     @FocusState private var focused: String?
 
     var body: some View {
@@ -566,6 +575,11 @@ private struct ViewerPicker: View {
                                 if person.locked { pending = person }
                                 else { open(person) }
                             })
+                            .contextMenu {
+                                if !person.locked && ProfilePictures.shared.available {
+                                    Button("Change Picture",systemImage:"person.crop.circle") { pictureViewer = person }
+                                }
+                            }
                         }
                         choice("Add Profile", symbol: "plus.circle", id: "new") {
                             message = ""
@@ -584,8 +598,14 @@ private struct ViewerPicker: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(TV.background.ignoresSafeArea())
+        .fullScreenCover(item: $pictureViewer) { person in
+            PictureGallery(viewer:person.id,history:TVLibrary(person.storage).viewer.history)
+        }
         .task(id: refresh) {
             #if DEBUG
+            if ProcessInfo.processInfo.environment["BB_PAGE"] == "Pictures" {
+                people = [.local]; busy = false; pictureViewer = .local; return
+            }
             if ProcessInfo.processInfo.environment["BB_PAGE"] == "Profiles" {
                 people = [.local]; busy = false; return
             }
@@ -631,6 +651,9 @@ private struct ViewerPicker: View {
                 }.font(.system(size: 132))
                     .frame(width: 220, height: 220)
                     .background(id == "new" ? TV.surface : (people.first?.id == id ? TV.accent : TV.active))
+                    .overlay {
+                        if id != "new" && symbol != "lock.circle.fill" { ProfilePortrait(id,size:220) }
+                    }
             }.buttonStyle(.card).focused($focused, equals: id).accessibilityLabel(name)
             Text(name).font(.headline).lineLimit(1).minimumScaleFactor(0.7)
                 .foregroundStyle(focused == id ? .primary : .secondary)

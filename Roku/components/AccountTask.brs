@@ -2,7 +2,7 @@ sub init()
     m.top.functionName = "runRequest"
 end sub
 
-function fetchJSON(address as string, body = invalid as dynamic, timeoutMs=12000 as integer) as dynamic
+function fetchJSON(address as string, body = invalid as dynamic, timeoutMs=12000 as integer, reader="" as string) as dynamic
     if not safeAddress(address) then return invalid
     req = CreateObject("roUrlTransfer")
     port = CreateObject("roMessagePort")
@@ -10,7 +10,8 @@ function fetchJSON(address as string, body = invalid as dynamic, timeoutMs=12000
     req.SetCertificatesFile("common:/certs/ca-bundle.crt")
     req.InitClientCertificates()
     req.setUrl(address)
-    if instr(1,address,"https://api.theintrodb.org/")=1 then req.addHeader("User-Agent","BlackBox/1.0.18 (Roku)")
+    if reader<>"" then req.addHeader("Authorization","Bearer "+reader)
+    if instr(1,address,"https://api.theintrodb.org/")=1 then req.addHeader("User-Agent","BlackBox/1.0.19 (Roku)")
     if body <> invalid
         req.addHeader("Content-Type","application/json")
         ok = req.asyncPostFromString(formatJson(body))
@@ -52,7 +53,12 @@ end function
 sub runRequest()
     req = m.top.request
     outcome = {success:false}
-    if req.kind="intro"
+    if req.kind="gallery"
+        if left(req.address,8)="https://"
+            data=fetchJSON(req.address,invalid,6500,req.access)
+            if type(data)="roAssociativeArray" then outcome={success:true,data:data}
+        end if
+    else if req.kind="intro"
         response=fetchJSON(introAddress(req),invalid,4500)
         marker=introMarker(response,req)
         credits=creditStart(response,req)

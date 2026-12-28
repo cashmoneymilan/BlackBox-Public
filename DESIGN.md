@@ -33,8 +33,8 @@ The Roku picker keeps the existing circular portraits, Inter weights and white f
 
 The Android TV PlayerScreen is the reference for episode actions. Keep Skip Intro beside Pause, then use a single white pill at the lower left when the controls fade. Reserve the lower right for the Up Next card, with an episode still, countdown, episode name and Play Now or Cancel. Keep the focused action stable while timings load. Reuse the Retro player margins, type and focus colours. Check the paused card and the playing countdown on a full HD TV.
 
-### Picture gallery proposal
+### Picture gallery
 
 Keep the existing profile picker. Options opens seven suggested portraits above the title shelf. Use the existing Retro profile circles, white focus rings, Inter labels and cover masks. Leave a charcoal gap inside the ring for light artwork. A title opens a compact cast row. A character opens their available looks. OK saves to the selected viewer and Back restores the last focus without changing the picture.
 
-The private browser concept exercises the flow with sample data. The installed app still bundles pictures. For a larger catalogue, keep portrait identifiers stable, load visible thumbnails on demand, retain the selected picture when offline and use initials as a fallback. Rank on device after profile access. Keep viewing histories, sample artwork and private catalogue files outside the repository.
+Show the selected character first, then one character per title with recently watched titles ahead of the remaining curated list. Use only the active or unlocked viewer’s local progress. Keep full casts and alternate looks one level deeper. Leave initials accessible. Keep the same artwork IDs when a viewer renames a profile. Bundle the starting set for instant loading and let reviewed additions arrive in the background. A missing picture falls back to the previous profile treatment. The catalogue has no profile write endpoint.

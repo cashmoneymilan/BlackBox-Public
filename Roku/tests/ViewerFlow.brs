@@ -140,5 +140,30 @@ sub Main()
     if not m.discarded or m.storedMode<>"Football" then stop
     settingsAction()
     if m.storedMode<>"Shows" then stop
+    setupViewers()
+    m.global.bbGallery=formatJson({choices:["spy","suit"],art:{spy:{file:"spy.jpg",label:"Turtleneck",frame:[0,0,1,1]},suit:{file:"suit.jpg",label:"Suit",frame:[0,0,1,1]}},collections:[{id:"tt1486217",title:"Archer",cover:"cast.jpg",cast:[{name:"Sterling Archer",looks:["spy","suit"]}]}]})
+    loadPictures()
+    profileKey("options")
+    profileKey("down")
+    profileKey("OK")
+    profileKey("OK")
+    profileKey("right")
+    profileKey("back")
+    if m.galleryPage<>"cast" or pictureFor(m.people[0])<>"initial" then stop
+    profileKey("OK")
+    profileKey("right")
+    profileKey("OK")
+    if m.editPicture or pictureFor(m.people[0])<>"portrait-suit" or pictureFor(m.people[1])<>"initial" then stop
+    url="https://static.tvmaze.com/uploads/images/original_untouched/124/311408.jpg"
+    feed={art:{hunter1:{url:url,label:"Moonlight",frame:[0,0,1,1]}},collections:[{id:"tt2098220",title:"Hunter × Hunter",image:url,cast:[{name:"Killua",looks:["hunter1"]}]}]}
+    mergeGallery(feed)
+    mergeGallery(feed)
+    if m.collections.count()<>2 or m.pictures.count()<>7 then stop
+    profileKey("options")
+    if m.suggested.count()<>2 then stop
+    profileKey("right")
+    profileKey("OK")
+    profileKey("OK")
+    if pictureFor(m.people[0])<>"portrait-hunter1" then stop
     print "PASS profile picker, PIN, cancellation, both viewer orders, solo return, themes and Home"
 end sub

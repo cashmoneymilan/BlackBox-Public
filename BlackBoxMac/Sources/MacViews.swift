@@ -81,7 +81,7 @@ struct MacRoot:View {
                     }
                 }
 
-            MacRetroSidebar(expanded:sidebarVisible,selection:sidebarSelection,accountName:accountName,watchlistCount:library.bookmarks.count,
+            MacRetroSidebar(expanded:sidebarVisible,selection:sidebarSelection,accountName:accountName,pictureAccount:library.accountEmail,watchlistCount:library.bookmarks.count,
                             openSettings:{navigation.settingsPresented=true},toggle:{toggleSidebar()})
             .frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.topLeading).ignoresSafeArea()
             .allowsHitTesting(browsing).accessibilityHidden(!browsing).opacity(browsing ? 1 : 0)
@@ -140,6 +140,7 @@ struct MacRetroSidebar:View {
     var expanded:Bool
     @Binding var selection:MacPage?
     let accountName:String
+    let pictureAccount:String
     let watchlistCount:Int
     var openSettings:()->Void
     var toggle:()->Void
@@ -158,7 +159,7 @@ struct MacRetroSidebar:View {
             Button(action:openSettings) {
                 HStack(spacing:8) {
                     Text(String(accountName.prefix(1)).uppercased()).font(.system(size:12,weight:.semibold))
-                        .frame(width:26,height:26).background(Theme.surface2,in:Circle()).overlay(Circle().strokeBorder(.white.opacity(0.12),lineWidth:0.5))
+                        .frame(width:26,height:26).background(Theme.surface2,in:Circle()).overlay { ProfilePortrait(pictureAccount,size:26) }.overlay(Circle().strokeBorder(.white.opacity(0.12),lineWidth:0.5))
                     if expanded {Text(accountName).font(.system(size:13,weight:.semibold)).lineLimit(1).truncationMode(.tail).transition(.opacity);Spacer(minLength:0)}
                 }.padding(6).contentShape(Rectangle())
             }.buttonStyle(.plain).help("Account and settings").accessibilityLabel("Account and settings: "+accountName)
@@ -1341,6 +1342,7 @@ struct MacChannels:View {
 // Settings: one centred column of grouped rows (Relay's settings layout), with ChatGPT as a
 // sub-page in the same column and a single back control.
 struct MacSettings:View {
+    @State private var choosingPicture=false
     var close:()->Void
     @EnvironmentObject var library:MediaLibrary
     @ObservedObject private var chatGPT=ChatGPTConnection.shared
@@ -1366,10 +1368,19 @@ struct MacSettings:View {
                 if showingChatGPT {MacChatGPTSettings()} else {groups}
             }.frame(maxWidth:640).padding(.horizontal,28).padding(.top,26).padding(.bottom,48).frame(maxWidth:.infinity)
         }.scrollIndicators(.never).background(Theme.background).environment(\.colorScheme,.dark)
+        .sheet(isPresented:$choosingPicture) {
+            PictureGallery(viewer:library.accountEmail,history:library.history)
+        }
         .onDisappear {loginTask?.cancel();signingIn=false}
     }
     @ViewBuilder private var groups:some View {
         BBGroup(title:"Account",footer:[message,library.syncMessage].filter {!$0.isEmpty}.joined(separator:" ").nilIfEmpty) {
+            if ProfilePictures.shared.available {
+                BBRow(title:"Profile picture",detail:"",icon:"person.crop.circle") {
+                    ProfilePortrait(library.accountEmail,size:36)
+                    Button("Change Picture") {choosingPicture=true}.buttonStyle(BBSoftButton())
+                }
+            }
             if library.accountEmail.isEmpty {
                 BBRow(title:"Stremio",detail:"Connect to bring over your sources, watchlist and progress.",icon:"person.crop.circle") {
                     if signingIn {Button("Cancel") {loginTask?.cancel();signingIn=false}.buttonStyle(BBSoftButton())}

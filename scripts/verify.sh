@@ -36,3 +36,7 @@ swiftc Streamline/Sources/Models.swift Streamline/Tests/PlayerPolicyTests.swift 
 swiftc Streamline/Sources/Models.swift Streamline/Tests/CastPolicyTests.swift \
   -o "$blackbox_test_dir/cast-policy-tests"
 "$blackbox_test_dir/cast-policy-tests"
+
+swiftc Streamline/Sources/Models.swift Streamline/Sources/PictureGallery.swift Streamline/Tests/PictureTests.swift \
+  -o "$blackbox_test_dir/picture-tests"
+"$blackbox_test_dir/picture-tests"

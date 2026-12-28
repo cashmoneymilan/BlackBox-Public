@@ -380,6 +380,23 @@ sub savePosition(completed=false as boolean)
             setResume(target,m.state,id,cursor,total,stamp)
             if m.detail<>invalid and m.detail.id=parent then m.detail.lastEpisode=target.lastEpisode
         end if
+        if cursor>=60
+            if type(m.state.seenShows)<>"roArray" then m.state.seenShows=[]
+            seen=[parent]
+            for each previousShow in m.state.seenShows
+                if previousShow<>parent and seen.count()<20 then seen.push(previousShow)
+            end for
+            m.state.seenShows=seen
+            if m.partner<>invalid
+                partnerSeen=[parent]
+                if type(m.partner.state.seenShows)="roArray"
+                    for each previousShow in m.partner.state.seenShows
+                        if previousShow<>parent and partnerSeen.count()<20 then partnerSeen.push(previousShow)
+                    end for
+                end if
+                m.partner.state.seenShows=partnerSeen
+            end if
+        end if
         m.state.pending[parent] = {id:parent,video:id,title:title,kind:m.selected.type,seconds:cursor,duration:int(total),at:stamp}
         if m.partner<>invalid and m.partner.key<>m.key
             if recordPartnerProgress(m.partner,m.state.pending[parent])

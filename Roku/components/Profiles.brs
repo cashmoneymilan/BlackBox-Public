@@ -195,6 +195,7 @@ function profileKey(key as string) as boolean
         if key="options" and not m.people[m.person].locked
             m.editPicture=true
             m.pictureIndex=positionOf(m.pictures,pictureFor(m.people[m.person]))
+            if m.collections.count()>0 then beginGallery(m.people[m.person])
             m.profileMessage=""
             drawProfiles()
             return true
@@ -297,6 +298,7 @@ end sub
 
 ' Portraits are local. Selection keys use the stable viewer ID, never the display name.
 sub loadPictures()
+    m.collections=[]
     m.pictures=["initial"]
     m.pictureDefaults={}
     m.homeDefaults={}
@@ -305,6 +307,13 @@ sub loadPictures()
         pack=ParseJson(m.global.bbGallery)
         if type(pack)="roAssociativeArray" and type(pack.choices)="roArray"
             m.portraitArt=pack.art
+            if type(pack.collections)="roArray" then m.collections=pack.collections
+            if validLabel(pack.feed) and validLabel(pack.access)
+                m.galleryJob=CreateObject("roSGNode","AccountTask")
+                m.galleryJob.request={kind:"gallery",address:pack.feed,access:pack.access}
+                m.galleryJob.observeField("result","galleryReply")
+                m.galleryJob.control="run"
+            end if
             if type(pack.home)="roAssociativeArray" then m.homeDefaults=pack.home
             for each image in pack.choices
                 if validLabel(image) then m.pictures.push("portrait-"+image)
@@ -338,7 +347,14 @@ sub drawViewer(parent as object,who as object,style as string,x as integer,y as 
         r=art.frame
         w=int(size*r[2]+0.5)
         h=int(size*r[3]+0.5)
-        node=picture(mask,"pkg:/portraits/"+art.file,int(size*r[0]),int(size*r[1]),w,h)
+        if validLabel(art.file)
+            uri="pkg:/portraits/"+art.file
+        else
+            uri=art.url
+            picture(mask,"pkg:/images/Blue.png",0,0,size,size)
+            words(mask,ucase(left(who.name,1)),0,0,size,size,int(size*0.42),"Display","0xffffffff","center")
+        end if
+        node=picture(mask,uri,int(size*r[0]),int(size*r[1]),w,h)
         node.loadWidth=w
         node.loadHeight=h
         return
@@ -351,6 +367,10 @@ sub drawViewer(parent as object,who as object,style as string,x as integer,y as 
 end sub
 
 sub drawPictureChoices()
+    if m.galleryPage<>invalid
+        drawGallery()
+        return
+    end if
     who=m.people[m.person]
     words(m.picker,"Choose a picture",96,260,1728,94,62,"Display","0xffffffff","center")
     count=m.pictures.count()
@@ -366,6 +386,13 @@ sub drawPictureChoices()
 end sub
 
 function pictureKey(key as string) as boolean
+    if m.galleryPage<>invalid
+        if not navigateGallery(key)
+            drawProfiles()
+            return true
+        end if
+        m.galleryPage=invalid
+    end if
     if key="left" then m.pictureIndex=bounded(m.pictureIndex-1,m.pictures.count())
     if key="right" then m.pictureIndex=bounded(m.pictureIndex+1,m.pictures.count())
     if key="OK"
@@ -400,3 +427,227 @@ sub accentCircle(parent as object,x as integer,y as integer,size as integer,ink 
     ring=picture(parent,"pkg:/images/Focus.png",x,y,size,size)
     ring.blendColor=ink
 end sub
+
+' Remote extensions are additive. Never replace a bundled image, preference or access key.
+function galleryURL(value as dynamic) as boolean
+    if not validLabel(value) then return false
+    return instr(1,value,"https://static.tvmaze.com/uploads/images/")=1
+end function
+
+sub galleryReply(event as object)
+    result=event.getData()
+    m.galleryJob=invalid
+    if result.success<>true then return
+    if type(result.data)<>"roAssociativeArray" then return
+    mergeGallery(result.data)
+    if m.picking and not m.editPicture then drawProfiles()
+end sub
+
+sub mergeGallery(pack as object)
+    if type(pack.collections)<>"roArray" or type(pack.art)<>"roAssociativeArray" then return
+    if pack.art.count()>512 then return
+    for each incoming in pack.collections
+        if not validLabel(incoming.id) or not validLabel(incoming.title) or not galleryURL(incoming.image) then return
+        if type(incoming.cast)<>"roArray" then return
+        shelf=invalid
+        for each existing in m.collections
+            if existing.id=incoming.id then shelf=existing
+        end for
+        if shelf=invalid then shelf={id:incoming.id,title:incoming.title,image:incoming.image,cast:[]}
+        for each actor in incoming.cast
+            if not validLabel(actor.name) or type(actor.looks)<>"roArray" then return
+            person=invalid
+            for each entry in shelf.cast
+                if entry.name=actor.name then person=entry
+            end for
+            if person=invalid then person={name:actor.name,looks:[]}
+            for each ref in actor.looks
+                if not validLabel(ref) then return
+                if m.portraitArt[ref]=invalid
+                    sample=pack.art[ref]
+                    if sample=invalid or not galleryURL(sample.url) or not validLabel(sample.label) then return
+                    r=sample.frame
+                    if type(r)<>"roArray" or r.count()<>4 then return
+                    if r[0]>0 or r[1]>0 or r[2]>4 or r[3]>4 or r[0]+r[2]<0.999 or r[1]+r[3]<0.999 then return
+                    m.portraitArt[ref]={url:sample.url,frame:r,label:sample.label,accent:sample.accent}
+                    m.pictures.push("portrait-"+ref)
+                    if person.looks.count()=0 then shelf.cast.push(person)
+                    if shelf.cast.count()=1 and shelf.cast[0].looks.count()=0 then m.collections.push(shelf)
+                    person.looks.push(ref)
+                end if
+            end for
+        end for
+    end for
+end sub
+
+sub beginGallery(who as object)
+    ' This entry point is available only on unlocked profiles. Rank locally.
+    state=readViewerState(viewerStorageKey(who))
+    recent=[]
+    if type(state.seenShows)="roArray" then recent.append(state.seenShows)
+    for each video in state.resumeAt
+        if state.resumeAt[video]>=60 then recent.push(video.tokenize(":")[0])
+    end for
+    m.shelves=[]
+    m.suggested=[]
+    chosen=m.pictures[m.pictureIndex]
+    ranked=[]
+    for each shelf in m.collections
+        m.shelves.push(shelf)
+        face=shelf.cast[0]
+        priority=recent.count()+1
+        idx=positionOf(recent,shelf.id)
+        if idx>=0 then priority=idx
+        for each actor in shelf.cast
+            for each ref in actor.looks
+                if chosen="portrait-"+ref
+                    priority=-1
+                    face=actor
+                end if
+            end for
+        end for
+        ranked.push({rank:priority,face:face})
+    end for
+    for score=-1 to recent.count()+1
+        for each item in ranked
+            if item.rank=score and m.suggested.count()<7 then m.suggested.push(item.face)
+        end for
+    end for
+    m.shelves.push({title:"Initials",cast:[{name:"Initials",looks:["initial","tone0","tone1","tone2"]}]})
+    m.galleryPage="picks"
+    m.suggestion=0
+    m.shelfIndex=0
+    m.castIndex=0
+end sub
+
+function galleryStyle(ref as string) as string
+    if m.portraitArt[ref]<>invalid then return "portrait-"+ref
+    return ref
+end function
+
+sub galleryFace(actor as object,x as integer,y as integer,focused as boolean)
+    style=galleryStyle(actor.looks[0])
+    for each ref in actor.looks
+        if galleryStyle(ref)=m.pictures[m.pictureIndex] then style=m.pictures[m.pictureIndex]
+    end for
+    if focused
+        capsule(m.picker,x-12,y-12,244,244,"Focus")
+        accentCircle(m.picker,x-5,y-5,230,"0x101114ff")
+    end if
+    drawViewer(m.picker,m.people[m.person],style,x,y,220)
+    words(m.picker,actor.name,x-10,y+232,240,70,25,"Strong","0xffffffff","center",2)
+end sub
+
+sub drawGallery()
+    page=m.galleryPage
+    if page="picks" or page="titles"
+        words(m.picker,"Choose a picture",96,126,1728,84,62,"Display")
+        words(m.picker,"For you",96,234,1728,60,33,"Strong")
+        for i=0 to m.suggested.count()-1
+            galleryFace(m.suggested[i],96+i*252,318,page="picks" and i=m.suggestion)
+        end for
+        words(m.picker,"Browse by title",96,626,1728,60,33,"Strong")
+        first=bounded(m.shelfIndex-3,m.shelves.count()-6)
+        for i=first to first+6
+            if i>=m.shelves.count() then exit for
+            x=96+(i-first)*252
+            shelf=m.shelves[i]
+            tile=groupAt(m.picker,x,704)
+            cut=tile.createChild("MaskGroup")
+            cut.maskUri="pkg:/images/PosterMask.png"
+            cut.maskSize=[220,310]
+            fillArea(cut,0,0,220,310,"0x262931ff")
+            words(cut,shelf.title,12,0,196,310,25,"Strong","0xffffffff","center",2)
+            uri=shelf.image
+            if validLabel(shelf.cover) then uri="pkg:/portraits/"+shelf.cover
+            if validLabel(uri)
+                art=picture(cut,uri,0,0,220,310,"scaleToZoom")
+                art.loadWidth=220
+                art.loadHeight=310
+            end if
+            if page="titles" and i=m.shelfIndex then picture(tile,"pkg:/images/PosterRing.png",-10,-10,240,330)
+        end for
+        if page="titles" then words(m.picker,m.shelves[m.shelfIndex].title,520,626,1304,60,28,"Text","0xc2c4ccff","right")
+        return
+    end if
+    heading=m.shelves[m.shelfIndex].title
+    row=m.shelves[m.shelfIndex].cast
+    idx=m.castIndex
+    hint="OK to see looks     ·     Back to titles"
+    if page="looks"
+        heading=m.galleryActor.name
+        idx=m.lookIndex
+        row=[]
+        tones={initial:"Blue",tone0:"Red",tone1:"Gold",tone2:"Slate"}
+        for each ref in m.galleryActor.looks
+            label=tones[ref]
+            if m.portraitArt[ref]<>invalid then label=m.portraitArt[ref].label
+            row.push({name:label,looks:[ref]})
+        end for
+        hint="OK to save     ·     Back to cancel"
+    end if
+    words(m.picker,heading,96,260,1728,94,62,"Display","0xffffffff","center")
+    n=row.count()
+    if n>7 then n=7
+    stepX=300
+    if n>5 then stepX=252
+    first=bounded(idx-3,row.count()-n+1)
+    for i=first to first+n-1
+        galleryFace(row[i],850+int((i-first-(n-1)/2)*stepX),408,i=idx)
+    end for
+    words(m.picker,hint,96,794,1728,78,28,"Text","0xc2c4ccff","center")
+end sub
+
+' Only a confirmed look (or leaving the gallery) reaches the registry handler.
+function navigateGallery(key as string) as boolean
+    page=m.galleryPage
+    if key="options" then return true
+    if key="back"
+        if page="looks"
+            m.galleryPage=m.previousGalleryPage
+        else if page="cast"
+            m.galleryPage="titles"
+        else
+            return true
+        end if
+        return false
+    end if
+    delta=0
+    if key="left" then delta=-1
+    if key="right" then delta=1
+    if page="looks"
+        m.lookIndex=bounded(m.lookIndex+delta,m.galleryActor.looks.count())
+        if key="OK"
+            style=galleryStyle(m.galleryActor.looks[m.lookIndex])
+            m.pictureIndex=positionOf(m.pictures,style)
+            return m.pictureIndex>=0
+        end if
+    else if page="titles"
+        m.shelfIndex=bounded(m.shelfIndex+delta,m.shelves.count())
+        if key="up" then m.galleryPage="picks"
+        if key="OK"
+            m.galleryPage="cast"
+            m.castIndex=0
+        end if
+    else
+        if page="picks"
+            m.suggestion=bounded(m.suggestion+delta,m.suggested.count())
+            if key="down" then m.galleryPage="titles"
+            actor=m.suggested[m.suggestion]
+        else
+            row=m.shelves[m.shelfIndex].cast
+            m.castIndex=bounded(m.castIndex+delta,row.count())
+            actor=row[m.castIndex]
+        end if
+        if key="OK"
+            m.previousGalleryPage=page
+            m.galleryPage="looks"
+            m.galleryActor=actor
+            m.lookIndex=0
+            for i=0 to actor.looks.count()-1
+                if galleryStyle(actor.looks[i])=m.pictures[m.pictureIndex] then m.lookIndex=i
+            end for
+        end if
+    end if
+    return false
+end function

@@ -21,13 +21,23 @@ The first viewer supplies Home, playback settings, resume position and Watchlist
 
 **Settings → Home** cycles through Continue, Football, Shows and Pinned. Football puts pinned football channels first, including NFL. Shows leads with saved series or recent shows. If the selected row is empty the next available row appears. The picture sets the accent on the profile, selected tab and player timeline.
 
-### Roku profile pictures
+### Profile pictures
 
-On **Who’s watching?**, highlight an unlocked viewer and press **✱**. Choose a picture with Left or Right. Press **OK** to save or **Back** to cancel. The choice stays on this Roku and follows the viewer ID if the display name changes. Use **Settings → Switch profile** to return to the picker.
+On **Who’s watching?**, highlight an unlocked viewer and press **✱**. In a gallery build, browse **For you** or press Down for **Browse by title**. Open a title, choose a character and preview their looks. The last tile opens the four initial styles. Press **OK** to save or **Back** to cancel. The choice stays on this Roku and follows the viewer ID if the display name changes. Use **Settings → Switch profile** to return to the picker.
 
 The public ZIP offers four initial styles. To add local artwork you have permission to use, put one to eight square `.jpg` or `.png` pictures with short lowercase filenames in `build/portraits/`. Run `bash scripts/verify-tv.sh` followed by `python3 scripts/roku-portraits.py`. For every personal update install `build/tv-checks/BlackBox-Home.zip` and keep it private. The script leaves the public `BlackBox-Roku.zip` untouched.
 
 In the 1.0.18 build, the optional local `build/portraits/preferences.json` supports an `accents` object mapping portrait filenames without extensions to blue, red, gold, teal or slate, and a `home` object mapping profile display names to the initial Home choice. A viewer’s saved Home choice takes precedence.
+
+On Apple TV, hold Select on an unlocked viewer or use **Settings → Change Picture**. On iPhone, iPad and Mac use the picture option in account settings. The gallery appears when local artwork is configured.
+
+#### Private gallery builds
+
+Keep the private directory outside source control. The Apple projects use the empty index under `scripts/portraits` by default. For a private build, set `BB_GALLERY_DIR` to the absolute path of `build/gallery` in the checked-in projects. For Roku, the packaging script prefers `build/gallery/portraits/index.json` over the flat portrait pack. Home preferences and seeded viewer names stay in the private Roku package.
+
+The private index contains `choices` (stable artwork keys), `art` (each key has a local file, label, accent and a frame in avatar diameters), and `collections` (IMDb ID, title, cover, and cast with a name and ordered look keys). Place the image files beside the index. Optional `feed` and `access` fields point to the HTTPS catalogue and its read token. Keep these builds private.
+
+For additions, review the full-size picture and a small circular preview. Append unique look keys to the same character or create a title in the cumulative `build/gallery/remote.json` file. Use `url` and `image` for public TVmaze picture and cover references in place of local filenames. Run `scripts/picture-feed.py` with Python to validate the allowed fields, URLs and crops, then deploy only the generated `build/gallery-service` directory. The reader key stays outside the deploy directory. Clients merge additions on launch and preserve bundled IDs. Future online pictures can require a connection. Keep viewer names, play history, credentials and local files out of the remote catalogue.
 
 ## Artwork
 
