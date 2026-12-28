@@ -737,3 +737,68 @@ function backupPoster(reply as dynamic, id as string) as string
     end for
     return ""
 end function
+
+' Use only the public series and episode identifiers, never a provider URL.
+function introRequest(row as object, duration as float) as dynamic
+    if row.type<>"series" or row.cloud<>true or duration<120 or duration>=86400 then return invalid
+    if not validNumber(row.season) or not validNumber(row.episode) then return invalid
+    if row.season<1 or row.episode<1 or not validLabel(row.showId) then return invalid
+    if not CreateObject("roRegex","^tt[0-9]{7,10}$","").isMatch(row.showId) then return invalid
+    if row.id<>row.showId+":"+row.season.toStr()+":"+row.episode.toStr() then return invalid
+    return {kind:"intro",show:row.showId,season:row.season,episode:row.episode,runtime:int(duration*1000)}
+end function
+
+function introAddress(req as object) as string
+    return "https://api.theintrodb.org/v3/media?imdb_id="+req.show+"&season="+req.season.toStr()+"&episode="+req.episode.toStr()+"&duration_ms="+req.runtime.toStr()
+end function
+
+function introMarker(data as dynamic, req as object) as dynamic
+    if type(data)<>"roAssociativeArray" or type(data.intro)<>"roArray" then return invalid
+    if data.season<>req.season or data.episode<>req.episode then return invalid
+    if data.imdb_id<>invalid and data.imdb_id<>req.show then return invalid
+    for each entry in data.intro
+        if type(entry)="roAssociativeArray" and validNumber(entry.end_ms)
+            first=entry.start_ms
+            ' The service omits the start for a cold open at time zero.
+            if first=invalid then first=0
+            if validNumber(first) and first>=0
+                span=entry.end_ms-first
+                if span>=2000 and span<=180000 and first<=600000 and entry.end_ms<=req.runtime*0.40
+                    return {startAt:first/1000.0,stopAt:entry.end_ms/1000.0}
+                end if
+            end if
+        end if
+    end for
+    return invalid
+end function
+
+function introSeek(session as object, seconds as float, playing as boolean) as dynamic
+    if not playing or session.handled or session.marker=invalid then return invalid
+    marker=session.marker
+    if seconds<marker.startAt then return invalid
+    session.handled=true
+    if seconds>=marker.stopAt-0.5 then return invalid
+    return marker.stopAt
+end function
+
+function subtitleID(track as object) as string
+    if validLabel(track.trackName) then return track.trackName
+    if validLabel(track.track) then return track.track
+    return ""
+end function
+
+function nextPlayable(rows as object, current as object, today as string) as dynamic
+    if current.type<>"series" or not validNumber(current.episode) or not validNumber(current.season) then return invalid
+    candidates=[]
+    for each row in rows
+        if row.type="series" and validNumber(row.episode) and validNumber(row.season) and row.id<>current.id
+            if (current.cloud=true and row.cloud=true and validLabel(current.showId) and current.showId=row.showId) or (current.cloud<>true and row.cloud<>true)
+                candidates.push(row)
+            end if
+        end if
+    end for
+    upcoming=following(candidates,current)
+    if upcoming=invalid then return invalid
+    if validLabel(upcoming.released) and watchTime(upcoming.released)>watchTime(today) then return invalid
+    return upcoming
+end function

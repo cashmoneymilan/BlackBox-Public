@@ -136,6 +136,8 @@ function seekTo(seconds as float) as string
         if seconds<0 then seconds=0
         result="success.seek-end"
     end if
+    ' A deliberate seek or replay takes priority, even during a marker lookup.
+    stopIntro()
     m.samplePosition=seconds
     m.player.seek = seconds
     showControls("Seeking to "+timeLabel(seconds))

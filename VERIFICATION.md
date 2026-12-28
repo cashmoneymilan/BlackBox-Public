@@ -2,6 +2,13 @@
 
 The latest checks are listed first. The platform table records the initial preview on 24 December 2026.
 
+## Roku 1.0.17
+
+- On a 3830CA, a muted test with progress writes disabled started The Boondocks S1E2. The device caption mode stayed on. The player suppressed the one selectable subtitle track on startup and allowed it when explicitly enabled. The test sought to the last six seconds and let playback finish. S1E3 then played automatically in a new player with captions suppressed again. Both episodes triggered intro seeks around 32 seconds.
+- The test did not reproduce two overlapping caption layers. It did not check the TV speakers, watch the full episodes or establish whether a different stream has subtitles in the video itself.
+- Verified the picker, picture editor, save and cancel controls, and both playback switches. Fixed a gallery read that blocked startup on hardware and removed square corners behind the circles. Verified the regular app by installed fingerprint, running version and a fresh picker capture. The personal package adds only local assets and a gallery index. The public ZIP excludes these and the test driver.
+- Offline checks cover missing and mismatched markers, paused playback, replay, resume, subtitle IDs, season boundaries, future episodes and the end of a series.
+
 ## Preview 3 artwork checks
 
 - **Public catalogue.** In the Entourage series results, the original poster and background endpoints had no image for three entries. Exact title ID lookup recovered Super Follower and Gold Medal Entourage. Tiny Entourage retained its title. Never substitute an image using the name alone.

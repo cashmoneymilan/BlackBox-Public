@@ -14,7 +14,15 @@ sub Main(args as dynamic)
     catch err
         exitedAt = ""
     end try
-    screen.getGlobalNode().addFields({bbExitTime:exitedAt})
+    ' Only the main thread reads the optional package gallery. No file access in Scene.init().
+    gallery = ""
+    try
+        path = "pkg:/portraits/index.json"
+        if CreateObject("roFileSystem").exists(path) then gallery = ReadAsciiFile(path)
+    catch err
+        gallery = ""
+    end try
+    screen.getGlobalNode().addFields({bbExitTime:exitedAt,bbGallery:gallery})
     scene = screen.CreateScene("MainScene")
     input = CreateObject("roInput")
     input.SetMessagePort(port)

@@ -2,7 +2,7 @@
 
 Use a test profile you control. No streaming subscription, match feed or title is bundled. You can browse some catalogues without a source. Playback requires an authorized direct video stream that your TV can decode. Web-only players in the Mac and phone Live tabs won't open on these TV players.
 
-[Preview 3 downloads for Mac, iPhone, iPad, Apple TV and Roku](https://github.com/cashmoneymilan/BlackBox-Public/releases/tag/v1.9.1-preview.3)
+[Roku 1.0.17 preview](https://github.com/cashmoneymilan/BlackBox-Public/releases/tag/roku-v1.0.17-preview) · [Preview 3 for Mac, iPhone, iPad and Apple TV](https://github.com/cashmoneymilan/BlackBox-Public/releases/tag/v1.9.1-preview.3)
 
 ## Install
 
@@ -10,6 +10,12 @@ Use a test profile you control. No streaming subscription, match feed or title i
 - **Roku** — Follow [Roku developer setup](https://developer.roku.com/dev/docs/developer-setup). Check the Developer Application Installer before uploading the ZIP. Stop if another developer app is installed. Roku has a single developer slot. Use the password only on the local installer. Upload the ZIP intact. Installation and first launch were verified on a 3830CA. On Home, press Up and choose the gear to connect a source. Updating BlackBox in place retains the selected profile.
 - **Mac** — The DMG uses the same Developer ID requirement as the previous public release. Anyone using a separate development-signed installation should keep it separate. This release doesn't migrate between signing identities.
 - **Android TV** — The [existing Android TV release](https://github.com/cashmoneymilan/blackbox-tv/releases/tag/v1.5.4) is unchanged.
+
+### Roku profile pictures
+
+On **Who’s watching?**, highlight an unlocked viewer and press **✱**. Choose a picture with Left or Right. Press **OK** to save or **Back** to cancel. The choice stays on this Roku and follows the viewer ID if the display name changes. Use **Settings → Switch profile** to return to the picker.
+
+The public ZIP offers four initial styles. To add local artwork you have permission to use, put one to eight square `.jpg` or `.png` pictures with short lowercase filenames in `build/portraits/`. Run `bash scripts/verify-tv.sh` followed by `python3 scripts/roku-portraits.py`. For every personal update install `build/tv-checks/BlackBox-Home.zip` and keep it private. The script leaves the public `BlackBox-Roku.zip` untouched.
 
 ## Artwork
 
@@ -52,8 +58,11 @@ Optional fields include `poster` and `description`. Use HTTPS for artwork and me
 Press **Play/Pause** at any time during playback. With the controls hidden, **OK** also toggles playback. Press **Up** to see the controls. Move left or right along the buttons and press **OK** to choose an action.
 
 - **Streams** opens the source list. **Options (✱)** opens it directly. Switching sources keeps your position in a movie or episode.
-- **Audio & Subtitles** shows the available tracks. Subtitle display follows your Roku caption settings.
-- **Next Episode** appears when the following episode is available.
+- **Audio & Subtitles** starts with captions off on every stream, including source changes and new episodes. Choose the Roku setting or an available subtitle track for this stream only. Your system setting stays unchanged. If the text is part of the video image, try **Streams**.
+- **Skip intros** is on by default. For supported linked episodes BlackBox asks [TheIntroDB](https://theintrodb.org/) for timing using the public IMDb series ID, season, episode and runtime. The request excludes your account and stream URL. Without a valid marker the intro plays. Seeking manually cancels the automatic skip for that stream.
+- **Auto next episode** starts the next available episode when playback finishes. Turning it off restores the prompt. You can also select **Next Episode** during playback.
+
+Each viewer can change **Skip intros** and **Auto next episode** independently in **Settings** on this Roku.
 
 For movies and episodes, press **Up** from the buttons to focus the timeline. **Left / Right** skips ten seconds on the timeline or with controls hidden. Press **Up** again to choose the round skip buttons. **Rewind** goes back ten seconds and **Fast Forward** jumps ahead thirty. **Down** returns to the timeline and buttons. **Back** closes a menu, hides controls during playback or exits the player.
 

@@ -117,7 +117,13 @@ sub settingsAction()
         m.seriesJob = discover("series")
         m.movieJob = discover("movie")
     end if
-    if m.controls = 4 then prompt("disconnect")
+    if m.controls=4 or m.controls=5
+        if m.controls=4 then m.state.skipIntros=(m.state.skipIntros=false)
+        if m.controls=5 then m.state.autoNext=(m.state.autoNext=false)
+        persist()
+        showShelf()
+    end if
+    if m.controls = 6 then prompt("disconnect")
 end sub
 
 function navigate(key as string) as boolean
@@ -159,7 +165,7 @@ function navigate(key as string) as boolean
         end if
     else if m.zone = "settings"
         if dy < 0 and m.controls = 0 then m.zone = "nav"
-        m.controls = bounded(m.controls+dy,5)
+        m.controls = bounded(m.controls+dy,7)
         if enter then settingsAction()
     else if m.zone = "hero"
         m.action = bounded(m.action+dx,2)

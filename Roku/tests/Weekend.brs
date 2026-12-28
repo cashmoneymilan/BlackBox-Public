@@ -1,4 +1,30 @@
 sub Main()
+    ep2={id:"tt0373732:1:2",showId:"tt0373732",type:"series",cloud:true,series:"The Boondocks",season:1,episode:2}
+    ep3={id:"tt0373732:1:3",showId:"tt0373732",type:"series",cloud:true,series:"The Boondocks",season:1,episode:3,released:"2005-11-21T06:30:00.000Z"}
+    upcoming={id:"tt0373732:2:1",showId:"tt0373732",type:"series",cloud:true,series:"The Boondocks",season:2,episode:1,released:"2007-10-09T06:30:00.000Z"}
+    wrong={id:"feed:3",type:"series",series:"The Boondocks",season:1,episode:3}
+    today="2026-12-26T12:00:00Z"
+    if nextPlayable([wrong,upcoming,ep2,ep3],ep2,today).id<>ep3.id then stop
+    if nextPlayable([ep3,upcoming],ep3,today).id<>upcoming.id then stop
+    if nextPlayable([ep2,ep3],ep3,today)<>invalid then stop
+    if nextPlayable([ep2,ep3],ep2,"2005-11-16T00:00:00Z")<>invalid then stop
+    req=introRequest(ep2,1270)
+    if introAddress(req)<>"https://api.theintrodb.org/v3/media?imdb_id=tt0373732&season=1&episode=2&duration_ms=1270000" then stop
+    if introRequest(wrong,1270)<>invalid then stop
+    payload={season:1,episode:2,intro:[{start_ms:invalid,end_ms:31963}],credits:[{start_ms:1245104,end_ms:invalid}]}
+    session={handled:false,marker:introMarker(payload,req)}
+    if introSeek(session,2,false)<>invalid then stop
+    if abs(introSeek(session,2,true)-31.963)>0.01 then stop
+    if introSeek(session,2,true)<>invalid then stop
+    if introSeek({handled:false,marker:session.marker},465,true)<>invalid then stop
+    if introMarker(payload,introRequest(ep3,1270))<>invalid then stop
+    payload.intro=[{start_ms:invalid,end_ms:1250000}]
+    if introMarker(payload,req)<>invalid then stop
+    payload.intro=[{start_ms:10000,end_ms:31963}]
+    if introSeek({handled:false,marker:introMarker(payload,req)},4,true)<>invalid then stop
+    if subtitleID({trackName:"embedded/1",track:"wrong"})<>"embedded/1" then stop
+    if subtitleID({language:"eng"})<>"" then stop
+    print "PASS The Boondocks episode 2 intro, replay, resume, captions and next episode"
     waves={id:"tt2425520",cloud:true,type:"movie",title:"Waves",poster:"https://images.metahub.space/poster/small/tt2425520/img"}
     options=artworkChoices(waves,true)
     if options.count()<>2 or options[1]<>waves.poster then stop

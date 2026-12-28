@@ -24,9 +24,19 @@ sub showPlayerMenu(kind as string)
         end for
     else
         m.menuTitle="Audio & Subtitles"
-        m.menuHint="Subtitle display follows your Roku caption setting."
+        m.menuHint="Switch streams if the picture itself contains captions."
         addTracks(m.player.availableAudioTracks,m.player.currentAudioTrack,"Audio")
-        addTracks(m.player.availableSubtitleTracks,m.player.currentSubtitleTrack,"Subtitles")
+        selected=""
+        mode="Subtitles · Off"
+        info="OK to use Roku captions for this video"
+        if m.captionsEnabled=true
+            selected=m.player.currentSubtitleTrack
+            mode="Subtitles · Roku setting"
+            info="OK to turn off for this video"
+        end if
+        m.menuIndex=m.items.count()
+        m.items.push({title:mode,info:info,kind:"captionMode"})
+        addTracks(m.player.availableSubtitleTracks,selected,"Subtitles")
     end if
     paintMenu()
 end sub
@@ -51,14 +61,16 @@ sub addTracks(tracks as object, current as dynamic, kind as string)
         if name="JPN" or name="JA" then name="Japanese"
         if validLabel(track.description) and track.description<>"und" then name=track.description
         info="Track "+(i+1).toStr()+" of "+tracks.count().toStr()
-        if current=track.track
+        id=track.track
+        if kind="Subtitles" then id=subtitleID(track)
+        if validLabel(id) and current=id
             info="Selected · "+info
             if kind="Audio"
                 info+=" · "+ucase(m.player.audioFormat)
                 m.menuIndex=m.items.count()
             end if
         end if
-        m.items.push({title:kind+" · "+name,info:info,kind:kind,track:track.track})
+        if validLabel(id) then m.items.push({title:kind+" · "+name,info:info,kind:kind,track:id})
     end for
 end sub
 
@@ -98,8 +110,19 @@ function menuKey(key as string) as boolean
             return true
         else if row.kind="Audio"
             m.player.audioTrack=row.track
-        else if row.kind="Subtitles"
-            m.player.subtitleTrack=row.track
+        else if row.kind="captionMode" or row.kind="Subtitles"
+            enabled=m.captionsEnabled<>true
+            if row.kind="Subtitles"
+                enabled=true
+                m.player.subtitleTrack=row.track
+            end if
+            m.captionsEnabled=enabled
+            m.player.suppressCaptions=not enabled
+            m.playerMenu.visible=false
+            note="Subtitles off"
+            if enabled then note="Roku captions · "+m.player.globalCaptionMode
+            showControls(note)
+            return true
         end if
         m.playerMenu.visible=false
         showControls()

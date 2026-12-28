@@ -112,8 +112,8 @@ sub navigationBar()
         widths = [54,124,108,146,54]
         pill(m.chrome,xx[i],50,widths[i],54,title,selected and m.zone = "nav",shade,icon)
     end for
-    picture(m.chrome,"pkg:/images/Blue.png",1760,44,64,64)
-    words(m.chrome,left(m.profiles[m.profileIndex],1),1760,44,64,64,30,"Display","0xffffffff","center")
+    who=m.people[m.profileIndex]
+    drawViewer(m.chrome,who,pictureFor(who),1760,44,64)
 end sub
 
 sub heroStatus()
@@ -575,9 +575,11 @@ end sub
 sub drawSettings()
     m.cards.visible = false
     words(m.chrome,"Settings",96,160,1200,94,48,"Display")
-    labels = ["Switch profile","Link Stremio","Connect feed","Refresh","Disconnect"]
+    labels = ["Switch profile","Link Stremio","Connect feed","Refresh","Skip intros · On","Auto next episode · On","Disconnect"]
     if m.token <> "" then labels[1] = "Refresh Stremio"
-    for i = 0 to 4
+    if m.state.skipIntros=false then labels[4]="Skip intros · Off"
+    if m.state.autoNext=false then labels[5]="Auto next episode · Off"
+    for i = 0 to labels.count()-1
         pill(m.chrome,96,312+i*94,432,72,labels[i],m.zone="settings" and m.controls=i,"Glass")
     end for
     words(m.chrome,m.profiles[m.profileIndex],676,308,1000,74,44,"Strong")

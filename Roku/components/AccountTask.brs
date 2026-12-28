@@ -10,6 +10,7 @@ function fetchJSON(address as string, body = invalid as dynamic, timeoutMs=12000
     req.SetCertificatesFile("common:/certs/ca-bundle.crt")
     req.InitClientCertificates()
     req.setUrl(address)
+    if instr(1,address,"https://api.theintrodb.org/")=1 then req.addHeader("User-Agent","BlackBox/1.0.17 (Roku)")
     if body <> invalid
         req.addHeader("Content-Type","application/json")
         ok = req.asyncPostFromString(formatJson(body))
@@ -51,7 +52,11 @@ end function
 sub runRequest()
     req = m.top.request
     outcome = {success:false}
-    if req.kind="art"
+    if req.kind="intro"
+        response=fetchJSON(introAddress(req),invalid,4500)
+        marker=introMarker(response,req)
+        if marker<>invalid then outcome={success:true,marker:marker}
+    else if req.kind="art"
         if validLabel(req.id) and CreateObject("roRegex","^tt[0-9]{7,10}$","").isMatch(req.id)
             reply=fetchJSON("https://v3.sg.media-imdb.com/suggestion/t/"+req.id+".json",invalid,4000)
             outcome.url=backupPoster(reply,req.id)

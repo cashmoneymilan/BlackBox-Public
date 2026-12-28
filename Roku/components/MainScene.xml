@@ -21,6 +21,7 @@
     <Timer id="heldArrow" duration="0.34" repeat="false"/>
     <Timer id="hideControls" duration="4" repeat="false"/>
     <Timer id="checkAudio" duration="2" repeat="false"/>
+    <Timer id="introTick" duration="0.5" repeat="true"/>
     <Timer id="clockTick" duration="0.5" repeat="true"/>
     <Timer id="linkTimer" duration="3" repeat="false"/>
     <Timer id="firstFrame" duration="0.10" repeat="true"/>

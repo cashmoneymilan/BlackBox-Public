@@ -10,8 +10,11 @@ sub playItem(row as object, choices = invalid as dynamic)
         fmt=streamFormatFor(row)
         m.streams.push({url:row.url,format:fmt,label:ucase(fmt)})
     end if
-    m.nextItem=following(m.rows,row)
-    if m.seasonRows<>invalid then m.nextItem=following(m.seasonRows,row)
+    episodes=m.rows
+    if m.seasonRows<>invalid and row.cloud=true then episodes=m.seasonRows
+    m.nextItem=nextPlayable(episodes,row,CreateObject("roDateTime").toISOString())
+    ' A track identifier belongs to only one video, even on the same show.
+    if m.player.content<>invalid then renewVideo()
     m.streamPos=0
     m.rejected={}
     m.manualChoice=false
@@ -20,6 +23,8 @@ sub playItem(row as object, choices = invalid as dynamic)
 end sub
 
 sub startChoice()
+    stopIntro()
+    m.episodeDuration=0
     m.startTimeout.control = "stop"
     m.checkpoint.control = "stop"
     m.player.control = "stop"
@@ -50,6 +55,9 @@ sub startChoice()
     end if
     syncSearch()
     m.browse.visible = false
+    ' Captions are opt-in for this stream only. Leave the device setting alone.
+    m.captionsEnabled=false
+    m.player.suppressCaptions=true
     m.player.content = content
     m.player.visible = true
     m.top.setFocus(true)
@@ -80,6 +88,7 @@ sub renewVideo()
 end sub
 
 sub failedChoice(reason="Could not play" as string)
+    stopIntro()
     m.startTimeout.control="stop"
     m.checkAudio.control="stop"
     m.checkpoint.control="stop"
@@ -157,6 +166,7 @@ sub verifyAudio()
 end sub
 
 sub acceptChoice()
+    fresh=m.starting
     m.checkAudio.control="stop"
     m.startTimeout.control="stop"
     m.starting=false
@@ -164,7 +174,61 @@ sub acceptChoice()
     m.fallback=invalid
     m.samplePosition=m.player.position
     m.checkpoint.control="start"
+    if m.player.duration>0 then m.episodeDuration=m.player.duration
+    if fresh
+        m.player.suppressCaptions=true
+        if m.selected.type="series" and m.selected.cloud=true and m.state.skipIntros<>false
+            m.intro={handled:false,marker:invalid}
+            m.introTick.control="start"
+            checkIntro()
+        end if
+    end if
     showControls()
+end sub
+
+sub stopIntro()
+    m.introTick.control="stop"
+    if m.introJob<>invalid then m.introJob.unobserveField("result")
+    m.introJob=invalid
+    m.intro=invalid
+end sub
+
+sub checkIntro()
+    if m.intro=invalid or m.selected=invalid or m.starting or m.player.state<>"playing" then return
+    if m.player.duration<=0 then return
+    m.episodeDuration=m.player.duration
+    if m.introJob<>invalid then return
+    if m.intro.marker=invalid
+        req=introRequest(m.selected,m.player.duration)
+        if req=invalid or m.player.position>=780
+            stopIntro()
+            return
+        end if
+        m.introJob=CreateObject("roSGNode","AccountTask")
+        m.introJob.request=req
+        m.introJob.observeField("result","introReady")
+        m.introJob.control="run"
+        return
+    end if
+    destination=introSeek(m.intro,m.player.position,true)
+    if m.intro.handled then stopIntro()
+    if destination<>invalid
+        m.samplePosition=destination
+        m.player.seek=destination
+    end if
+end sub
+
+sub introReady(event as object)
+    if m.introJob=invalid or not event.getRoSGNode().isSameNode(m.introJob) then return
+    result=event.getData()
+    m.introJob.unobserveField("result")
+    m.introJob=invalid
+    if result.success<>true
+        stopIntro()
+        return
+    end if
+    m.intro.marker=result.marker
+    checkIntro()
 end sub
 
 sub rememberSource(result as string)
@@ -181,6 +245,7 @@ end sub
 ' seek, a paused start or a provider's codec label alone cannot earn a win.
 sub playbackCheckpoint()
     if m.selected=invalid or m.starting or m.selected.type="live" then return
+    if m.player.duration>0 then m.episodeDuration=m.player.duration
     sampleNow=m.player.position
     if not m.learnedChoice and sustainedPlayback(m.player.state,sampleNow-m.samplePosition,m.player.audioFormat,m.player.currentAudioTrack)
         rememberSource("good")
@@ -190,13 +255,18 @@ sub playbackCheckpoint()
     savePosition()
 end sub
 
-sub savePosition()
+sub savePosition(completed=false as boolean)
     if m.selected = invalid or m.starting then return
     if m.selected.type = "live" then return
     cursor = int(m.player.position)
+    total=m.player.duration
+    if completed
+        if total<=0 then total=m.episodeDuration
+        if total>0 then cursor=int(total)
+    end if
     if cursor <= 0 then return
     id = m.selected.id
-    if m.player.duration > 0 and cursor >= m.player.duration * 0.95
+    if total > 0 and cursor >= total * 0.95
         m.state.resumeAt.delete(id)
     else
         m.state.resumeAt[id] = cursor
@@ -211,7 +281,7 @@ sub savePosition()
             m.state.feedTimes.delete(id)
         end if
     end if
-    if m.selected.cloud = true and m.token <> "" and m.player.duration > 0
+    if m.selected.cloud = true and m.token <> "" and total > 0
         parent = id
         title = m.selected.title
         if m.selected.type = "series"
@@ -230,16 +300,17 @@ sub savePosition()
                 m.libraryRows.push(target)
                 m.rows.push(target)
             end if
-            setResume(target,m.state,id,cursor,m.player.duration,stamp)
+            setResume(target,m.state,id,cursor,total,stamp)
             if m.detail<>invalid and m.detail.id=parent then m.detail.lastEpisode=target.lastEpisode
         end if
-        m.state.pending[parent] = {id:parent,video:id,title:title,kind:m.selected.type,seconds:cursor,duration:int(m.player.duration),at:stamp}
+        m.state.pending[parent] = {id:parent,video:id,title:title,kind:m.selected.type,seconds:cursor,duration:int(total),at:stamp}
         sendProgress()
     end if
     persist()
 end sub
 
 sub leaveVideo()
+    stopIntro()
     cancelRepeat()
     dismissControls()
     m.checkAudio.control="stop"
@@ -295,13 +366,18 @@ sub videoState(event as object)
     else if status = "error" or (status = "finished" and m.starting)
         failedChoice()
     else if status = "finished"
-        savePosition()
-        m.nextUp = following(m.rows,m.selected)
-        if m.seasonRows <> invalid then m.nextUp = following(m.seasonRows,m.selected)
+        savePosition(true)
         m.state.resumeAt.delete(m.selected.id)
         persist()
+        m.nextUp=m.nextItem
         leaveVideo()
-        if m.nextUp <> invalid then prompt("next")
+        if m.nextUp<>invalid
+            if m.state.autoNext=false
+                prompt("next")
+            else
+                choose(m.nextUp)
+            end if
+        end if
     end if
 end sub
 
