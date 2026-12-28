@@ -58,3 +58,5 @@ Show the selected character first, then one character per title with recently wa
 ## Impossible handoff concept
 
 [Knock Knock at 0m14s](https://www.youtube.com/watch?v=RC_0NzJ2mWA&t=14s) inspired the screen crossings. Keep the white fox moving across the bezels, open the phone ahead of it and pull back to reveal the wordmark. This illustrates playback continuity. Both crossings were inspected in the rendered MP4.
+
+V2 uses the search result and selected episode to link the devices. The 11-second 1080p review export uses simulated input over app captures and a short supplied recording. Replace the legacy player shot before release.
