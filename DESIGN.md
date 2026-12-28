@@ -70,3 +70,5 @@ X review — [Pose](https://x.com/Jaytel/status/2059320775841079493) keeps the s
 Editorial.py renders two cuts from local app captures. Match anchors on the common search poster. Archive pairs the opening question with the resume time. Both use the actual CRT mark. Inputs, footage and exports stay local.
 
 Across.py follows the poster and series title across Mac, iPhone, Android TV, Roku and Apple TV. Use real captures and type for context. The Duo fold, labels and playback match are editorial effects. Keep the private media out of Git.
+
+DeviceEdit.py keeps the search window inside frame at 3 seconds. Use the folded Duo simulator dimensions and omit the invented hinge. Stand and remote illustrations distinguish the TVs. The ending uses the same supplied material across devices as a visual analogy for saved progress.
