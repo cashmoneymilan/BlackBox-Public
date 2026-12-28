@@ -4,7 +4,7 @@
 Keep weekend matches in view on Mac and make a show easy to pick up on another screen. Preserve accounts, signing identities, downloads and the [Retro interface](DESIGN.md).
 
 ## Status
-Where Was I? device cut ready for review. 18 seconds with full Mac window, iPhone and Duo comparison and five hardware shots. Earlier version retained.
+Continuity cut ready for comparison. 15.5 seconds from Mac search to five devices and the icon. Original collage version retained.
 Mac 51 installed and reopened with matching signing requirements, private gallery and build 50 rollback. Settings uses two columns on wide windows and groups picture changes with profiles. The Mac sidebar stays expanded while browsing and hides for playback. Mac and mobile expose profiles under account settings. Home keeps recommendations. The separate For You page and ChatGPT connection are gone. Apple builds, isolated account tests and offline Roku package checks passed. Settings previews checked on folded Duo and Apple TV simulators. Roku passed offline Settings checks. Physical devices still await updates.
 
 Watch Together shares playback checkpoints only. Pair again after restarting. A second viewer's pending writes are session-only. Ratings and clears use the signed-in viewer's Stremio library on refresh. Existing local ratings are not bulk uploaded. Verify provider retention across real devices. Search prioritizes exact titles and word prefixes. On-demand controls target ten-second skips, sustained scrubbing, play/pause, episodes, audio, captions, sources, restart and Up Next.

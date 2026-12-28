@@ -1,4 +1,4 @@
-"""Hardware edit. Run from repo root with local V2 frames and mode archive.
+"""Hardware edit. Run from repo root with local V2 frames and mode archive or clean.
 BGR24, 1600x900 at 30 fps. Optional sample times make a review sheet.
 """
 import sys,json
@@ -10,6 +10,10 @@ from Editorial import (W,H,D,load,rect,center,over,blank,cam,scene,player,screen
 from Across import roku,desk,ink,red,blue
 android=load("build/qc/android-detail.png")[:,:,:3]
 ivory=(220,238,246)
+clean=sys.argv[2]=='clean'
+if clean:
+ blue=(242,231,220)
+ ivory=(241,243,245)
 silver=(187,192,196)
 black=(14,14,15)
 mobile=load('build/qc/iPhone 18 Pro-search-results.png')[:,:,:3]
@@ -21,8 +25,13 @@ def rr(a,x,y,w,h,r,c):
  over(a,b,x,y)
 def dot(a,x,y,r,c):
  cv.circle(a,(x,y),r,c,-1,cv.LINE_AA)
+def caption(txt,sz,c=ink):
+ if not clean:return letter(txt,'Georgia Italic.ttf',sz,c)
+ g=label(txt,44 if sz<70 else 59).copy()
+ g[:,:,:3]=c
+ return g
 def title(a,txt,x,y,sz=48,c=ink):
- center(a,letter(txt,'Georgia Italic.ttf',sz,c),x,y)
+ center(a,caption(txt,sz,c),x,y)
 def macbook(display):
  b=mac.copy()
  h,w=display.shape[:2]
@@ -102,7 +111,7 @@ def pair(u):
   if p>0:
    scale=.86+.14*p
    center(a,size(pic,w*scale),x,y,p)
-   center(a,letter(txt,"Georgia Italic.ttf",51,ink),x,y+418,p)
+   center(a,caption(txt,51),x,y+418,p)
  return a
 def remote(a,x,y,k):
  # Distinct streaming remote silhouettes, drawn at 2x.
@@ -154,7 +163,7 @@ def tv(a,src,k,w=1072,cy=420):
  a[y:y+h,x:x+w]=cv.resize(src,(w,h),interpolation=cv.INTER_AREA)
  remote(a,1440,455,k)
 def tvshot(k,p):
- a=blank([ivory,(193,174,204),blue][k])
+ a=blank([ivory,(235,227,235) if clean else (193,174,204),blue][k])
  im=[android,roku,detail][k].copy()
  if k==2:
   x=int(77+377*(ease(p,.05,.36)+ease(p,.44,.77)))
@@ -183,6 +192,16 @@ def reel(u):
  j=min(4,int(u/.65))
  a=blank([blue,(147,176,221),ivory,(193,174,204),blue][j])
  f=scene(min(40,5+int(u*11)))
+ if clean:
+  a=blank((241,243,245))
+  f=f.copy()
+  # Identical progress overlay on all five screens for an editorial match cut.
+  fade=np.linspace(1,.24,124)[:,None,None]
+  f[-124:]=(f[-124:]*fade).astype(np.uint8)
+  cv.line(f,(42,473),(870,473),(104,104,104),5,cv.LINE_AA)
+  cv.line(f,(42,473),(164,473),(255,255,255),5,cv.LINE_AA)
+  dot(f,164,473,8,(255,255,255))
+  over(f,label('3:23',32),38,421)
  if j==0:
   center(a,size(macbook(fit(f,1600,1000)),877),852,377)
  elif j==1:
@@ -190,7 +209,23 @@ def reel(u):
  else:tv(a,f,j-2,866,405)
  title(a,['Mac','iPhone','Android TV','Roku','Apple TV'][j],800,797,96)
  return a
+def product(t):
+ if t<3.1:return macscene(t)
+ if t<4.54:return pair(t-3.1)
+ if t<5.54:return tvshot(0,0)
+ if t<6.54:return tvshot(1,0)
+ if t<8.1:return tvshot(2,t-6.54)
+ if t<10.1:return playback(t-8.1)
+ if t<13.35:
+  a=reel(t-10.1)
+  u=clock(t,12.94,13.35)
+  if not u:return a
+  return blend(cam(a,758,405,1+.92*u,758+42*u,405+45*u),finish(0),ease(u,.7,1))
+ a=finish(t-13.35)
+ center(a,label('Pick up where you left off.',39),800,683,ease(t,14.17,14.49))
+ return a
 def render(t):
+ if clean:return product(t)
  if t<1.35:return collage(t)
  if t<1.97:
   a=collage(1.33);b=macscene(0)
@@ -220,4 +255,4 @@ if __name__=='__main__':
   pics=[cv.resize(render(float(t)),(354,199),interpolation=cv.INTER_AREA) for t in sys.argv[3:]]
   cv.imwrite(str(D/'device-review.jpg'),np.vstack([np.hstack(pics[i:i+4]) for i in range(0,len(pics),4)]))
  else:
-  for i in range(540):sys.stdout.buffer.write(render(i/30).tobytes())
+  for i in range(465 if clean else 540):sys.stdout.buffer.write(render(i/30).tobytes())
