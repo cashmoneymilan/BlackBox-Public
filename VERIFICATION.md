@@ -2,6 +2,21 @@
 
 The latest checks are listed first. The platform table records the initial preview on 24 December 2026.
 
+## Household profiles and player consistency
+
+Mac 47 was signed for local development and compared to Mac 46. The private gallery was verified separately. Public packages must use the empty public catalogue. Tested the shared profile controls with an isolated SwiftUI render. Ten account tests passed with a closed transport including rejected credentials, relaunch, scoped settings, history, downloads, picture keys, delayed requests and returning to the owner. No real household records were edited. iOS and tvOS simulator targets compiled.
+
+Roku scene tests now exercise The Boondocks S1E2 through credits, manual advance, cancel, autoplay disabled and a full countdown after completion. The package passed validation. Android preview passed 93 debug and 93 release tests, including the same episode timing. Eight lint warnings remain. Neither TV build was deployed.
+
+| Experience | Current differences |
+| --- | --- |
+| Viewer selection | Personal Apple devices restore the active viewer. TVs start with a picker and support a short return window. |
+| Watching together | Roku can write progress to two viewers. Other clients use one active viewer. |
+| Multiview | Mac and Apple TV include match grids. Phone and tablet have mobile playback and downloads. |
+| Search | Android uses a speech provider and microphone permissions. Roku requires dictation support. |
+| Recommendations | Apple personal devices use local taste data. Android TV can sync ratings through the linked service. |
+| Episode controls | Manual intro, manual Up Next and a ten-second post-playback countdown. TV remotes and touch controls use different layouts. |
+
 ## Episode controls after preview 1
 
 - Apple Debug builds passed on macOS and the iOS and tvOS simulator targets. The Mac Release build 46 passed signature, entitlement and designated requirement comparison against the local build 37.

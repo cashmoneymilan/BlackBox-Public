@@ -37,7 +37,10 @@ private final class Fixture: URLProtocol {
             if Self.offline { client?.urlProtocol(self,didFailWithError:URLError(.notConnectedToInternet)); return }
             let owner = String(key.prefix(1))
             switch endpoint {
-            case "getUser": respond(["_id":owner])
+            case "getUser": respond(["_id":owner,"premiumPrefs":["userProfiles":[["name":"Owner","_id":owner],["name":"Second","_id":"C","hasPin":true]]]])
+            case "authenticateProfile":
+                if obj["pin"] as? String == "valid" {respond(["authKey":"C1","user":["_id":"C"]])}
+                else {respond(["authKey":key,"user":["_id":owner]])}
             case "addonCollectionGet": respond(["addons":[]])
             case "datastoreGet":
                 let rows = Self.records[owner] ?? []
@@ -222,6 +225,23 @@ private final class Fixture: URLProtocol {
         let original = try Data(contentsOf:index)
         precondition(original == truncated)
         print("PASS 9 · an unreadable download index is never replaced by an empty library")
+        let household=fresh()
+        try await household.acceptLinkedAccount(token:"A4",email:"household")
+        household.autoplayNext=false; household.showSkipButtons=false
+        let ownerScope=household.scope, ownerPicture=household.pictureAccount
+        let primary=household.profiles[0], second=household.profiles[1]
+        do {try await household.chooseProfile(second,pin:"wrong");fatalError("accepted wrong ticket")} catch {}
+        precondition(household.scope == ownerScope)
+        try await household.chooseProfile(second,pin:"valid")
+        precondition(household.selectedProfile=="C" && household.history.isEmpty && household.pictureAccount != ownerPicture)
+        let restored=fresh()
+        await restored.restoreConnection()
+        precondition(restored.autoplayNext && restored.showSkipButtons)
+        precondition(restored.selectedProfile=="C" && restored.profiles.contains(primary))
+        try await restored.chooseProfile(primary,pin:"")
+        precondition(!restored.autoplayNext && !restored.showSkipButtons)
+        precondition(restored.scope == ownerScope && restored.pictureAccount == ownerPicture)
+        print("PASS 10 · shared sign-in, invalid PIN, profile change, isolated restart and owner return")
 
     }
 }

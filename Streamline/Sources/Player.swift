@@ -112,6 +112,7 @@ final class PlayerController: NSObject, ObservableObject, VLCMediaPlayerDelegate
     @Published var subtitleSelection = "Off"
     @Published var audioTracks: [Track] = [] { didSet { audioTracksChanged(); autoSubtitles() } }
     @Published private(set) var skipSegment: SkipSegment?
+    private var showSkipButtons=true
     private var markersReady = false, usedFallback = false
     private var skipTask: Task<Void,Never>?
     private var skipGeneration = UUID()
@@ -231,6 +232,7 @@ final class PlayerController: NSObject, ObservableObject, VLCMediaPlayerDelegate
         #endif
     }
     func begin(_ request: PlaybackRequest, resume: Double, scope:String = "local", progress: @escaping (Double,Double)->Void) {
+        showSkipButtons = UserDefaults.standard.object(forKey:"blackbox.showSkipButtons."+scope) as? Bool ?? true
         timer?.invalidate(); attempt = 0; ended = false; suspendedInBackground = false; tick = 0; manualSource = false; chosenAttempt = nil
         #if os(iOS)
         nativeRejectedAttempt = nil; backgroundTask?.cancel(); backgroundedAt = nil
@@ -789,8 +791,7 @@ final class PlayerController: NSObject, ObservableObject, VLCMediaPlayerDelegate
         }
         let chapterKinds = Set(chapterSegments.map(\.kind))
         let segments = SkipPolicy.valid(chapterSegments + remoteSegments.filter { !chapterKinds.contains($0.kind) },duration:duration)
-        let enabled = UserDefaults.standard.object(forKey:"blackbox.showSkipButtons") as? Bool ?? true
-        let active = enabled && isSeekable && !ended && status.isEmpty && pendingSeek == nil
+        let active = showSkipButtons && isSeekable && !ended && status.isEmpty && pendingSeek == nil
             ? EpisodePrompts.skip(segments,seconds:seconds,duration:duration,
                 episodic:["series","anime"].contains(request.item?.type ?? ""),
                 ready:markersReady,usedFallback:usedFallback) : nil

@@ -373,63 +373,6 @@ struct Viewer: Codable {
     }
 }
 
-// Profile IDs, never display names, are the local storage boundaries.
-// The household session supplies add-ons, never another viewer's progress.
-struct TVViewer: Identifiable, Equatable {
-    let id: String
-    let name: String
-    let owner: Bool
-    let locked: Bool
-    static let local = TVViewer(id: "Home", name: "My Profile", owner: true, locked: false)
-    var storage: String { self == Self.local ? "Home" : "stremio." + id }
-
-    static func roster(_ user: [String: Any]) throws -> [TVViewer] {
-        guard let ownerID = user["_id"] as? String, !ownerID.isEmpty else {
-            throw AppFailure(message: "Couldn’t verify the account.")
-        }
-        let raw = (user["premiumPrefs"] as? [String: Any])?["userProfiles"]
-        var rows = [[String: Any]]()
-        if let map = raw as? [String: [String: Any]] {
-            rows = map.map { id, data in var row = data; row["_id"] = id; return row }
-        } else if let list = raw as? [[String: Any]] { rows = list }
-        else if raw != nil && !(raw is NSNull) { throw AppFailure(message: "Couldn’t read profiles.") }
-        var viewers = [TVViewer]()
-        var seen = Set<String>()
-        for row in rows {
-            guard let id = row["_id"] as? String, !id.isEmpty, seen.insert(id).inserted else { continue }
-            let owner = id == ownerID
-            let name = (row["name"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            viewers.append(TVViewer(id: id, name: name.isEmpty ? (owner ? "My Profile" : "Profile") : name,
-                                    owner: owner, locked: row["hasPin"] as? Bool == true || row["locked"] as? Bool == true))
-        }
-        if !seen.contains(ownerID) {
-            viewers.append(TVViewer(id: ownerID, name: "My Profile", owner: true, locked: false))
-        }
-        return viewers.sorted { $0.owner == $1.owner ? $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending : $0.owner }
-    }
-}
-
-extension StremioAPI {
-    func viewers(_ key: String) async throws -> [TVViewer] {
-        let response = try await call("getUser", body: ["type":"GetUser", "authKey":key])
-        guard let user = response as? [String: Any] else { throw AppFailure(message:"Couldn’t load profiles.") }
-        return try TVViewer.roster(user)
-    }
-    func openViewer(_ viewer: TVViewer, key: String, pin: String) async throws -> String {
-        if viewer.owner && !viewer.locked { return key }
-        let result = try await call("premiumPrefs/authenticateProfile",
-                                    body:["type":"AuthenticateProfile", "profileId":viewer.id, "authKey":key, "pin":pin])
-        guard let row = result as? [String: Any], let token = row["authKey"] as? String, !token.isEmpty,
-              (row["user"] as? [String: Any])?["_id"] as? String == viewer.id,
-              viewer.owner || token != key else { throw AppFailure(message:"Couldn’t verify this profile.") }
-        return token
-    }
-    func createViewer(_ name: String, key: String) async throws {
-        _ = try await call("premiumPrefs/createProfile", body:["type":"CreateProfile", "authKey":key, "name":name,
-            "cloneAddons":true, "canManageAddons":false, "pin":NSNull(), "avatar":NSNull(), "gravatarHash":NSNull()])
-    }
-}
-
 enum ViewerReturn {
     static func canResume(leftAt: Double, now: Double) -> Bool {
         leftAt > 0 && now >= leftAt && now - leftAt < 15 * 60

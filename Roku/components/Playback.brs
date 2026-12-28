@@ -9,6 +9,7 @@ sub playItem(row as object, choices = invalid as dynamic)
     m.returnNote=""
     m.introDismissed=false
     m.nextCancelled=false
+    m.atEpisodeEnd=false
     m.selected = row
     m.streams = []
     if choices<>invalid then m.streams.append(choices)
@@ -221,7 +222,7 @@ sub acceptChoice()
     if m.player.duration>0 then m.episodeDuration=m.player.duration
     if fresh
         m.player.suppressCaptions=true
-        if m.selected.type="series" and (m.state.skipIntros<>false or (m.nextItem<>invalid and m.state.autoNext<>false))
+        if m.selected.type="series" and (m.state.skipIntros<>false or m.nextItem<>invalid)
             m.intro={looked:false,ready:false,marker:invalid,credits:invalid}
             m.introTick.control="start"
             checkIntro()
@@ -236,6 +237,7 @@ sub acceptChoice()
 end sub
 
 sub stopIntro()
+    m.atEpisodeEnd=false
     m.introTick.control="stop"
     if m.introJob<>invalid then m.introJob.unobserveField("result")
     m.introJob=invalid
@@ -250,7 +252,27 @@ sub stopIntro()
     m.hasSkip=false
 end sub
 
+sub beginEpisodeEnd()
+    if m.atEpisodeEnd=true then return
+    if m.nextItem=invalid or m.nextCancelled=true or m.selected.type<>"series"
+        finishEpisode()
+        return
+    end if
+    m.atEpisodeEnd=true
+    m.checkpoint.control="stop"
+    m.checkAudio.control="stop"
+    m.playerMenu.visible=false
+    m.switcher.visible=false
+    m.promptKind=""
+    m.introTick.control="start"
+    updateEpisodePrompt()
+end sub
+
 sub checkIntro()
+    if m.atEpisodeEnd=true
+        updateEpisodePrompt()
+        return
+    end if
     if m.intro=invalid or m.selected=invalid or m.starting or m.player.duration<=0 then return
     if m.player.state<>"playing" and m.player.state<>"paused" then return
     m.episodeDuration=m.player.duration
@@ -280,7 +302,7 @@ sub introReady(event as object)
     checkIntro()
 end sub
 
-sub finishEpisode()
+sub finishEpisode(playNow=false as boolean)
     savePosition(true)
     m.state.resumeAt.delete(m.selected.id)
     persist()
@@ -288,7 +310,7 @@ sub finishEpisode()
     if m.nextCancelled=true then m.nextUp=invalid
     leaveVideo()
     if m.nextUp<>invalid
-        if m.state.autoNext=false
+        if m.state.autoNext=false and not playNow
             prompt("next")
         else
             choose(m.nextUp)
@@ -495,7 +517,7 @@ sub videoState(event as object)
     else if status = "finished" and m.starting
         failedChoice("Ended during startup")
     else if status = "finished"
-        finishEpisode()
+        beginEpisodeEnd()
     end if
 end sub
 

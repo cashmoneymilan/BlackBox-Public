@@ -711,5 +711,5 @@ struct BBIcon:View {
     }
 }
 extension MacPage {
-    var drawnIcon:BBIcon.Kind {switch self {case .home:return .home;case .forYou:return .forYou;case .live:return .live;case .library:return .library;case .downloads:return .downloads;case .search:return .search}}
+    var drawnIcon:BBIcon.Kind {switch self {case .home:return .home;case .live:return .live;case .library:return .library;case .downloads:return .downloads;case .search:return .search}}
 }

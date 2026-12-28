@@ -3,9 +3,9 @@ import AppKit
 import UniformTypeIdentifiers
 
 enum MacPage:String,CaseIterable,Identifiable {
-    case home="Home",forYou="For You",live="Live",library="Library",downloads="Downloads",search="Search"
+    case home="Home",live="Live",library="Library",downloads="Downloads",search="Search"
     var id:String {rawValue}
-    var icon:String {switch self {case .home:return "house";case .forYou:return "person.fill";case .live:return "sportscourt";case .library:return "rectangle.stack";case .downloads:return "arrow.down.circle";case .search:return "magnifyingglass"}}
+    var icon:String {switch self {case .home:return "house";case .live:return "sportscourt";case .library:return "rectangle.stack";case .downloads:return "arrow.down.circle";case .search:return "magnifyingglass"}}
 
 }
 // Native navigation remains above a single full-window browsing canvas.
@@ -32,11 +32,10 @@ struct MacShelfViewport:ViewModifier {
 struct MacRoot:View {
     @EnvironmentObject var library:MediaLibrary
     @ObservedObject private var playback=DesktopPlayback.shared
-    @ObservedObject private var chatGPT=ChatGPTConnection.shared
     @ObservedObject private var navigation=DesktopNavigation.shared
     @ObservedObject private var downloads=DownloadStore.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var page:MacPage? = ["search":.search,"search-results":.search,"library":.library,"downloads":.downloads,"foryou":.forYou,"live":.live,"live-player":.live][MacScreenRoute.screen] ?? .home
+    @State private var page:MacPage? = ["search":.search,"search-results":.search,"library":.library,"downloads":.downloads,"live":.live,"live-player":.live][MacScreenRoute.screen] ?? .home
     @State private var sidebarVisible=MacScreenRoute.screen != "sidebar-hidden"
     private var sidebarInset:CGFloat {MacRetroSidebar.inset(expanded:sidebarVisible)}
     @ObservedObject private var embed=LiveEmbed.shared
@@ -48,10 +47,7 @@ struct MacRoot:View {
         })
     }
     @ObservedObject private var homeTaste = TasteStore.shared
-    private var accountName:String {
-        let email=library.accountEmail.isEmpty ? (chatGPT.connected ? chatGPT.email : "") : library.accountEmail
-        return email.isEmpty ? "Account" : email.components(separatedBy:"@").first ?? "Account"
-    }
+    private var accountName:String {library.profileName}
     var body:some View {
         ZStack {
             Theme.background.ignoresSafeArea()
@@ -59,10 +55,9 @@ struct MacRoot:View {
                 Group {
                     if MacScreenRoute.screen.hasPrefix("detail"),let show=library.history.first(where:{$0.item.name=="Archer"})?.item ?? library.history.first?.item {MacDetail(item:show)}
                     else if MacScreenRoute.screen=="category" {MacCategoryPage(category:MacCategory.all[4])}
-                    else if MacScreenRoute.screen=="icons" {VStack(spacing:40) {ForEach([false,true],id:\.self) {on in HStack(spacing:40) {ForEach([BBIcon.Kind.search,.home,.forYou,.live,.library,.downloads,.sidebar],id:\.self) {BBIcon(kind:$0,selected:on,size:80)}}}}.frame(maxWidth:.infinity,maxHeight:.infinity).background(Theme.background)}
+                    else if MacScreenRoute.screen=="icons" {VStack(spacing:40) {ForEach([false,true],id:\.self) {on in HStack(spacing:40) {ForEach([BBIcon.Kind.search,.home,.live,.library,.downloads,.sidebar],id:\.self) {BBIcon(kind:$0,selected:on,size:80)}}}}.frame(maxWidth:.infinity,maxHeight:.infinity).background(Theme.background)}
                     else {switch page ?? .home {
                     case .home:MacHome()
-                    case .forYou:MacForYou()
                     case .live:MacLive()
                     case .library:MacLibrary(initialTab:"Watchlist")
                     case .downloads:MacLibrary(initialTab:"Downloads")
@@ -81,7 +76,7 @@ struct MacRoot:View {
                     }
                 }
 
-            MacRetroSidebar(expanded:sidebarVisible,selection:sidebarSelection,accountName:accountName,pictureAccount:library.accountEmail,watchlistCount:library.bookmarks.count,
+            MacRetroSidebar(expanded:sidebarVisible,selection:sidebarSelection,accountName:accountName,pictureAccount:library.pictureAccount,watchlistCount:library.bookmarks.count,
                             openSettings:{navigation.settingsPresented=true},toggle:{toggleSidebar()})
             .frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.topLeading).ignoresSafeArea()
             .allowsHitTesting(browsing).accessibilityHidden(!browsing).opacity(browsing ? 1 : 0)
@@ -96,7 +91,7 @@ struct MacRoot:View {
         .background(WindowCapture(window:.constant(nil)))
         .background(MacTrafficLights(inset:browsing))
         .task {
-            if ["settings","chatgpt"].contains(MacScreenRoute.screen) {navigation.settingsPresented=true}
+            if MacScreenRoute.screen=="settings" {navigation.settingsPresented=true}
             if !ProcessInfo.processInfo.arguments.contains("--sports-layout-demo") {await library.restoreConnection()}
             DownloadStore.shared.connectQueue(library)
             library.removeDemoHistory()
@@ -150,20 +145,24 @@ struct MacRetroSidebar:View {
             Button(action:toggle) {BBIcon(kind:.sidebar,size:18).frame(width:28,height:24).contentShape(Rectangle())}
                 .buttonStyle(.plain).help(expanded ? "Collapse sidebar (⌃⌘S)" : "Expand sidebar (⌃⌘S)").accessibilityLabel(expanded ? "Collapse sidebar" : "Expand sidebar")
                 .frame(maxWidth:.infinity,alignment:expanded ? .trailing : .center).frame(height:24).padding(.top,8).padding(.bottom,16)
-            ForEach(Array([MacPage.search,.home,.forYou,.live].enumerated()),id:\.element) {index,page in row(page,shortcut:index+1)}
+            ForEach(Array([MacPage.search,.home,.live].enumerated()),id:\.element) {index,page in row(page,shortcut:index+1)}
             Group {
                 if expanded {Text("Library").font(.system(size:11,weight:.semibold)).foregroundStyle(.white.opacity(0.38)).padding(.leading,10).padding(.top,20).padding(.bottom,6).transition(.opacity)}
                 else {Rectangle().fill(BB.hairline).frame(width:24,height:1).padding(.vertical,14).transition(.opacity)}
             }
-            row(.library,shortcut:5,count:watchlistCount)
+            row(.library,shortcut:4,count:watchlistCount)
             Spacer(minLength:12)
             Button(action:openSettings) {
                 HStack(spacing:8) {
                     Text(String(accountName.prefix(1)).uppercased()).font(.system(size:12,weight:.semibold))
                         .frame(width:26,height:26).background(Theme.surface2,in:Circle()).overlay { ProfilePortrait(pictureAccount,size:26) }.overlay(Circle().strokeBorder(.white.opacity(0.12),lineWidth:0.5))
-                    if expanded {Text(accountName).font(.system(size:13,weight:.semibold)).lineLimit(1).truncationMode(.tail).transition(.opacity);Spacer(minLength:0)}
+                    if expanded {
+                        Text(accountName).font(.system(size:13,weight:.semibold)).lineLimit(1).truncationMode(.tail).transition(.opacity)
+                        Spacer(minLength:0)
+                        Image(systemName:"person.2").foregroundStyle(BB.faint)
+                    }
                 }.padding(6).contentShape(Rectangle())
-            }.buttonStyle(.plain).help("Account and settings").accessibilityLabel("Account and settings: "+accountName)
+            }.buttonStyle(.plain).help("Profiles and settings").accessibilityLabel("Profiles and settings: "+accountName)
         }
         .padding(.horizontal,expanded ? 10 : 8).padding(.bottom,10)
         .frame(width:expanded ? Self.width : Self.railWidth).frame(maxHeight:.infinity)
@@ -529,95 +528,6 @@ struct MacLeagueCard:View {
         .overlay(RoundedRectangle(cornerRadius:18).strokeBorder(selected ? Theme.accent.opacity(0.6) : .white.opacity(0.06),lineWidth:selected ? 1 : 0.5))
         .contentShape(RoundedRectangle(cornerRadius:18)).accessibilityElement(children:.ignore).accessibilityLabel(league.rawValue)
     }
-}
-struct MacForYou:View {
-    @EnvironmentObject var library:MediaLibrary
-    @StateObject private var store=ForYouStore()
-    @ObservedObject private var chatGPT=ChatGPTConnection.shared
-    @State private var message=""
-    @State private var conversationOpen=false
-    @FocusState private var editing:Bool
-    private var picks:[MediaItem] {store.session.picks}
-    var body:some View {
-        ZStack(alignment:.bottom) {
-            ScrollView {
-                VStack(alignment:.leading,spacing:24) {
-                    MacPageTitle(title:"For You",trailing:AnyView(BBMoreButton(help:"For You options") {
-                        var items:[BBMenuItem]=[.button("Fresh Picks",icon:"sparkles") {store.refresh(library,fresh:true)},.button("New Conversation",icon:"square.and.pencil") {store.refresh(library,newConversation:true,fresh:true)}]
-                        if !store.session.turns.isEmpty {items += [.divider,.button(conversationOpen ? "Hide Conversation" : "Show Conversation",icon:"text.bubble") {conversationOpen.toggle()}]}
-                        return items
-                    }))
-                    if conversationOpen && !store.session.turns.isEmpty {
-                        VStack(alignment:.trailing,spacing:8) {ForEach(store.session.turns) {turn in Text(turn.text).font(.system(size:14)).padding(.horizontal,14).padding(.vertical,9).background(Theme.accent,in:RoundedRectangle(cornerRadius:16)).frame(maxWidth:.infinity,alignment:.trailing)}}
-                    }
-                    if let reply=store.session.assistantReply,store.session.notice==nil {Text(reply).font(.system(size:14)).foregroundStyle(.white.opacity(0.7))}
-                    if let error=store.error {HStack {Text(error).foregroundStyle(.secondary);Button("Try Again") {store.refresh(library)}.buttonStyle(MacGlassButton())}}
-                    if let notice=store.session.notice,!store.loading {VStack(alignment:.leading,spacing:10) {Text("Let’s adjust the request").font(.headline);Text(notice).foregroundStyle(.secondary);Button("Edit Request") {message=store.session.turns.last?.text ?? "";editing=true}.buttonStyle(MacGlassButton())}.padding(18).frame(maxWidth:.infinity,alignment:.leading).background(Theme.surface,in:RoundedRectangle(cornerRadius:18))}
-                    if let primary=picks.first {
-                        HStack(alignment:.top,spacing:18) {
-                            primaryCard(primary).frame(maxWidth:.infinity)
-                            VStack(spacing:12) {ForEach(Array(picks.dropFirst().prefix(3))) {alternative($0)}}.frame(width:420)
-                        }.opacity(store.loading ? 0.5 : 1)
-                        // At least a full row: the request's extra picks, then Home's personal picks (Oct 25: it showed 1–4 and blank space).
-                        let shown=Set(picks.prefix(4).map(\.id))
-                        let more=HomeFeedPolicy.items(Array(picks.dropFirst(4))+(HomeFeedStore.shared.feed.shelves.first {$0.id=="personal"}?.items ?? []).filter {!shown.contains($0.id)},limit:16)
-                        if !more.isEmpty {MacShelf(title:"More Picks for You",items:more)}
-                    } else if store.loading {ProgressView("Finding your picks…").frame(maxWidth:.infinity).padding(.top,60)}
-                    else {BBEmpty(icon:"sparkles",title:"Find something worth watching",text:"Tell BlackBox what you’re in the mood for. Your ratings and viewing history shape your picks.").padding(.top,40)}
-                }.padding(.horizontal,28).padding(.bottom,110)
-            }
-            composer
-        }.background(Theme.background)
-        .task {store.startIfNeeded(library)}.onChange(of:editing) {_,value in if !value {store.startIfNeeded(library)}}
-    }
-    private func primaryCard(_ item:MediaItem)->some View {
-        ZStack(alignment:.bottomLeading) {
-            Artwork(item:item,wide:true,title:"")
-            LinearGradient(stops:[.init(color:.clear,location:0.3),.init(color:.black.opacity(0.9),location:1)],startPoint:.top,endPoint:.bottom)
-            VStack(alignment:.leading,spacing:6) {
-                Text(store.loading ? "FINDING NEW PICKS…" : "TONIGHT’S PICK").font(.system(size:11,weight:.semibold)).foregroundStyle(.white.opacity(0.7))
-                Text(item.name).font(.system(size:30,weight:.bold)).lineLimit(2)
-                Text(store.session.reasons[item.id] ?? "Picked around your taste").font(.system(size:13)).foregroundStyle(.white.opacity(0.78)).lineLimit(3).frame(maxWidth:560,alignment:.leading)
-                HStack(spacing:10) {
-                    NavigationLink {MacDetail(item:item)} label: {Label("View",systemImage:"play.fill")}.buttonStyle(MacPrimaryButton())
-                    feedbackMenu(item)
-                }.padding(.top,8)
-            }.padding(24)
-        }.frame(height:380).clipShape(RoundedRectangle(cornerRadius:20))
-    }
-    private func alternative(_ item:MediaItem)->some View {
-        HStack(spacing:14) {
-            NavigationLink {MacDetail(item:item)} label: {
-                HStack(spacing:14) {
-                    Artwork(item:item).frame(width:68,height:102).clipShape(RoundedRectangle(cornerRadius:8))
-                    VStack(alignment:.leading,spacing:4) {
-                        Text(item.name).font(.system(size:14,weight:.semibold)).lineLimit(1)
-                        Text(store.session.reasons[item.id] ?? ([item.releaseInfo]+(item.genres ?? []).prefix(2).map {Optional($0)}).compactMap {$0}.joined(separator:" · ")).font(.system(size:12)).foregroundStyle(.white.opacity(0.6)).lineLimit(3)
-                    }
-                    Spacer(minLength:0)
-                }.contentShape(Rectangle())
-            }.buttonStyle(.plain)
-            feedbackMenu(item)
-        }.padding(12).frame(height:126).background(Theme.surface,in:RoundedRectangle(cornerRadius:18)).overlay(RoundedRectangle(cornerRadius:18).strokeBorder(.white.opacity(0.06),lineWidth:0.5))
-    }
-    private func feedbackMenu(_ item:MediaItem)->some View {
-        BBMoreButton(help:"Feedback for \(item.name)",width:288) {
-            let saved=library.bookmarks.contains(where:{$0.id==item.id})
-            return MacTitleMenu.items(item,taste:TasteStore.shared,set:{store.feedback($0,item:item,library:library)},extra:[.button(saved ? "Remove from Watchlist" : "Add to Watchlist",icon:saved ? "minus.circle" : "plus.circle") {library.toggleBookmark(item)}])
-        }
-    }
-    private var composer:some View {
-        HStack(spacing:12) {
-            TextField("Ask for something… “short anime like Haikyuu”",text:$message,axis:.vertical).font(.system(size:15)).textFieldStyle(.plain).lineLimit(1...4).focused($editing).onSubmit(send)
-            Button(action:send) {Image(systemName:"arrow.up").font(.system(size:16,weight:.semibold)).foregroundStyle(.white).frame(width:36,height:36).background(Theme.accent,in:Circle())}
-                .buttonStyle(.plain).disabled(message.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty).accessibilityLabel("Send")
-        }.padding(.leading,20).padding(.trailing,8).padding(.vertical,8)
-        .background(Theme.surface2.opacity(0.92),in:RoundedRectangle(cornerRadius:26))
-        .overlay(RoundedRectangle(cornerRadius:26).strokeBorder(editing ? Theme.accent.opacity(0.6) : .white.opacity(0.12),lineWidth:editing ? 1 : 0.5))
-        .shadow(color:.black.opacity(0.4),radius:16,y:8)
-        .frame(maxWidth:900).padding(.horizontal,28).padding(.bottom,20)
-    }
-    private func send() {let text=message.trimmingCharacters(in:.whitespacesAndNewlines);guard !text.isEmpty else {return};message="";editing=false;store.refresh(library,prompt:text)}
 }
 struct MacPageTitle:View {
     let title:String
@@ -1372,45 +1282,43 @@ struct MacChannels:View {
         if failures>0 {error="Some sources are unavailable. You can refresh to try again."}
     }
 }
-// Settings: one centred column of grouped rows (Relay's settings layout), with ChatGPT as a
-// sub-page in the same column and a single back control.
 struct MacSettings:View {
     @State private var choosingPicture=false
     var close:()->Void
     @EnvironmentObject var library:MediaLibrary
-    @ObservedObject private var chatGPT=ChatGPTConnection.shared
     @State private var link=""
     @State private var message=""
     @State private var signingIn=false
-    @State private var showingChatGPT=MacScreenRoute.screen=="chatgpt"
     @State private var loginTask:Task<Void,Never>?
-    @AppStorage("blackbox.showSkipButtons") private var showSkipButtons = true
     @AppStorage("blackbox.preferEfficientStreams") private var preferEfficient = true
-    @AppStorage("streamline.autoplayNext") private var autoplay=true
     @AppStorage("blackbox.offline.limitGB") private var limit=50
     var body:some View {
         ScrollView {
             VStack(alignment:.leading,spacing:26) {
                 HStack(spacing:10) {
-                    Button {if showingChatGPT {withAnimation(.easeOut(duration:0.18)) {showingChatGPT=false}} else {close()}} label: {
+                    Button {close()} label: {
                         Image(systemName:"chevron.left").font(.system(size:13,weight:.semibold)).frame(width:30,height:30).background(.white.opacity(0.08),in:Circle())
-                    }.buttonStyle(.plain).help(showingChatGPT ? "Back to Settings" : "Back to browsing").accessibilityLabel(showingChatGPT ? "Back to Settings" : "Back to browsing").keyboardShortcut("[",modifiers:.command)
-                    Text(showingChatGPT ? "ChatGPT" : "Settings").font(.system(size:28,weight:.bold)).accessibilityAddTraits(.isHeader)
+                    }.buttonStyle(.plain).help("Back to browsing").accessibilityLabel("Back to browsing").keyboardShortcut("[",modifiers:.command)
+                    Text("Settings").font(.system(size:28,weight:.bold)).accessibilityAddTraits(.isHeader)
                     Spacer()
                 }
-                if showingChatGPT {MacChatGPTSettings()} else {groups}
+                groups
             }.frame(maxWidth:640).padding(.horizontal,28).padding(.top,26).padding(.bottom,48).frame(maxWidth:.infinity)
         }.scrollIndicators(.never).background(Theme.background).environment(\.colorScheme,.dark)
         .sheet(isPresented:$choosingPicture) {
-            PictureGallery(viewer:library.accountEmail,history:library.history)
+            PictureGallery(viewer:library.pictureAccount,history:library.history)
         }
         .onDisappear {loginTask?.cancel();signingIn=false}
     }
     @ViewBuilder private var groups:some View {
+        if !library.accountEmail.isEmpty {
+            BBGroup(title:"Profiles") { HouseholdProfiles() }
+                .onChange(of:library.scope) { _,_ in close() }
+        }
         BBGroup(title:"Account",footer:[message,library.syncMessage].filter {!$0.isEmpty}.joined(separator:" ").nilIfEmpty) {
             if ProfilePictures.shared.available {
                 BBRow(title:"Profile picture",detail:"",icon:"person.crop.circle") {
-                    ProfilePortrait(library.accountEmail,size:36)
+                    ProfilePortrait(library.pictureAccount,size:36)
                     Button("Change Picture") {choosingPicture=true}.buttonStyle(BBSoftButton())
                 }
             }
@@ -1426,14 +1334,9 @@ struct MacSettings:View {
                 BBRowButton(title:"Sign Out",icon:"rectangle.portrait.and.arrow.right",destructive:true) {library.signOut()}
             }
         }
-        BBGroup(title:"For You") {
-            BBRowButton(title:"ChatGPT",detail:chatGPT.connected ? (chatGPT.enabled ? "On · " : "Off · ")+(chatGPT.models.first {$0.slug==chatGPT.model}?.displayName ?? "Connected") : "Not connected",icon:"sparkles",chevron:true) {
-                withAnimation(.easeOut(duration:0.18)) {showingChatGPT=true}
-            }
-        }
         BBGroup(title:"Playback",footer:"Subtitles start off. Space pauses, ← and → skip 15 seconds, F toggles full screen.") {
-            BBRow(title:"Play the next episode automatically") {BBSwitch(isOn:$autoplay)}
-            BBRow(title:"Show skip buttons") {BBSwitch(isOn:$showSkipButtons)}
+            BBRow(title:"Play the next episode automatically") {BBSwitch(isOn:$library.autoplayNext)}
+            BBRow(title:"Show skip buttons") {BBSwitch(isOn:$library.showSkipButtons)}
             BBRow(title:"Prefer energy-efficient streams",detail:"Picks streams your Mac decodes in hardware, usually 1080p over heavy 4K files.") {BBSwitch(isOn:$preferEfficient)}
         }
         BBGroup(title:"Downloads") {
@@ -1467,59 +1370,6 @@ struct MacSettings:View {
 }
 private extension String {var nilIfEmpty:String? {isEmpty ? nil : self}}
 
-/// ChatGPT for For You, drawn inside Settings' column.
-struct MacChatGPTSettings:View {
-    @ObservedObject private var connection=ChatGPTConnection.shared
-    var body:some View {
-        VStack(alignment:.leading,spacing:24) {
-            Text("Tell For You what you’re in the mood for. ChatGPT helps turn it into something to watch, using your ChatGPT plan and its limits.")
-                .font(.system(size:14)).foregroundStyle(.white.opacity(0.6)).fixedSize(horizontal:false,vertical:true)
-            if connection.connected {
-                BBGroup(footer:connection.working || connection.failure != nil ? nil : connection.status) {
-                    BBRow(title:connection.email,detail:"ChatGPT connected",icon:"checkmark.seal") {
-                        BBMoreButton(help:"ChatGPT account",size:28,width:200) {[.button("Sign In Again",icon:"arrow.clockwise") {connection.signIn()},.button("Disconnect",icon:"xmark.circle",destructive:true) {Task {await connection.disconnect()}}]}
-                    }
-                    BBRow(title:"Use ChatGPT in For You") {BBSwitch(isOn:$connection.enabled)}
-                    if !connection.models.isEmpty {
-                        BBRow(title:"Model",detail:"Bigger models think longer before answering.") {BBChoiceButton(options:connection.models.map {($0.slug,$0.displayName)},selection:$connection.model,width:220)}
-                    }
-                }
-            } else {
-                Button {connection.signIn()} label: {
-                    Text(connection.working ? "Waiting for sign-in…" : "Continue with ChatGPT").font(.system(size:14,weight:.semibold)).foregroundStyle(.black)
-                        .frame(maxWidth:.infinity).frame(height:42).background(.white,in:RoundedRectangle(cornerRadius:12,style:.continuous))
-                }.buttonStyle(.plain).disabled(connection.working).accessibilityIdentifier("chatgpt.signin")
-            }
-            if connection.working {
-                HStack(spacing:10) {ProgressView().controlSize(.small);Text(connection.status).font(.system(size:13)).foregroundStyle(.white.opacity(0.7));Spacer();Button("Cancel") {connection.cancelSignIn()}.buttonStyle(BBSoftButton())}
-                    .padding(.horizontal,16).padding(.vertical,10).background(Theme.surface,in:RoundedRectangle(cornerRadius:14))
-            } else if let failure=connection.failure {
-                HStack(spacing:10) {
-                    Image(systemName:"exclamationmark.circle.fill").foregroundStyle(.orange)
-                    Text(connection.status).font(.system(size:13)).fixedSize(horizontal:false,vertical:true)
-                    Spacer()
-                    if failure.kind != .consent {Button("Check Again") {Task {await connection.refreshModels()}}.buttonStyle(BBSoftButton())}
-                }.padding(.horizontal,16).padding(.vertical,10).background(.orange.opacity(0.1),in:RoundedRectangle(cornerRadius:14))
-            }
-            BBGroup {
-                BBRowButton(title:"Manage ChatGPT usage",detail:"Opens ChatGPT’s settings. No separate API billing.",icon:"arrow.up.right.square",chevron:true) {NSWorkspace.shared.open(URL(string:"https://chatgpt.com/settings/usage")!)}
-                if connection.connected {BBRowButton(title:"Check connection",icon:"antenna.radiowaves.left.and.right") {Task {await connection.refreshModels()}}}
-            }
-            BBDisclosure(title:"What’s shared with ChatGPT") {
-                Text("When it’s on, your For You messages, the recent conversation and titles you’ve rated go to OpenAI. Streaming credentials never do. BlackBox can’t read your ChatGPT history, and local recommendations keep working without it.")
-                    .font(.system(size:12)).foregroundStyle(BB.faint).fixedSize(horizontal:false,vertical:true).padding(.leading,16)
-            }
-        }
-        .task {await connection.restore();if connection.connected {await connection.refreshModels()}}
-        .onChange(of:connection.browser?.id) {_,id in
-            if id != nil,let url=connection.browser?.url {NSWorkspace.shared.open(url)}
-        }
-        .onChange(of:connection.working) {wasWorking,isWorking in
-            if wasWorking && !isWorking {NSApp.activate(ignoringOtherApps:true)}
-        }
-        .alert("You’re using your ChatGPT plan",isPresented:$connection.welcome) {Button("Got it",role:.cancel) {}} message: {Text("Eligible For You requests use your ChatGPT plan. Manage app usage and access in ChatGPT Settings.")}
-    }
-}
 extension MediaLibrary {
     // Mac resume shelves keep a finished series as an Up Next card.
     var upNext:[WatchEntry] {continueWatching}

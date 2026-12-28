@@ -12,7 +12,7 @@ enum ScreenshotRoute {
         ""
         #endif
     }
-    static var tab: Int { ["foryou":1,"live":2,"live-player":2,"live-controls":2,"library":3,"downloads":3,"search":4,"search-results":4][screen] ?? 0 }
+    static var tab: Int { ["live":2,"live-player":2,"live-controls":2,"library":3,"downloads":3,"search":4,"search-results":4][screen] ?? 0 }
 }
 // Real horizontal safe-area insets (the Duo's side status/tab column), read once around the TabView by `.sideColumn()`.
 private struct SideInsetsKey: EnvironmentKey {static let defaultValue = EdgeInsets()}
@@ -77,14 +77,12 @@ struct RootView: View {
     @State private var detailDemo = ScreenshotRoute.screen == "detail"
     @Environment(\.scenePhase) var scenePhase
     @State private var demo: PlaybackRequest?
-    @State private var chatGPTDemo=false
     @State private var seasonDemo=false
     @ObservedObject private var homeTaste = TasteStore.shared
     @ObservedObject private var liveEmbed = LiveEmbed.shared
     var body: some View {
         TabView(selection:$tab) {
             DiscoverView().tabItem {Label("Home",systemImage:"house.fill")}.tag(0)
-            ForYouView().tabItem {Label("For You",systemImage:"person.fill")}.tag(1)
             LiveView().tabItem {Label("Live",systemImage:"sportscourt")}.tag(2)
             LibraryView().tabItem {Label("Library",systemImage:"square.stack.fill")}.tag(3)
             SearchView().tabItem {Label("Search",systemImage:"magnifyingglass")}.tag(4)
@@ -104,7 +102,6 @@ struct RootView: View {
             NavigationStack { DetailView(item:SeasonDownloadPolicy.fixture) }
             #endif
         }
-        .sheet(isPresented:$chatGPTDemo) {NavigationStack {ChatGPTSettingsView()}}
         .fullScreenCover(item: $demo) { PlayerScreen(request: $0) }
         .fullScreenCover(isPresented:Binding(get:{!liveEmbed.tiles.isEmpty},set:{ if !$0 { liveEmbed.close() } })) { LivePlayerScreen() }
         .task {
@@ -113,7 +110,6 @@ struct RootView: View {
             #if DEBUG
             if ProcessInfo.processInfo.arguments.contains("--season-download-demo") {seasonDemo=true}
             if ["live-player","live-controls"].contains(ScreenshotRoute.screen) { EmbedWebView.testMuted = true; await LiveStore.shared.load(); if let match = LiveStore.shared.live.first { LiveEmbed.shared.open(match) } }
-            if ProcessInfo.processInfo.arguments.contains("--chatgpt-settings-demo") {chatGPTDemo=true}
             DownloadStore.shared.seedLayoutDownloads()
             if (ProcessInfo.processInfo.arguments.contains("--playback-demo") || ProcessInfo.processInfo.arguments.contains("--controls-demo") || ProcessInfo.processInfo.arguments.contains("--subtitle-layout-demo") || ProcessInfo.processInfo.arguments.contains("--skip-demo") || ProcessInfo.processInfo.arguments.contains("--skip-auto-demo")), let url = Bundle.main.url(forResource: "Demo", withExtension: "mkv") {
                 demo = PlaybackRequest(title: "Playback test", videoID: "test", streams: [], localURL: url)
@@ -189,7 +185,7 @@ struct ProfileButton: View {
     @EnvironmentObject var library: MediaLibrary
     @State private var settings = ["settings","pictures"].contains(ScreenshotRoute.screen)
     var body: some View {
-        Button { settings = true } label: { Image(systemName:"person.crop.circle.fill").font(.system(size:36)).symbolRenderingMode(.hierarchical).foregroundStyle(.white).frame(width:44,height:44).background(.ultraThinMaterial,in:Circle()).overlay { ProfilePortrait(library.accountEmail,size:44) } }.buttonStyle(.plain).accessibilityLabel("Account and settings")
+        Button { settings = true } label: { Image(systemName:"person.crop.circle.fill").font(.system(size:36)).symbolRenderingMode(.hierarchical).foregroundStyle(.white).frame(width:44,height:44).background(.ultraThinMaterial,in:Circle()).overlay { ProfilePortrait(library.pictureAccount,size:44) } }.buttonStyle(.plain).accessibilityLabel("Account and settings")
             .sheet(isPresented:$settings) { SettingsView() }
     }
 }
@@ -772,23 +768,24 @@ struct SettingsView: View {
     @State private var password = ""
     @State private var saving = false
     @State private var message: String?
-    @AppStorage("blackbox.showSkipButtons") private var showSkipButtons = true
-    @AppStorage("streamline.autoplayNext") private var autoplay = true
     @State private var browserURL: URL?
     @State private var loginTask: Task<Void,Never>?
     var body: some View {
         NavigationStack {
             Form {
+                if !library.accountEmail.isEmpty {
+                    Section("Profiles") { HouseholdProfiles() }
+                }
                 if ProfilePictures.shared.available {
                     Section {
                         Button { choosingPicture = true } label: {
                             HStack {
                                 Image(systemName:"person.crop.circle.fill").font(.largeTitle)
-                                    .frame(width:44,height:44).overlay { ProfilePortrait(library.accountEmail,size:44) }
+                                    .frame(width:44,height:44).overlay { ProfilePortrait(library.pictureAccount,size:44) }
                                 Text("Change Picture")
                             }
                         }.sheet(isPresented:$choosingPicture) {
-                            PictureGallery(viewer:library.accountEmail,history:library.history)
+                            PictureGallery(viewer:library.pictureAccount,history:library.history)
                                 .presentationDetents([.height(560),.large])
                                 .presentationBackground(Theme.surface)
                         }
@@ -808,16 +805,15 @@ struct SettingsView: View {
                             Button("Sign in") { Task { await signIn() } }.disabled(saving || email.isEmpty || password.isEmpty)
                         }
                     } else {
-                        HStack(spacing:14) { Image(systemName:"person.crop.circle.fill").font(.largeTitle).foregroundStyle(Theme.accent); VStack(alignment:.leading,spacing:4) { Text("Your account").font(.headline); Text(library.accountEmail).font(.subheadline).foregroundStyle(.secondary) } }.padding(.vertical,8)
+                        HStack(spacing:14) { Image(systemName:"person.crop.circle.fill").font(.largeTitle).foregroundStyle(Theme.accent); VStack(alignment:.leading,spacing:4) { Text(library.profileName).font(.headline); Text(library.accountEmail).font(.subheadline).foregroundStyle(.secondary) } }.padding(.vertical,8)
                         Button(library.syncing ? "Syncing…" : "Sync watchlist & progress",systemImage:"arrow.triangle.2.circlepath") { Task { await library.refreshAccount() } }.disabled(library.syncing)
                         if !library.syncMessage.isEmpty { Text(library.syncMessage).font(.caption).foregroundStyle(.secondary) }
                         Button("Sign out",role:.destructive) { library.signOut() }
                     }
                     if let message { Text(message).font(.caption).foregroundStyle(.secondary) }
                 }
-                Section { NavigationLink {ChatGPTSettingsView()} label: {Label("ChatGPT",systemImage:"bubble.left.and.bubble.right")} }
                 Section("Playback") {
-                    Toggle("Automatically play next episode",isOn:$autoplay);Toggle("Show skip buttons",isOn:$showSkipButtons)
+                    Toggle("Automatically play next episode",isOn:$library.autoplayNext);Toggle("Show skip buttons",isOn:$library.showSkipButtons)
                     Label("Subtitles start off",systemImage:"captions.bubble")
                     Label("Landscape viewing",systemImage:"iphone.gen3.radiowaves.left.and.right")
                     Label("Skip back / forward 15 seconds",systemImage:"goforward.15")
@@ -847,7 +843,7 @@ struct SettingsView: View {
                 }
                 NavigationLink("About BlackBox") {
                     Form {
-                        Section { Text("BlackBox · \(Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "1.3")").font(.headline); Text("Recommendations combine your local feedback and meaningful viewing progress with Apple Natural Language embeddings and a small public MovieLens item-similarity table. On supported devices, Apple Foundation Models interprets viewing requests on-device; other devices use a rule-based interpreter. An optional ChatGPT connection uses your eligible plan for For You messages; local recommendations do not require it. MovieLens covers movies through 2018; TV and anime use catalog metadata.").font(.caption).foregroundStyle(.secondary) }
+                        Section { Text("BlackBox · \(Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "1.3")").font(.headline); Text("Recommendations combine your local feedback and meaningful viewing progress with Apple Natural Language embeddings and a small public MovieLens item-similarity table. MovieLens covers movies through 2018; TV and anime use catalog metadata.").font(.caption).foregroundStyle(.secondary) }
                         Section("Credits") {
                             Text("Metadata: Cinemeta and your addons. Player: VideoLAN MobileVLCKit 3.7.4, LGPL 2.1.").font(.caption)
                             Link("VideoLAN source & license",destination:URL(string:"https://code.videolan.org/videolan/VLCKit")!)

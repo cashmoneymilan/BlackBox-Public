@@ -80,7 +80,9 @@ end sub
 sub updateEpisodePrompt()
     if m.playerMenu.visible or m.switcher.visible then return
     kind=""
-    if m.nextItem<>invalid and m.state.autoNext<>false and m.nextCancelled<>true and m.intro.ready
+    if m.atEpisodeEnd=true
+        kind="next"
+    else if m.nextItem<>invalid and m.nextCancelled<>true
         if m.player.position>=creditsAt(m.player.duration,m.intro.credits) then kind="next"
     end if
     if kind="next"
@@ -88,15 +90,16 @@ sub updateEpisodePrompt()
         if m.promptKind<>"next"
             clearGroup(m.episodePrompt)
             drawNextCard()
-        else if m.episodePrompt.visible and m.player.state="playing"
+        else if m.episodePrompt.visible and m.atEpisodeEnd=true and m.state.autoNext<>false
             m.ticksLeft--
         end if
         if m.ticksLeft<=0
             finishEpisode()
             return
         end if
-        label="Paused"
-        if m.player.state="playing" then label="Playing in "+int((m.ticksLeft+1)/2).toStr()
+        label="Up Next"
+        if m.player.state="paused" then label="Paused"
+        if m.atEpisodeEnd=true and m.state.autoNext<>false then label="Playing in "+int((m.ticksLeft+1)/2).toStr()
         if m.countLabel.text<>label then m.countLabel.text=label
     else
         available=skipDestination()<>invalid
@@ -122,10 +125,11 @@ function episodeKey(key as string) as boolean
             drawNextButtons()
         else if key="back" or (key="OK" and m.cancelFocus)
             m.nextCancelled=true
+            if m.atEpisodeEnd=true then finishEpisode()
             m.episodePrompt.visible=false
             m.promptKind=""
         else if key="OK"
-            finishEpisode()
+            finishEpisode(true)
         else
             return key="up" or key="down"
         end if

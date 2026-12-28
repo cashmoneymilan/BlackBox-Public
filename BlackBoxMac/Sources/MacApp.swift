@@ -102,7 +102,7 @@ final class ScreenshotDelegate:NSObject,NSApplicationDelegate {
                 CommandGroup(after:.newItem) {Button("Open Video…") {openFile()}.keyboardShortcut("o")}
                 CommandGroup(before:.sidebar) {Button("Toggle Sidebar") {DesktopNavigation.shared.sidebarToggles+=1}.keyboardShortcut("s",modifiers:[.command,.control])}
                 CommandMenu("Go") {
-                    ForEach(Array([MacPage.search,.home,.forYou,.live,.library,.downloads].enumerated()),id:\.element) {index,page in
+                    ForEach(Array([MacPage.search,.home,.live,.library,.downloads].enumerated()),id:\.element) {index,page in
                         Button(page.rawValue) {DesktopNavigation.shared.go(page)}.keyboardShortcut(KeyEquivalent(Character(String(index+1))),modifiers:.command)
                     }
                 }
