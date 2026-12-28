@@ -4,6 +4,7 @@
 Keep weekend matches in view on Mac and make a show easy to pick up on another screen. Preserve accounts, signing identities, downloads and the [Retro interface](DESIGN.md).
 
 ## Status
+Public setup covers all five device families. Use README.md for pinned packages and SETUP.md for first play. Apple 2.0 remains a preview. Android TV is a separate APK. Keep scripts/download.py hashes aligned with release assets.
 [2.0 preview 1](https://github.com/cashmoneymilan/BlackBox-Public/releases/tag/v2.0.0-preview.1) includes Mac, mobile and Apple TV build 45, plus Roku 2.0.1. Stable 1.9.0 stays available. The Mac image is notarized. Sign the mobile and TV IPAs locally. The public channel uses initials. Keep a personal gallery installation separate.
 
 Account separation covers offline files, pending changes and playback preferences. Continue Watching resolves released episodes. Mac and mobile can follow teams. Mac and tvOS restore match grids. [Acceptance record](RELEASE-2.md) and [verification](VERIFICATION.md) distinguish real devices, simulators and automated checks.

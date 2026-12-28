@@ -1,22 +1,30 @@
 # BlackBox
 
-BlackBox brings shows, films and live games together on Mac, iPhone, iPad, Apple TV and Roku. Bring your own video files and sources.
+Watch your own movies, shows and live streams across Mac, iPhone, iPad and TV. Bring a file, a compatible source or your own configured Stremio account. **No AI agent required.** BlackBox includes no subscription or media.
 
-**[BlackBox 2.0 preview downloads](https://github.com/cashmoneymilan/BlackBox-Public/releases/tag/v2.0.0-preview.1)** · [TV setup and controls](TV.md) · [Verification and limits](VERIFICATION.md)
+## Get BlackBox
 
-Pick up the next released episode, follow teams and restore a match grid. On Roku, choose two profiles to watch together without rolling back the person who is further ahead. The Mac disk image is notarized. iOS and tvOS require signing. The public Roku package uses initials. Keep your existing gallery build if you use a personal catalogue.
+| Device | Download | What you need |
+| --- | --- | --- |
+| Mac | [2.0 preview · DMG](https://github.com/cashmoneymilan/BlackBox-Public/releases/download/v2.0.0-preview.1/BlackBox-Mac-2.0.0-45.dmg) · [1.9 stable](https://github.com/cashmoneymilan/BlackBox-Public/releases/download/v1.9.0/BlackBox.dmg) | [macOS 14+](SETUP.md#mac), Intel or Apple silicon |
+| Android TV / Google TV | [1.5.4 · APK](https://github.com/cashmoneymilan/blackbox-tv/releases/download/v1.5.4/BlackBox-TV.apk) | [Sideload on TV](SETUP.md#android-tv) |
+| Roku | [2.0.1 preview · ZIP](https://github.com/cashmoneymilan/BlackBox-Public/releases/download/v2.0.0-preview.1/BlackBox-Roku-2.0.1.zip) | [Developer mode and a free developer slot](SETUP.md#roku) |
+| iPhone / iPad | [Build with Xcode](SETUP.md#iphone-and-ipad) · [unsigned IPA](https://github.com/cashmoneymilan/BlackBox-Public/releases/download/v2.0.0-preview.1/BlackBox-iOS-2.0.0-45-unsigned.ipa) | iOS or iPadOS 17+, Apple signing |
+| Apple TV | [Build with Xcode](SETUP.md#apple-tv) · [unsigned IPA](https://github.com/cashmoneymilan/BlackBox-Public/releases/download/v2.0.0-preview.1/BlackBox-tvOS-2.0.0-45-unsigned.ipa) | tvOS 17+, app and Shelf signing |
 
-## Stable release
+**Quickest way to try it** — On Mac, open the DMG and drag BlackBox into Applications. Open **Library → Downloads → Import Video** and choose a video you own. Play it, stop partway through and reopen it to resume. No login needed for local playback. If you already use a development build, [check before replacing it](SETUP.md#mac).
 
-[Download BlackBox for Mac](https://github.com/cashmoneymilan/BlackBox-Public/releases/latest/download/BlackBox.dmg) · [All downloads and checksums](https://github.com/cashmoneymilan/BlackBox-Public/releases/latest)
+**Already use Stremio?** Connect it in Settings. A catalogue can show posters even when no playable source is available. [First play and troubleshooting](SETUP.md#first-play)
 
-## First play
+## Using a coding agent
 
-On macOS 14 or later, open the disk image and drag BlackBox to Applications. Open **Library → Downloads → Import Video** and pick a video you own. Importing copies the file to local storage. Play it, stop partway through and open it again to pick up where you left off.
+Paste this into your coding agent and replace the device name.
 
-To use your own streaming sources, open **Settings**. Connect your Stremio account or add a compatible source you trust. A catalog listing by itself does not provide a playable stream. Availability depends on the provider.
+> Help me set up BlackBox on [my device]. Read https://github.com/cashmoneymilan/BlackBox-Public/blob/main/SETUP.md and follow the agent checklist. Use the published build where possible. Check the download, preserve any existing install, and walk me through first playback. I’ll handle credentials and device prompts locally.
 
-The app ships without a streaming subscription, source credentials, watch history or films. Online discovery, live listings, artwork and streaming use third-party services. Only use content you have permission to watch. Never post provider links or account details in issues.
+[Preview release notes](https://github.com/cashmoneymilan/BlackBox-Public/releases/tag/v2.0.0-preview.1) · [TV controls](TV.md) · [What we tested](VERIFICATION.md) · [Android TV releases](https://github.com/cashmoneymilan/blackbox-tv/releases)
+
+This checkout includes the Apple and Roku preview source. Android TV is distributed separately as an APK. The 2.0 Apple downloads are build 45. Later development builds may look different. Public builds exclude private galleries, provider credentials and viewing history.
 
 ## Build
 
@@ -34,8 +42,3 @@ Run **scripts/verify-preview.sh** with Bash to exercise playback, downloads, acc
 ## Credits
 
 The collaborative recommendations table is derived from MovieLens and retains its [original conditions](Streamline/Resources/Licenses/MovieLens.txt), including the restriction on commercial use. BlackBox links dynamically to [VLCKit](Streamline/Resources/Licenses/VLCKit-NOTICE.txt). Its license and the iOS dependency acknowledgements are included in this repository.
-
-## iPhone download
-
-The iOS 17+ IPA is unsigned. It requires your own signing and provisioning before installation. It has been built and archive-checked, but has not been run on a physical device. The source project is the easiest route for Xcode users.
-
