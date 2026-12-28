@@ -1,4 +1,4 @@
-"""Hardware edit. Run from repo root with local V2 frames and mode archive or clean.
+"""Hardware edit. Run from repo root with local V2 frames and mode archive, clean or polish.
 BGR24, 1600x900 at 30 fps. Optional sample times make a review sheet.
 """
 import sys,json
@@ -10,7 +10,8 @@ from Editorial import (W,H,D,load,rect,center,over,blank,cam,scene,player,screen
 from Across import roku,desk,ink,red,blue
 android=load("build/qc/android-detail.png")[:,:,:3]
 ivory=(220,238,246)
-clean=sys.argv[2]=='clean'
+polish=sys.argv[2]=='polish'
+clean=polish or sys.argv[2]=='clean'
 if clean:
  blue=(242,231,220)
  ivory=(241,243,245)
@@ -113,7 +114,177 @@ def pair(u):
    center(a,size(pic,w*scale),x,y,p)
    center(a,caption(txt,51),x,y+418,p)
  return a
+def desktop_frame(pic):
+ a=desk.copy()
+ over(a,label(chr(0xf8ff),21),17,2)
+ card(a,pic,800,415,1200,16)
+ return a
+
+def selection(t):
+ pic=screen.copy()
+ pic[320:1000,:200]=pic[384:1064,:200]
+ pic[973:1050,:200]=pic[951:952,:200]
+ pic[12:89,125:190]=pic[12:89,121:122]
+ lights(pic)
+ a=desktop_frame(pic)
+ v=ease(t,.38,1.57)
+ x,y=int(818-252*v),int(159+234*v)
+ pts=np.int32([[0,0],[0,31],[9,23],[14,35],[20,32],[15,21],[26,21]])+np.int32([x,y])
+ cv.polylines(a,[pts],True,(245,245,245),5,cv.LINE_AA)
+ cv.fillPoly(a,[pts],(7,7,7))
+ if 1.57<t<2.02:
+  p=ease(t,1.57,2.02)
+  b=a.copy()
+  cv.circle(b,(x,y),int(12+35*p),ivory,3,cv.LINE_AA)
+  a=blend(a,b,1-p)
+ return a
+
+def lights(pic):
+ for j,col in enumerate([(86,88,246),(47,189,248),(71,191,57)]):
+  dot(pic,34+26*j,43,12,col)
+
+@lru_cache(None)
+def mobile_stage(state):
+ a=blank(ivory)
+ for j,(name,x,w) in enumerate([('iPhone 18 Pro',524,346),('iPhone Duo',1042,495)]):
+  src=load('build/qc/'+name+('-home.png' if state==0 else '-search-results.png'))[:,:,:3]
+  if state and j:
+   padded=np.zeros_like(src)
+   center(padded,size(src,src.shape[1]*.93),src.shape[1]/2,src.shape[0]/2+12)
+   src=padded
+  center(a,size(handset(src,j==1),w),x,406)
+  title(a,['iPhone','iPhone Duo'][j],x,824,51)
+ return a
+
+def navigate(t):
+ if t<.94:
+  a=mobile_stage(0).copy()
+  p=ease(t,.53,.94)
+  for x,y in [(631,714),(1180,693)]:
+   b=a.copy()
+   cv.circle(b,(x,y),int(8+24*p),ivory,3,cv.LINE_AA)
+   a=blend(a,b,4*p*(1-p))
+  return a
+ return blend(mobile_stage(0),mobile_stage(1),ease(t,.94,1.13))
+
+@lru_cache(None)
+def hero(k):
+ im=cv.resize([android,roku,detail][k],(1660,934))
+ # Use the clean central area from the same show page on all TVs.
+ pic=load('build/qc/iPhone Duo-recheck-detail.png')[:,:,:3]
+ h=[525,525,380][k]
+ art=size(pic[:,210:1120],935)
+ top=177
+ art=art[top:top+h]
+ yy,xx=np.mgrid[:h,:1660]
+ bg=np.zeros((h,1660,3),np.uint8)
+ bg[:]=(17,15,14)
+ bg[:,725:]=art
+ alpha=ease(xx,725,948)*ease(1660-xx,0,238)*ease(h-yy,0,65)
+ bg=(bg*alpha[:,:,None]+np.array([17,15,14])*(1-alpha[:,:,None])).astype(np.uint8)
+ # Preserve platform captions, actions, season selections and episode rows.
+ # Isolate bright lettering from the old art, preserving native button fills.
+ gray=cv.cvtColor(im[:h],cv.COLOR_BGR2GRAY)
+ base=cv.morphologyEx(gray,cv.MORPH_OPEN,np.ones((11,11),np.uint8))
+ key=np.clip((gray.astype(float)-base)/(240.-base.clip(max=225)),0,1)
+ text_end=[718,804,816][k]
+ lo,hi=[(231,374),(257,381),(112,265)][k]
+ body=(yy>=lo)&(yy<hi)&(xx<text_end)
+ bg[body]=np.maximum(bg[body],(key[body,None]*242).astype(np.uint8))
+ logo=(xx<445)&(yy<lo)
+ bg[logo & (gray>96)]=im[:h][logo & (gray>96)]
+ buttons=[[(45,255,119),(175,255,101),(288,255,110)],[(54,255,123),(194,255,116)],[(54,185,147),(214,185,122),(349,185,54)]]
+ for x,y,w in buttons[k]:
+  x,y,w=[round(v*1660/1072) for v in (x,y,w)]
+  mask=rect(w,57,28)>0
+  bg[y:y+57,x:x+w][mask]=im[y:y+57,x:x+w][mask]
+ if k==0:
+  credits=(yy>=460)&(yy<504)&(xx<525)&(gray>69)
+  bg[credits]=im[:h][credits]
+ im[:h]=bg
+ return im
+
+@lru_cache(None)
+def controller(k):
+ b=np.zeros((820,230,3),np.uint8)
+ rad=[109,64,39][k]
+ rr(b,0,0,230,820,rad,(38,36,36))
+ rr(b,3,3,224,808,rad-3,[(236,237,236),(47,43,40),(212,215,217)][k])
+ light=(245,246,247)
+ dark=(28,25,24)
+ def key(x,y,r,s='',col=dark,sz=31):
+  dot(b,x,y+3,r+2,(11,10,10))
+  dot(b,x,y-1,r,tuple(min(255,i+34) for i in col))
+  dot(b,x,y+1,r-1,col)
+  if s:center(b,label(s,sz),x,y)
+ def line(x,y,pts):
+  cv.polylines(b,[np.int32(pts)+[x,y]],False,light,5,cv.LINE_AA)
+ def power(x,y):
+  cv.ellipse(b,(x,y),(13,13),0,-58,238,light,4,cv.LINE_AA)
+  cv.line(b,(x,y-16),(x,y-2),light,4,cv.LINE_AA)
+ def home(x,y):
+  line(x,y,[(-16,0),(0,-14),(16,0)])
+  line(x,y,[(-11,-3),(-11,12),(11,12),(11,-3)])
+ def play(x,y):
+  cv.fillPoly(b,[np.int32([[-16,-13],[-16,13],[1,0]])+[x,y]],light)
+  for d in [6,15]:line(x,y,[(d,-11),(d,11)])
+ def pad(y,r):
+  key(115,y,96)
+  key(115,y,r,col=(40,36,35))
+  for dx,dy in [(0,1),(0,-1),(1,0),(-1,0)]:dot(b,115+dx*80,y+dy*80,4,light)
+ if k==0:
+  pad(130,54)
+  for i,s in enumerate(['←','','','≡','−','+','','']):
+   x,y=69+i%2*92,300+i//2*85
+   key(x,y,33,s,(69,67,63))
+  home(69,385);power(69,555);play(161,555)
+  for i,c in enumerate([(70,69,223),(90,165,55),(244,127,57),(15,191,255)]):
+   dot(b,152+i%2*17,293+i//2*16,7,c)
+  for x in [67,163]:rr(b,x-40,631,80,49,24,dark)
+  center(b,label('TV',20),67,655);center(b,label('CC',20),163,655)
+  dot(b,115,740,5,dark)
+ elif k==1:
+  key(115,48,24,col=(45,41,173));power(115,48)
+  key(59,118,33,'←');key(171,118,33);home(171,118)
+  for dx,dy,w,h in [(80,169,70,196),(17,232,196,70)]:rr(b,dx,dy,w,h,17,(159,65,115))
+  key(115,267,36,'OK',(125,47,92),24)
+  for i in range(4):
+   p=np.array([[-10,5],[0,-5],[10,5]])
+   for _ in range(i):p=np.c_[-p[:,1],p[:,0]]
+   line(115+[0,70,0,-70][i],267+[-70,0,70,0][i],p)
+  for i,s in enumerate(['↶','●','✳','«','','»']):
+   key(46+69*(i%3),414+76*(i//3),29,s)
+  play(115,490)
+  for i,s in enumerate(['1','2','3','4']):
+   x,y=65+100*(i%2),590+65*(i//2)
+   rr(b,x-43,y-23,86,46,17,(194,195,198))
+   center(b,size(letter(s,'Arial Bold.ttf',24,dark),14),x,y)
+  center(b,label('Roku',34),115,754)
+ else:
+  key(176,54,26);power(176,54);pad(196,65)
+  for x,y in [(66,362),(164,362),(66,461),(66,560)]:key(x,y,38)
+  line(66,362,[(7,-15),(-8,0),(7,15)])
+  cv.rectangle(b,(147,350),(181,372),light,4,cv.LINE_AA)
+  line(164,362,[(-8,16),(8,16)])
+  play(66,461)
+  line(66,560,[(-15,-4),(-7,-4),(1,-12),(1,12),(-7,4),(-15,4),(-15,-4)])
+  line(66,560,[(8,-6),(20,6)]);line(66,560,[(8,6),(20,-6)])
+  rr(b,126,424,76,177,38,dark)
+  for y,s in [(463,'+'),(561,'−')]:center(b,label(s,40),164,y)
+  dot(b,115,728,5,dark)
+ shade=np.interp(np.arange(230),[0,7,19,60,188,218,229],[.54,1.08,.95,1.04,.94,.81,.49])
+ b=np.clip(b*shade[None,:,None],0,255).astype(np.uint8)
+ return tilt(size(np.dstack((b,rect(230,820,rad))),134),-6)
+
 def remote(a,x,y,k):
+ if polish:
+  pic=controller(k)
+  shadow=pic.copy()
+  shadow[:,:,:3]=0
+  shadow[:,:,3]=cv.GaussianBlur(pic[:,:,3],(31,31),7)
+  center(a,shadow,x+4,y+9,.2)
+  center(a,pic,x,y)
+  return
  # Distinct streaming remote silhouettes, drawn at 2x.
  b=blank((0,0,0))[:820,:230].copy()
  body=[(222,223,222),(32,28,26),(193,196,202)][k]
@@ -164,7 +335,7 @@ def tv(a,src,k,w=1072,cy=420):
  remote(a,1440,455,k)
 def tvshot(k,p):
  a=blank([ivory,(235,227,235) if clean else (193,174,204),blue][k])
- im=[android,roku,detail][k].copy()
+ im=hero(k).copy() if polish else [android,roku,detail][k].copy()
  if k==2:
   x=int(77+377*(ease(p,.05,.36)+ease(p,.44,.77)))
   ring=rect(364,210,21)-cv.copyMakeBorder(rect(350,196,15),7,7,7,7,0)
@@ -203,6 +374,12 @@ def reel(u):
   dot(f,164,473,8,(255,255,255))
   over(f,label('3:23',32),38,421)
  if j==0:
+  if polish:
+   win=np.full((1094,1800,3),19,np.uint8)
+   win[82:]=size(f,1800)
+   lights(win)
+   center(win,label('BlackBox',31),900,41)
+   return desktop_frame(win)
   center(a,size(macbook(fit(f,1600,1000)),877),852,377)
  elif j==1:
   center(a,size(handset(fit(f,2622,1206),False,True),1090),769,403)
@@ -210,6 +387,8 @@ def reel(u):
  title(a,['Mac','iPhone','Android TV','Roku','Apple TV'][j],800,797,96)
  return a
 def product(t):
+ if polish and t<2.26:return navigate(t)
+ if polish and t<4.54:return selection(t-2.26)
  if t<3.1:return macscene(t)
  if t<4.54:return pair(t-3.1)
  if t<5.54:return tvshot(0,0)

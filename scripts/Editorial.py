@@ -171,7 +171,7 @@ def finish(u):
  w=int(mix(1840,258,p))
  ico=icon.copy()
  surf=ico[:,:,:3].copy()
- shot=cv.resize(scene(40),(764,602))
+ shot=size(scene(40),1072)[:602,154:918]
  over(surf,np.dstack((shot,rect(764,602,161))),130,122,1-ease(u,.39,.78))
  ico[:,:,:3]=surf
  center(a,size(ico,w),800,450+int(w*.084)-int(116*p))

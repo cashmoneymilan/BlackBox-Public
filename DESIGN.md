@@ -74,3 +74,5 @@ Across.py follows the poster and series title across Mac, iPhone, Android TV, Ro
 DeviceEdit.py keeps the search window inside frame at 3 seconds. Use the folded Duo simulator dimensions and omit the invented hinge. Stand and remote illustrations distinguish the TVs. The ending uses the same supplied material across devices as a visual analogy for saved progress.
 
 DeviceEdit.py clean mode opens on search and uses sans-serif labels and an in-player progress match. Archive mode retains the original collage direction.
+
+DeviceEdit.py polish mode uses phone Home and Search, a Mac desktop and distinct illustrated remotes. Reuse one portrait across the TV banners and crop the scene proportionally into the icon. The handoff is an editorial composite.
