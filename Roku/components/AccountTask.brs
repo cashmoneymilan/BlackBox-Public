@@ -11,7 +11,7 @@ function fetchJSON(address as string, body = invalid as dynamic, timeoutMs=12000
     req.InitClientCertificates()
     req.setUrl(address)
     if reader<>"" then req.addHeader("Authorization","Bearer "+reader)
-    if instr(1,address,"https://api.theintrodb.org/")=1 then req.addHeader("User-Agent","BlackBox/1.0.20 (Roku)")
+    if instr(1,address,"https://api.theintrodb.org/")=1 then req.addHeader("User-Agent","BlackBox/2.0.1 (Roku)")
     if body <> invalid
         req.addHeader("Content-Type","application/json")
         ok = req.asyncPostFromString(formatJson(body))

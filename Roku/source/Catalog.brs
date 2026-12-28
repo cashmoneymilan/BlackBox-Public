@@ -774,8 +774,8 @@ sub rememberLanguage(state as object, media as object, role as string, locale as
     state.languages=picks
 end sub
 
-function preferredTrack(tracks as object, locale as string) as dynamic
-    if locale="" then return invalid
+function preferredTrack(tracks as dynamic, locale as string) as dynamic
+    if locale="" or type(tracks)<>"roArray" then return invalid
     for each track in tracks
         if validLabel(track.language) and lcase(track.language)=locale and validLabel(track.track) then return track.track
     end for

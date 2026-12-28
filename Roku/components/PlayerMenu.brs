@@ -42,7 +42,8 @@ sub showPlayerMenu(kind as string)
     paintMenu()
 end sub
 
-sub addTracks(tracks as object, current as dynamic, kind as string)
+sub addTracks(tracks as dynamic, current as dynamic, kind as string)
+    if type(tracks)<>"roArray" then tracks=[]
     if tracks.count()=0
         info="No selectable tracks"
         if kind="Audio" and validLabel(m.player.audioFormat) then info=ucase(m.player.audioFormat)

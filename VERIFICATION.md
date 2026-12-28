@@ -2,6 +2,12 @@
 
 The latest checks are listed first. The platform table records the initial preview on 24 December 2026.
 
+## Roku 2.0.1 on hardware
+
+Installed the household build in place on the 3830CA, verified both saved viewer portraits and Watch Together, ran the disposable muted driver, then installed the regular household package again. Compared the final fingerprint, queried the active version and checked the profile picker. The 53 local portraits and private catalogue configuration matched the previous package byte for byte. The public ZIP contains none of those files.
+
+The physical player opened a silent H.264/AAC file with two episode IDs, showed the transport controls, paused and resumed, waited for confirmation to skip an injected intro, cancelled the countdown and started the following episode on command. Captions stayed suppressed on both. This test exercised actual SceneGraph controls through their key handler, with no household writes. It did not measure real dialogue volume, physical button travel, provider availability or cloud progress. The 1.0.20 rollback is retained.
+
 ## 2.0 Matchday and empty setup
 
 - Mac, iOS and tvOS Debug targets built. Tested exact team matching, four-tile failover and retry, relaunch with fresh links, expired events, changed sound, mute, and account switching. Apple TV restored the NFL and NHL fixture in order with NHL selected for sound. Upcoming episodes use confirmed dates within 60 days. The Archer fixture excludes unavailable dates and duplicate shows.

@@ -138,5 +138,6 @@ sub Main()
     if languageFor(m.state,m.selected,"Subtitles")<>"fra" or languageFor({},m.selected,"Audio")<>"" then stop
     if languageFor(m.state,{type:"series",showId:"tt1486217"},"Audio")<>"" then stop
     if preferredTrack(tracks,"spa")<>invalid then stop
+    if preferredTrack(invalid,"eng")<>invalid then stop
     print "PASS episode source switch, timed return, retry limit and confirmed replacement"
 end sub

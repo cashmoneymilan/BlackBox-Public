@@ -192,7 +192,7 @@ sub verifyAudio()
     if m.selected=invalid or m.player.state<>"playing" or not m.starting then return
     if usableAudio(m.player.audioFormat,m.player.currentAudioTrack)
         acceptChoice()
-    else if not m.triedTrack and m.player.availableAudioTracks.count()>0
+    else if not m.triedTrack and type(m.player.availableAudioTracks)="roArray" and m.player.availableAudioTracks.count()>0
         m.triedTrack=true
         tracks=m.player.availableAudioTracks
         chosen=tracks[0]
