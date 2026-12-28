@@ -2,6 +2,14 @@
 
 The latest checks are listed first. The platform table records the initial preview on 24 December 2026.
 
+## 2.0 Matchday and empty setup
+
+- Mac, iOS and tvOS Debug targets built. Tested exact team matching, four-tile failover and retry, relaunch with fresh links, expired events, changed sound, mute, and account switching. Apple TV restored the NFL and NHL fixture in order with NHL selected for sound. Upcoming episodes use confirmed dates within 60 days. The Archer fixture excludes unavailable dates and duplicate shows.
+- Captured a silent local movie playing on the iPhone 18 Pro, folded Duo and iPad Pro 11-inch simulators. Reviewed Home, Live, library, downloads, search and settings. Rechecked Live and Archer detail after adding channel fallback titles and direct setup. The iPad detail sheet still needs a shorter hero.
+- Mac captures behind other windows were black. With the QA window in front, the four local videos advanced with changing decoded frames and one unmuted element. Reviewed the Mac library, search, settings and fallback titles. A full fixture with sleep and an audible transition remains open.
+- Inspected Apple TV simulator profiles, Home, Live, two and four direct-feed tiles, settings and Archer detail. The captured four-tile image does not prove remote audio switching. The simulator produced no focus trace in the first run.
+- These isolated QA apps use separate identifiers. No paired TV, authenticated Mac or phone installation was replaced for these checks.
+
 ## 2.0 playback preferences
 
 The 97 player policy cases cover a new episode with a rotated link, viewer and show isolation, audio selection, and a seek that must not count as sustained playback. Roku exercised language selection, failed replacements and caption defaults in the player replay. The Mac layout checks passed 22 cases. The three Apple targets compiled after adding single-track detection. An enabled audio track does not prove audible dialogue. Speaker checks and real remote track changes remain open.

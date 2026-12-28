@@ -41,3 +41,4 @@ swiftc Streamline/Sources/Models.swift Streamline/Sources/PictureGallery.swift S
   -o "$blackbox_test_dir/picture-tests"
 "$blackbox_test_dir/picture-tests"
 bash scripts/verify-accounts.sh
+bash scripts/verify-matchday.sh

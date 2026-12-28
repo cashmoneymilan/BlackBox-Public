@@ -4,7 +4,7 @@
 Keep weekend matches in view on Mac and make a show easy to pick up on another screen. Preserve accounts, signing identities, downloads and the [Retro interface](DESIGN.md).
 
 ## Status
-[2.0 acceptance record](RELEASE-2.md). The shared Mac and mobile library now isolates accounts and offline edits. Account regression tests and unsigned Mac and iOS simulator builds passed. Production installs are unchanged. Apple clients now resolve released episodes on Continue Watching and provide card controls. Roku protects both viewers during a shared rewatch and adds Continue Watching actions. Apple and Roku remember playback preferences per viewer and show. Device checks are pending.
+[2.0 acceptance record](RELEASE-2.md). The shared Mac and mobile library now isolates accounts and offline edits. Account regression tests and unsigned Mac and iOS simulator builds passed. Production installs are unchanged. Apple clients now resolve released episodes on Continue Watching and provide card controls. Roku protects both viewers during a shared rewatch and adds Continue Watching actions. Apple and Roku remember playback preferences per viewer and show. Apple clients show upcoming episodes. Mac and mobile can follow teams. Mac and Apple TV can restore grids. Simulator and hardware evidence is in [verification](VERIFICATION.md).
 
 Roku 1.0.20 and Apple TV build 44 are installed. The private picture service accepted both linked Roku viewers. The physical Roku and isolated Swift client exchanged test portraits both ways. Living Room was asleep after installation, so its live picker check is pending. Phone, tablet and Mac builds compiled with sync. Android TV is deferred.
 
@@ -16,7 +16,7 @@ Roku 1.0.18 playback checks covered two-viewer sign-in, manual Skip Intro, pausi
 Keep native Apple TV controls and Retro on Roku. Stremio viewers share providers and keep separate progress, with a 15-minute return window. Keep pictures and watch history out of the sync service. A private read-only catalogue adds public artwork. A separate endpoint syncs the picture ID per linked viewer. See [gallery design](DESIGN.md#picture-gallery). Only solo sessions can return automatically. Shared sessions write progress to both viewers and keep the first viewer’s Home and watchlist. Package private images separately and exclude them and household names from GitHub. Start every stream with captions off. Require OK to skip an intro. Label the 85-second fallback. Give viewers ten seconds to cancel Up Next and let each viewer disable autoplay. See [TV setup](TV.md).
 
 ## Parked
-Offer a return to the last football grid with fresh links and one audible match. Test an empty install through first playback before filming.
+Test an empty install through first playback before filming.
 
 Check Living Room after wake. Revisit Android TV when its release source and hardware are ready. Confirm picture assignment with the remote on a spare viewer before general release.
 

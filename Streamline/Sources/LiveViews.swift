@@ -10,6 +10,7 @@ struct LiveView: View {
     @Environment(\.sideInsets) private var side
     private var layout:BBLayout {BBLayout(regular:horizontalSizeClass == .regular,side:side)}
     @ObservedObject private var store=LiveStore.shared
+    @ObservedObject private var matchday=Matchday.shared
     @State private var sport="all"
     private func filtered(_ values:[StreamedMatch])->[StreamedMatch] {sport=="all" ? values : values.filter {$0.category==sport}}
     var body: some View {
@@ -18,7 +19,7 @@ struct LiveView: View {
                 VStack(alignment:.leading,spacing:layout.sectionSpacing(24)) {
                     PageHeading(title:"Live").pageInset(layout,-1)
                     sportChips.padding(.horizontal,-layout.pagePadding)
-                    let live=filtered(store.live),later=filtered(store.today)
+                    let live=matchday.ordered(filtered(store.live)),later=matchday.ordered(filtered(store.today))
                     if store.loading && store.live.isEmpty && store.today.isEmpty {ProgressView().frame(maxWidth:.infinity).padding(.top,60).accessibilityLabel("Loading live matches")}
                     else if let error=store.error,store.live.isEmpty {StatusCard(title:"Live listings didn’t load",detail:error,symbol:"wifi.exclamationmark") {Task {await store.load(force:true)}}}
                     else {
@@ -28,16 +29,16 @@ struct LiveView: View {
                                 Text("\(live.count)").font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
                             }
                             if live.isEmpty {Text("Nothing \(sport=="all" ? "" : (StreamedAPI.sports.first {$0.0==sport}?.1.lowercased() ?? "")+" ")is live right now.").font(.subheadline).foregroundStyle(.secondary)}
-                            else if layout.regular {LazyVGrid(columns:[GridItem(.adaptive(minimum:300),spacing:layout.gridGutter,alignment:.top)],spacing:24) {ForEach(live) {match in Button {LiveEmbed.shared.open(match)} label: {LiveMatchCard(match:match)}.buttonStyle(.plain)}}}
-                            else {ForEach(live) {match in Button {LiveEmbed.shared.open(match)} label: {LiveMatchCard(match:match)}.buttonStyle(.plain)}}
+                            else if layout.regular {LazyVGrid(columns:[GridItem(.adaptive(minimum:300),spacing:layout.gridGutter,alignment:.top)],spacing:24) {ForEach(live) {match in Button {LiveEmbed.shared.open(match)} label: {LiveMatchCard(match:match)}.buttonStyle(.plain).contextMenu {matchday.actions(match)}}}}
+                            else {ForEach(live) {match in Button {LiveEmbed.shared.open(match)} label: {LiveMatchCard(match:match)}.buttonStyle(.plain).contextMenu {matchday.actions(match)}}}
                         }
                         if !later.isEmpty {
                             VStack(alignment:.leading,spacing:14) {
-                                Text("Later Today").font(.title2.bold())
+                                Text("Coming Up").font(.title2.bold())
                                 VStack(spacing:0) {
                                     ForEach(Array(later.prefix(40).enumerated()),id:\.element.id) {index,match in
                                         if index>0 {Divider().overlay(.white.opacity(0.08)).padding(.leading,16)}
-                                        Button {LiveEmbed.shared.open(match)} label: {LiveMatchRow(match:match)}.buttonStyle(.plain)
+                                        Button {LiveEmbed.shared.open(match)} label: {LiveMatchRow(match:match)}.buttonStyle(.plain).contextMenu {matchday.actions(match)}
                                     }
                                 }.background(Theme.surface,in:RoundedRectangle(cornerRadius:18))
                             }
@@ -47,12 +48,18 @@ struct LiveView: View {
                 }.pageInset(layout).padding(.bottom,24)
             }.fullBleed().accountRail(side).background(.black).toolbar(.hidden,for:.navigationBar)
             .refreshable {await store.load(force:true)}
-            .task {await store.load()}
+            .task {await store.keepCurrent()}
         }
     }
     private var sportChips:some View {
         ScrollView(.horizontal) {
             HStack(spacing:8) {
+                Menu {
+                    if !matchday.names.isEmpty {matchday.manage;Divider()}
+                    ForEach(filtered(store.live + store.today)) {event in
+                        Menu(event.title) {matchday.actions(event)}
+                    }
+                } label: {Label(matchday.names.isEmpty ? "Follow" : "Following",systemImage:matchday.names.isEmpty ? "star" : "star.fill")}
                 ForEach(StreamedAPI.sports,id:\.0) {value in
                     let on=sport==value.0
                     let count=value.0=="all" ? store.live.count : store.live.filter {$0.category==value.0}.count
@@ -82,9 +89,14 @@ struct LiveMatchCard: View {
             ZStack(alignment:.topLeading) {
                 ZStack {
                     LinearGradient(colors:[Color(red:0.12,green:0.14,blue:0.2),Color(red:0.06,green:0.07,blue:0.1)],startPoint:.topLeading,endPoint:.bottomTrailing)
-                    // Badges underneath, so a poster that fails to load still leaves the teams.
-                    LiveBadges(match:match,size:52)
-                    if let poster=StreamedAPI.poster(match.poster) {Artwork(url:poster,title:match.title)}
+                    if let poster=StreamedAPI.poster(match.poster) {
+                        Artwork(url:poster,title:match.title)
+                    } else if match.teams?.home?.badge != nil || match.teams?.away?.badge != nil {
+                        LiveBadges(match:match,size:52)
+                    } else {
+                        Text(match.title).font(.title2.bold()).lineLimit(2).minimumScaleFactor(0.7)
+                            .multilineTextAlignment(.center).padding(16)
+                    }
                 }
                 LiveTag(match:match).padding(10)
             }.aspectRatio(16/9,contentMode:.fit).frame(width:layout.matchWidth(width)).clipShape(RoundedRectangle(cornerRadius:14))
@@ -276,12 +288,12 @@ struct LivePlayerScreen: View {
         } else if tile.exhausted {
             message(tile,title:"None of the \(tile.streams.count) streams are working right now",detail:"They were offline, stalled or ended. Streams often come back within a few minutes.") {
                 Button("Try Again") {embed.retry(tile.id)}.buttonStyle(LivePill())
-                Button("Find New Streams") {embed.load(tile.id)}.buttonStyle(LivePill())
+                Button("Find New Streams") {Task {await embed.refresh(tile.id)}}.buttonStyle(LivePill())
             }
         } else if tile.loading {ProgressView().controlSize(.large).tint(.white).accessibilityLabel("Finding streams")}
         else {
             message(tile,title:tile.match.title,detail:tile.match.live ? "No streams are up for this match right now." : "Starts \(tile.match.start.formatted(date:.omitted,time:.shortened)). Streams usually appear shortly before kick-off.") {
-                Button("Check Again") {embed.load(tile.id)}.buttonStyle(LivePill())
+                Button("Check Again") {Task {await embed.refresh(tile.id)}}.buttonStyle(LivePill())
             }
         }
     }

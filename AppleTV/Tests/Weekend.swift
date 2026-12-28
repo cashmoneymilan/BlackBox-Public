@@ -49,6 +49,13 @@ import Foundation
         precondition(feed.items.count == 3 && feed.links.count == 4)
         precondition(feed.items.filter(\.live).count == 2)
         precondition(feed.links["feed:nfl"]?.lastPathComponent == "nfl.m3u8")
+        var sports=Viewer()
+        let live=feed.items.filter(\.live)
+        sports.rememberGrid(live,sound:live[1].id)
+        let nextWeekend=try JSONDecoder().decode(Viewer.self,from:JSONEncoder().encode(sports))
+        precondition(nextWeekend.gridSound==live[1].id && nextWeekend.restoreGrid(from:feed.items.reversed())==live)
+        precondition(nextWeekend.restoreGrid(from:[live[0]])==[live[0]] && Viewer().restoreGrid(from:live).isEmpty)
+        print("PASS TV viewer restores NFL and NHL in the saved order with NHL audio and skips unavailable stations")
         let series = feed.items[0]
         precondition(series.videos?.first?.episode == 4)
         precondition(EpisodePolicy.next(in:series,after:"feed:tt1486217:10:4")?.episode == 5)

@@ -23,6 +23,8 @@ import AppKit
         let file = HomeFeedSnapshot.url.deletingLastPathComponent().appendingPathComponent("home-feed-v2-" + scope + ".json")
         store.discovery = HomeDiscovery(url:file)
         store.feed = HomeFeedSnapshot.read(from:file)?.feed ?? HomeFeed()
+        LiveEmbed.shared.close()
+        Matchday.shared.activate(scope)
         TasteStore.shared.activate(scope)
     }
     @Published private(set) var loading=false

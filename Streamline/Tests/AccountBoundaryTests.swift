@@ -162,5 +162,18 @@ private final class Fixture: URLProtocol {
         await after.flushSync()
         precondition(after.continueWatching.isEmpty && after.resume(card.targetID)==0)
         print("PASS 6 · dismiss, resume, mark watched, queued S10E5 and no unaired S10E6")
+        let scheduleTime=EpisodePolicy.releaseDate("2019-06-21T12:00:00.000Z")!
+        archer.videos = [
+            Episode(id:ep,season:10,episode:4,released:"2019-06-19"),
+            Episode(id:card.targetID,season:10,episode:5,released:"2019-06-26"),
+            Episode(id:"tt1486217:10:6",season:10,episode:6,released:"2019-07-10T00:00:00Z"),
+            Episode(id:"no-date",season:10,episode:7,released:"TBA")]
+        let candidates=ScheduledEpisode.series(after.history,[archer,archer])
+        precondition(candidates.count==1)
+        let scheduled=ScheduledEpisode.upcoming(candidates,details:[archer.id:archer],now:scheduleTime)
+        precondition(scheduled.count==1 && scheduled[0].episode.id==card.targetID)
+        precondition(EpisodePolicy.next(in:archer,after:card.targetID,now:scheduleTime)==nil)
+        precondition(ScheduledEpisode.upcoming([archer],details:[:],now:Date()).isEmpty)
+        print("PASS 7 · confirmed Archer schedule date, no duplicates, expired or undated episodes")
     }
 }

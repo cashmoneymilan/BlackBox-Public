@@ -30,6 +30,21 @@ struct StreamedMatch:Identifiable,Hashable {
     var embeds:[StreamedStream]=[]
     var start:Date {Date(timeIntervalSince1970:date/1000)}
     var live:Bool {alwaysLive || (date>0 && start<=Date() && Date().timeIntervalSince1970*1000<(end>0 ? end : date+3*3600*1000))}
+    // Match on a whole club name so that e.g. two teams from the same city stay distinct.
+    var followOptions:[String] {
+        let names = [teams?.home?.name, teams?.away?.name].compactMap {$0}
+        if !names.isEmpty {return names}
+        if !alwaysLive {
+            for separator in [" vs. "," vs "," v "," @ "," at "," – "," - "] {
+                if let boundary = title.range(of:separator, options:.caseInsensitive) {
+                    let sides = [title[..<boundary.lowerBound], title[boundary.upperBound...]].map {$0.trimmingCharacters(in:.whitespacesAndNewlines)}
+                    if sides.allSatisfy({!$0.isEmpty}) {return sides}
+                }
+            }
+        }
+        return [title]
+    }
+    var fixtureKey:String {alwaysLive ? "station|\(id)|\(title.lowercased())" : "match|\(id)|\(date)"}
     var sportName:String {[StreamedAPI.sports.first {$0.0==category}?.1 ?? category.capitalized,tag].compactMap {$0}.filter {!$0.isEmpty && $0 != "Other"}.joined(separator:" · ")}
 }
 struct StreamedStream:Codable,Hashable {
@@ -91,6 +106,67 @@ enum StreamedAPI {
     static func poster(_ path:String?)->String? {path.map {$0.hasPrefix("http") ? $0 : base.absoluteString+$0}}
 }
 
+/// The only saved fields are display names and event identities. Never replay an expired embed URL.
+@MainActor final class Matchday:ObservableObject {
+    static let shared = Matchday()
+    private struct Saved:Codable {
+        var names = [String]()
+        var fixtures = [String]()
+        var sound:String?
+        var muted = false
+    }
+    @Published private var saved = Saved()
+    private let defaults:UserDefaults
+    private(set) var scope:String
+    private var key:String {"matchday.v1." + scope}
+    init(defaults:UserDefaults = .standard, scope:String = "local") {
+        self.defaults = defaults
+        self.scope = scope
+        activate(scope)
+    }
+    func activate(_ scope:String) {
+        self.scope = scope
+        saved = defaults.data(forKey:key).flatMap {try? JSONDecoder().decode(Saved.self,from:$0)} ?? Saved()
+    }
+    private func persist() {
+        if let data = try? JSONEncoder().encode(saved) {defaults.set(data,forKey:key)}
+    }
+    var names:[String] {saved.names}
+    func follows(_ name:String)->Bool {names.contains {$0.localizedCaseInsensitiveCompare(name) == .orderedSame}}
+    func follows(_ match:StreamedMatch)->Bool {match.followOptions.contains(where:follows)}
+    func toggle(_ name:String) {
+        if follows(name) {saved.names.removeAll {$0.localizedCaseInsensitiveCompare(name) == .orderedSame}}
+        else {saved.names.append(name)}
+        persist()
+    }
+    func ordered(_ events:[StreamedMatch])->[StreamedMatch] {
+        guard !names.isEmpty else {return events}
+        return events.filter(follows) + events.filter {!follows($0)}
+    }
+    func save(_ events:[StreamedMatch],sound:String?,muted:Bool) {
+        guard events.count > 1 else {return}
+        let keys = events.map(\.fixtureKey)
+        if saved.fixtures == keys && saved.sound == sound && saved.muted == muted {return}
+        saved.fixtures = keys
+        saved.sound = sound
+        saved.muted = muted
+        persist()
+    }
+    func restore(_ events:[StreamedMatch])->(events:[StreamedMatch],sound:String?,muted:Bool) {
+        let available = saved.fixtures.compactMap {key in events.first {$0.fixtureKey == key && $0.live && !$0.embeds.isEmpty}}
+        let sound = available.first {$0.fixtureKey == saved.sound} ?? available.first
+        return (available,sound?.fixtureKey,saved.muted)
+    }
+    @ViewBuilder func actions(_ match:StreamedMatch)->some View {
+        ForEach(match.followOptions,id:\.self) { name in
+            Button {self.toggle(name)} label: {Label((self.follows(name) ? "Unfollow " : "Follow ") + name,systemImage:self.follows(name) ? "star.slash" : "star")}
+        }
+    }
+    @ViewBuilder var manage:some View {
+        ForEach(names,id:\.self) {name in Button("Unfollow " + name) {self.toggle(name)}}
+    }
+}
+
 @MainActor final class LiveStore:ObservableObject {
     static let shared=LiveStore()
     @Published var live:[StreamedMatch]=[]
@@ -98,11 +174,17 @@ enum StreamedAPI {
     @Published var loading=false
     @Published var error:String?
     private var loaded=Date.distantPast
+    func keepCurrent() async {
+        while !Task.isCancelled {
+            await load()
+            do {try await Task.sleep(for:.seconds(95))} catch {return}
+        }
+    }
     func load(force:Bool=false) async {
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("--sports-layout-demo") {
             live=["NFL Network", "NHL Network", "Tennis Channel"].enumerated().map { i, name in
-                StreamedMatch(id:name,title:name,category:["nfl","hockey","tennis"][i],date:0,alwaysLive:true,embeds:[])
+                StreamedMatch(id:name,title:name,category:["american-football","hockey","tennis"][i],date:0,alwaysLive:true,embeds:[])
             }
             return
         }
@@ -139,14 +221,47 @@ enum StreamedAPI {
     static let shared=LiveEmbed()
     static let limit=4
     @Published var tiles:[Tile]=[]
-    @Published var audio:UUID?
+    @Published var audio:UUID? {didSet {remember()}}
+    @Published var silenced=false {didSet {remember()}}
+    private let matchday:Matchday
+    init(matchday:Matchday?=nil) {self.matchday=matchday ?? .shared}
+    private func remember() {
+        guard tiles.count>1 else {return}
+        matchday.save(tiles.map(\.match),sound:tiles.first {$0.id==audio}?.match.fixtureKey,muted:silenced)
+    }
+    func openGrid(_ events:[StreamedMatch],restore:Bool) {
+        let saved = matchday.restore(events)
+        let choices = restore ? saved.events : events.filter {$0.live && !$0.embeds.isEmpty}
+        var seen=Set<String>()
+        let fresh = choices.filter {seen.insert($0.id).inserted}.prefix(Self.limit).map {Tile(match:$0)}
+        guard !fresh.isEmpty else {return}
+        close()
+        silenced=restore && saved.muted
+        tiles=fresh
+        audio=(restore ? tiles.first {$0.match.fixtureKey==saved.sound} : nil)?.id ?? tiles.first?.id
+        for tile in tiles {load(tile.id)}
+    }
+    func refresh(_ id:UUID) async {
+        guard let key=tiles.first(where:{$0.id==id})?.match.fixtureKey else {return}
+        await LiveStore.shared.load(force:true)
+        guard let i=tiles.firstIndex(where:{$0.id==id}) else {return}
+        guard LiveStore.shared.error==nil, let updated=LiveStore.shared.live.first(where:{$0.fixtureKey==key}) else {
+            tiles[i].notice="No new streams available. Try again later."
+            return
+        }
+        tiles[i].match=updated
+        tiles[i].notice=nil
+        tiles[i].failed=[]
+        load(id)
+    }
     var match:StreamedMatch? {tiles.first?.match}
-    func open(_ match:StreamedMatch) {tiles=[];add(match)}
+    func open(_ match:StreamedMatch) {close();add(match)}
     func add(_ match:StreamedMatch) {
         guard tiles.count<Self.limit,!tiles.contains(where:{$0.match.id==match.id}) else {return}
         let tile=Tile(match:match)
         tiles.append(tile)
         if audio==nil || tiles.count==1 {audio=tile.id}
+        remember()
         load(tile.id)
     }
     func load(_ id:UUID) {
@@ -178,11 +293,11 @@ enum StreamedAPI {
     func retry(_ id:UUID) {if let i=tiles.firstIndex(where:{$0.id==id}) {tiles[i].failed=[];tiles[i].current=tiles[i].streams.first}}
     func remove(_ id:UUID) {
         tiles.removeAll {$0.id==id}
-        if audio==id {audio=tiles.first?.id}
+        if audio==id {audio=tiles.first?.id} else {remember()}
     }
     /// Makes this tile the big one (first) in the layout.
     func promote(_ id:UUID) {if let i=tiles.firstIndex(where:{$0.id==id}),i>0 {let tile=tiles.remove(at:i);tiles.insert(tile,at:0)};audio=id}
-    func close() {tiles=[];audio=nil}
+    func close() {tiles=[];audio=nil;silenced=false}
 }
 
 /// Play, pause and volume for the embedded streams, through their <video> elements.
@@ -228,7 +343,7 @@ enum StreamedAPI {
         }
     }
     func setMuted(_ value:Bool,_ id:UUID?) {view(id)?.evaluateJavaScript("var v=document.querySelector('video');if(v){v.muted=\(value)}") {_,_ in};muted=value}
-    func setVolume(_ value:Double,_ id:UUID?) {view(id)?.evaluateJavaScript("var v=document.querySelector('video');if(v){v.muted=false;v.volume=\(value)}") {_,_ in};volume=value;muted=false}
+    func setVolume(_ value:Double,_ id:UUID?) {view(id)?.evaluateJavaScript("var v=document.querySelector('video');if(v){v.muted=\(value==0);v.volume=\(value)}") {_,_ in};volume=value;muted=value==0}
 }
 
 /// The embed page. New windows (ad pop-ups) are refused, and the main frame can't be navigated
@@ -352,6 +467,17 @@ struct EmbedWebView {
         /// The embed's player waits for a click on Play; start it (sound on, muted if WebKit refuses), a few times while it loads.
         func webView(_ webView:WKWebView,didFinish navigation:WKNavigation!) {
             startWatching(webView)
+            #if DEBUG
+            if host=="127.0.0.1", ProcessInfo.processInfo.environment["BLACKBOX_GRID_PORT"] != nil {
+                for delay in [3.5,8.5] {
+                    DispatchQueue.main.asyncAfter(deadline:.now()+delay) {[weak webView] in
+                        webView?.evaluateJavaScript("(()=>{let v=document.querySelector('video');if(!v)return [];let c=document.createElement('canvas');c.width=16;c.height=9;let ctx=c.getContext('2d');ctx.drawImage(v,0,0,16,9);let pixels=ctx.getImageData(0,0,16,9).data;return [v.readyState,v.videoWidth,v.currentTime,v.muted,v.paused,v.getVideoPlaybackQuality().totalVideoFrames,v.webkitDecodedFrameCount||0,document.hidden,v.clientWidth,v.clientHeight,pixels.reduce((sum,x,i)=>i%4==3?sum:sum+x,0)]})()") {value,_ in
+                            if let frames=value as? [NSNumber] {print("QA local tile",frames)}
+                        }
+                    }
+                }
+            }
+            #endif
             for delay in [1.0,3.0,6.0] {
                 DispatchQueue.main.asyncAfter(deadline:.now()+delay) {[weak webView,weak self] in
                     let muted=self?.muted ?? false
@@ -362,7 +488,7 @@ struct EmbedWebView {
         func webView(_ webView:WKWebView,createWebViewWith configuration:WKWebViewConfiguration,for action:WKNavigationAction,windowFeatures:WKWindowFeatures)->WKWebView? {nil}
         func webView(_ webView:WKWebView,decidePolicyFor action:WKNavigationAction,decisionHandler:@escaping @MainActor (WKNavigationActionPolicy)->Void) {
             let mainFrame=action.targetFrame?.isMainFrame ?? true
-            if mainFrame,let target=action.request.url?.host,webView.url != nil,!target.hasSuffix(host) {decisionHandler(.cancel);return}
+            if mainFrame,let target=action.request.url?.host,webView.url != nil,target != host,!target.hasSuffix("."+host) {decisionHandler(.cancel);return}
             decisionHandler(.allow)
         }
     }

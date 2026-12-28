@@ -117,7 +117,7 @@ struct MacRoot:View {
             if (ProcessInfo.processInfo.arguments.contains("--controls-demo") || ProcessInfo.processInfo.arguments.contains("--skip-demo") || ProcessInfo.processInfo.arguments.contains("--skip-auto-demo")),let url=Bundle.main.url(forResource:"Demo",withExtension:"mkv") {playback.play(PlaybackRequest(title:"Public playback verification",videoID:"mac-test",streams:[],localURL:url))}
             #endif
         }
-        .task(id:ContinueWatchingPolicy.lookupKey(library.history)) {await library.loadEpisodeDetails()}
+        .task(id:library.scheduleKey) {await library.loadEpisodeDetails()}
         .task(id:HomeFeedPolicy.key(history:library.history,bookmarks:library.bookmarks,revision:homeTaste.revision)) {await HomeFeedStore.shared.load(library)}
         .onChange(of:page) {_,_ in navigation.settingsPresented=false}
         .onChange(of:navigation.pageRequest) {_,request in if let request {page=request.page;navigation.settingsPresented=false}}
@@ -315,6 +315,7 @@ private struct MacShelfArrows:View {
     }
 }
 struct MacShelf:View {
+    var captions:[String:String]=[:]
     let title:String
     let items:[MediaItem]
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -325,7 +326,12 @@ struct MacShelf:View {
             ScrollView(.horizontal) {
                 LazyHStack(alignment:.top,spacing:16) {
                     ForEach(items.prefix(24)) {item in
-                        NavigationLink {MacDetail(item:item)} label: {MacPoster(item:item).frame(width:168)}
+                        NavigationLink {MacDetail(item:item)} label: {
+                            VStack(alignment:.leading) {
+                                MacPoster(item:item)
+                                if let caption=captions[item.id] {Text(caption).font(.caption).foregroundStyle(.secondary)}
+                            }.frame(width:168)
+                        }
                             .buttonStyle(.plain).id(item.id)
                     }
                 }.scrollTargetLayout()
@@ -496,6 +502,8 @@ struct MacHome:View {
                     if !library.upNext.isEmpty {MacContinueShelf(entries:Array(library.upNext.prefix(12)))}
                     MacHomeLive()
                     if let personal=feed.shelves.first(where:{$0.id == "personal"}) {MacEditorialShelf(title:personal.title,items:personal.items)}
+                    let upcoming=library.comingUp
+                    if !upcoming.isEmpty {MacShelf(captions:Dictionary(uniqueKeysWithValues:upcoming.map {($0.item.id,$0.caption)}),title:"Coming Up",items:upcoming.map(\.item))}
                     if library.watchedTitles.count>=3 {MacShelf(title:"Shows You’ve Watched",items:library.watchedTitles)}
                     ForEach(feed.shelves.filter {$0.id != "personal"}) {shelf in MacShelf(title:shelf.title,items:shelf.items)}
                     if let error {VStack(alignment:.leading,spacing:10) {Text(error).foregroundStyle(.secondary);Button("Try Again") {Task {await load(refresh:true)}}.buttonStyle(MacGlassButton())}}
@@ -848,7 +856,7 @@ struct MacDetail:View {
     var primary:Episode? {
         if let preferredVideo,let episode=data.videos?.first(where:{$0.id==preferredVideo}) {return episode}
         if let entry=library.history.first(where:{$0.item.id==item.id}),let episode=data.videos?.first(where:{$0.id==entry.videoID}) {return entry.duration>0 && entry.seconds>=entry.duration*0.95 ? EpisodePolicy.next(in:data,after:entry.videoID) ?? episode : episode}
-        return data.videos?.filter {($0.season ?? 1)>0}.sorted {($0.season ?? 1,$0.episode ?? 0)<($1.season ?? 1,$1.episode ?? 0)}.first
+        return EpisodePolicy.available(in:data).first
     }
     private var saved:Bool {library.bookmarks.contains(where:{$0.id==item.id})}
     private var playTitle:String {
@@ -892,7 +900,11 @@ struct MacDetail:View {
                 if !facts.isEmpty {Text(facts).font(.system(size:13)).foregroundStyle(.white.opacity(0.65))}
                 if let text=data.description {Text(text).font(.system(size:14)).foregroundStyle(.white.opacity(0.85)).lineLimit(4).frame(maxWidth:560,alignment:.leading).textSelection(.enabled)}
                 HStack(spacing:10) {
-                    Button {Task {await choose(primary)}} label: {Label(playTitle,systemImage:"play.fill")}.buttonStyle(MacPrimaryButton()).disabled(loading)
+                    let needsSource = !library.connected && downloads.ready(primary?.id ?? data.behaviorHints?.defaultVideoId ?? data.id)==nil
+                    Button {
+                        if needsSource {DesktopNavigation.shared.settingsPresented=true}
+                        else {Task {await choose(primary)}}
+                    } label: {Label(needsSource ? "Connect a Source" : playTitle,systemImage:needsSource ? "link" : "play.fill")}.buttonStyle(MacPrimaryButton()).disabled(loading)
                     Button {library.toggleBookmark(data)} label: {Label(saved ? "In Watchlist" : "Watchlist",systemImage:saved ? "checkmark" : "plus")}.buttonStyle(MacGlassButton())
                     // One menu holds streams/download and taste feedback.
                     BBMoreButton(help:"More options for \(data.name)",width:288) {

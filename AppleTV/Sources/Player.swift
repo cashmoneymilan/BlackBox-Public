@@ -261,6 +261,13 @@ struct GridButtonStyle: ButtonStyle {
 struct MatchGrid: View {
     @Environment(\.dismiss) private var close
     let matches: [Screening]
+    let preferred:String?
+    let remember:(String)->Void
+    @State private var offers=[Int:Int]()
+    @State private var stalled=[Int:Int]()
+    @State private var lastSound:String?
+    @Environment(\.scenePhase) private var phase
+    @State private var suspended=Set<Int>()
     @State private var players = [AVPlayer]()
     @State private var expanded = false
     @State private var errors = Set<Int>()
@@ -275,9 +282,7 @@ struct MatchGrid: View {
                     let tile = MatchLayout.tile(i,count:expanded ? 1 : players.count,size:geo.size)
                     Button {
                         if errors.contains(i) {
-                            players[i].replaceCurrentItem(with:AVPlayerItem(url:matches[i].sources[0]))
-                            errors.remove(i)
-                            players[i].play()
+                            replace(i,with:0)
                         } else { expanded.toggle() }
                     } label:{
                         ZStack(alignment:.bottomLeading) {
@@ -301,19 +306,35 @@ struct MatchGrid: View {
         }
         .ignoresSafeArea()
         .onExitCommand { if expanded { expanded = false } else { close() } }
-        .onChange(of:focused) { _,_ in audio() }
+        .onChange(of:focused) { _,index in if index != nil {audio()} }
+        .onChange(of:phase) { _,value in
+            if value == .background {
+                suspended=Set(players.indices.filter {players[$0].timeControlStatus != .paused})
+                for i in suspended {players[i].pause()}
+            } else if value == .active {
+                for i in suspended where players.indices.contains(i) && !errors.contains(i) {players[i].play()}
+                suspended=[]
+                audio()
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for:.AVPlayerItemFailedToPlayToEndTime)) {note in
+            if let item=note.object as? AVPlayerItem,let index=players.firstIndex(where:{$0.currentItem===item}) {advanceTile(index)}
+        }
+        .onReceive(NotificationCenter.default.publisher(for:.AVPlayerItemDidPlayToEndTime)) {note in
+            if let item=note.object as? AVPlayerItem,let index=players.firstIndex(where:{$0.currentItem===item}) {advanceTile(index)}
+        }
         .onPlayPauseCommand {
             guard players.indices.contains(selection) else { return }
             let p = players[selection]
             if errors.contains(selection) {
-                p.replaceCurrentItem(with:AVPlayerItem(url:matches[selection].sources[0]))
-                errors.remove(selection); p.play()
+                replace(selection,with:0)
             } else if p.timeControlStatus == .paused { p.play() } else { p.pause() }
         }
         .onDisappear { for p in players { p.pause(); p.replaceCurrentItem(with:nil) }; players = [] }
         .task {
             players = matches.prefix(4).map { let p = AVPlayer(url:$0.sources[0]); p.isMuted = true; return p }
-            focused = 0; audio()
+            focused = matches.firstIndex {$0.item.id==preferred} ?? 0
+            audio()
             for p in players { p.play() }
             #if DEBUG
             let initial = players.map(ObjectIdentifier.init)
@@ -321,7 +342,12 @@ struct MatchGrid: View {
             #endif
             while !Task.isCancelled {
                 do { try await Task.sleep(for:.seconds(1)) } catch { return }
-                for i in players.indices where players[i].currentItem?.status == .failed { errors.insert(i) }
+                guard phase == .active else { continue }
+                for i in players.indices where !errors.contains(i) {
+                    let p=players[i]
+                    stalled[i] = p.timeControlStatus == .waitingToPlayAtSpecifiedRate ? (stalled[i] ?? 0)+1 : 0
+                    if p.currentItem?.status == .failed || (stalled[i] ?? 0)>=18 { advanceTile(i) }
+                }
                 #if DEBUG
                 if ProcessInfo.processInfo.environment["BB_SWITCH"] == "1", players.count == 4 {
                     tick += 1
@@ -342,8 +368,25 @@ struct MatchGrid: View {
             }
         }
     }
+    func replace(_ i:Int,with offer:Int) {
+        guard players.indices.contains(i), let url=matches[i].sources[safe:offer] else {return}
+        errors.remove(i)
+        offers[i]=offer
+        stalled[i]=0
+        players[i].replaceCurrentItem(with:AVPlayerItem(url:url))
+        players[i].play()
+    }
+    func advanceTile(_ i:Int) {
+        guard players.indices.contains(i), !errors.contains(i) else {return}
+        let next=(offers[i] ?? 0)+1
+        if next<matches[i].sources.count {replace(i,with:next)}
+        else {players[i].pause();errors.insert(i)}
+    }
     func audio() {
         players.forEach { $0.isMuted = true }
-        if players.indices.contains(selection) { players[selection].isMuted = false }
+        guard players.indices.contains(selection) else {return}
+        players[selection].isMuted = false
+        let id=matches[selection].item.id
+        if lastSound != id {lastSound=id;remember(id)}
     }
 }

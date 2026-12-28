@@ -63,9 +63,13 @@ private struct LinkedAccount: Codable {
     var continueWatching: [WatchEntry] {
         ContinueWatchingPolicy.shelf(history,hidden:removed,details:shelfDetails)
     }
+    var scheduleKey:[String] { ContinueWatchingPolicy.lookupKey(history) + bookmarks.map(\.id) }
+    var comingUp:[ScheduledEpisode] {
+        ScheduledEpisode.upcoming(ScheduledEpisode.series(history,bookmarks),details:shelfDetails)
+    }
     func loadEpisodeDetails() async {
         let epoch = generation
-        let items = ContinueWatchingPolicy.seriesForLookup(history)
+        let items = ScheduledEpisode.series(history,bookmarks)
         for item in items {
             guard !Task.isCancelled, epoch == generation else {return}
             guard shelfDetails[item.id] == nil else {continue}

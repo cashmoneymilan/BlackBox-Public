@@ -7,14 +7,24 @@ import Vision
 
 struct MacLive:View {
     @ObservedObject private var store=LiveStore.shared
+    @ObservedObject private var matchday=Matchday.shared
     @State private var sport="all"
     private func filtered(_ values:[StreamedMatch])->[StreamedMatch] {sport=="all" ? values : values.filter {$0.category==sport}}
     var body:some View {
         ScrollView {
             VStack(alignment:.leading,spacing:28) {
-                MacPageTitle(title:"Live",trailing:AnyView(Button {Task {await store.load(force:true)}} label: {Label("Refresh",systemImage:"arrow.clockwise")}.buttonStyle(BBSoftButton()).disabled(store.loading)))
+                MacPageTitle(title:"Live",trailing:AnyView(HStack {
+                    if !matchday.restore(store.live).events.isEmpty {
+                        Button {playGrid(restore:true)} label: {Label("Restore Grid",systemImage:"arrow.counterclockwise")}.buttonStyle(BBSoftButton())
+                    }
+                    if filtered(store.live).contains(where:matchday.follows) {
+                        Button {playGrid(restore:false)} label: {Label("Watch Favourites",systemImage:"star.fill")}.buttonStyle(BBSoftButton())
+                    }
+                    Button {Task {await store.load(force:true)}} label: {Label("Refresh",systemImage:"arrow.clockwise")}.buttonStyle(BBSoftButton())
+                }.disabled(store.loading)))
+                if let message=gridNotice {Text(message).foregroundStyle(BB.faint)}
                 sportChips
-                let live=filtered(store.live),later=filtered(store.today)
+                let live=matchday.ordered(filtered(store.live)),later=matchday.ordered(filtered(store.today))
                 if store.loading && store.live.isEmpty && store.today.isEmpty {ProgressView().frame(maxWidth:.infinity).padding(.top,60)}
                 else if let error=store.error,store.live.isEmpty {BBEmpty(icon:"wifi.exclamationmark",title:"Live listings didn’t load",text:error)}
                 else {
@@ -23,17 +33,17 @@ struct MacLive:View {
                         if live.isEmpty {Text("Nothing \(sport=="all" ? "" : StreamedAPI.sports.first {$0.0==sport}!.1.lowercased()+" ")is live right now.").font(.system(size:13)).foregroundStyle(BB.faint)}
                         else {
                             LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:18,alignment:.top),count:3),alignment:.leading,spacing:22) {
-                                ForEach(live) {match in Button {LiveEmbed.shared.open(match)} label: {MacMatchCard(match:match)}.buttonStyle(.plain)}
+                                ForEach(live) {match in Button {LiveEmbed.shared.open(match)} label: {MacMatchCard(match:match)}.buttonStyle(.plain).contextMenu {matchday.actions(match)}}
                             }
                         }
                     }
                     if !later.isEmpty {
                         VStack(alignment:.leading,spacing:14) {
-                            MacSectionHeader(title:"Later Today")
+                            MacSectionHeader(title:"Coming Up")
                             VStack(spacing:0) {
                                 ForEach(Array(later.prefix(40).enumerated()),id:\.element.id) {index,match in
                                     if index>0 {Rectangle().fill(BB.hairline).frame(height:0.5).padding(.leading,16)}
-                                    Button {LiveEmbed.shared.open(match)} label: {MacMatchRow(match:match)}.buttonStyle(.plain)
+                                    Button {LiveEmbed.shared.open(match)} label: {MacMatchRow(match:match)}.buttonStyle(.plain).contextMenu {matchday.actions(match)}
                                 }
                             }.background(Theme.surface,in:RoundedRectangle(cornerRadius:16)).overlay(RoundedRectangle(cornerRadius:16).strokeBorder(.white.opacity(0.06),lineWidth:0.5))
                         }
@@ -41,11 +51,29 @@ struct MacLive:View {
                 }
                 Text("Listings and streams come from ppv.st. Streams open in BlackBox’s web player.").font(.system(size:12)).foregroundStyle(.white.opacity(0.3))
             }.padding(.horizontal,28).padding(.bottom,40).frame(maxWidth:.infinity,alignment:.leading)
-        }.background(Theme.background).task {await store.load()}
+        }.background(Theme.background).task {await store.keepCurrent()}
+    }
+    @State private var gridNotice:String?
+    private func playGrid(restore:Bool) {
+        let scope=matchday.scope
+        Task {
+            await store.load(force:true)
+            guard matchday.scope==scope,LiveEmbed.shared.tiles.isEmpty else {return}
+            if let error=store.error {gridNotice=error;return}
+            let choices = restore ? store.live : filtered(store.live).filter(matchday.follows)
+            LiveEmbed.shared.openGrid(choices,restore:restore)
+            gridNotice = LiveEmbed.shared.tiles.isEmpty ? "Those matches have ended or are no longer available." : nil
+        }
     }
     private var sportChips:some View {
         ScrollView(.horizontal) {
             HStack(spacing:6) {
+                Menu {
+                    if !matchday.names.isEmpty {matchday.manage;Divider()}
+                    ForEach(filtered(store.live + store.today)) {event in
+                        Menu(event.title) {matchday.actions(event)}
+                    }
+                } label: {Label(matchday.names.isEmpty ? "Follow" : "Following",systemImage:matchday.names.isEmpty ? "star" : "star.fill")}
                 ForEach(StreamedAPI.sports,id:\.0) {value in
                     let on=sport==value.0
                     let count=value.0=="all" ? store.live.count : store.live.filter {$0.category==value.0}.count
@@ -73,9 +101,14 @@ struct MacMatchCard:View {
             ZStack(alignment:.topLeading) {
                 ZStack {
                     LinearGradient(colors:[Color(red:0.12,green:0.14,blue:0.2),Color(red:0.06,green:0.07,blue:0.1)],startPoint:.topLeading,endPoint:.bottomTrailing)
-                    // Badges underneath, so a poster that fails to load still leaves the teams.
-                    MacBadges(match:match,size:56)
-                    if let poster=StreamedAPI.poster(match.poster) {MacPoster16x9(url:poster)}
+                    if let poster=StreamedAPI.poster(match.poster) {
+                        Artwork(url:poster,title:match.title)
+                    } else if match.teams?.home?.badge != nil || match.teams?.away?.badge != nil {
+                        MacBadges(match:match,size:56)
+                    } else {
+                        Text(match.title).font(.title2.bold()).lineLimit(2).minimumScaleFactor(0.7)
+                            .multilineTextAlignment(.center).padding(16)
+                    }
                 }
                 HStack(spacing:5) {
                     if match.live {Circle().fill(.white).frame(width:6,height:6);Text("LIVE").font(.system(size:10,weight:.heavy)).tracking(0.5)}
@@ -250,8 +283,8 @@ struct MacEmbedPlayer:View {
         VStack(spacing:7) {
             HStack {Circle().fill(.red).frame(width:7,height:7);Text("LIVE").font(.caption.bold());Spacer()}
             HStack {
-                Button {controls.setMuted(!controls.muted,soundTile?.id);reveal()} label: {Image(systemName:controls.muted || controls.volume==0 ? "speaker.slash.fill" : "speaker.wave.2.fill").frame(width:28,height:28)}.accessibilityLabel("Mute or unmute")
-                Slider(value:Binding(get:{controls.muted ? 0 : controls.volume},set:{controls.setVolume($0,soundTile?.id);reveal()}),in:0...1).frame(width:110).controlSize(.small).accessibilityLabel("Volume")
+                Button {embed.silenced = !controls.muted;controls.setMuted(embed.silenced,soundTile?.id);reveal()} label: {Image(systemName:controls.muted || controls.volume==0 ? "speaker.slash.fill" : "speaker.wave.2.fill").frame(width:28,height:28)}.accessibilityLabel("Mute or unmute")
+                Slider(value:Binding(get:{controls.muted ? 0 : controls.volume},set:{embed.silenced = $0 == 0;controls.setVolume($0,soundTile?.id);reveal()}),in:0...1).frame(width:110).controlSize(.small).accessibilityLabel("Volume")
                 Spacer()
                 if let tile=soundTile,let current=tile.current,tile.streams.count>1 {Text("Stream \(current.streamNo) of \(tile.streams.count)").foregroundStyle(.white.opacity(0.7))}
             }.font(.caption)
@@ -308,13 +341,13 @@ private struct MacLiveTile:View {
         ZStack(alignment:.top) {
             Color.black
             if let stream=tile.current,let url=URL(string:stream.embedUrl) {
-                EmbedWebView(url:url,muted:multi && !hasSound,tileID:tile.id) {reason in embed.failover(tile.id,reason:reason)}.id(stream.embedUrl)
+                EmbedWebView(url:url,muted:embed.silenced || (multi && !hasSound),tileID:tile.id) {reason in embed.failover(tile.id,reason:reason)}.id(stream.embedUrl)
             } else if tile.exhausted {
                 VStack(spacing:10) {
                     MacBadges(match:tile.match,size:multi ? 36 : 56)
                     Text("None of the \(tile.streams.count) streams are working right now").font(.system(size:multi ? 14 : 17,weight:.semibold)).multilineTextAlignment(.center)
                     Text("They were offline, stalled or ended. Streams often come back within a few minutes.").font(.system(size:12)).foregroundStyle(BB.faint).multilineTextAlignment(.center)
-                    HStack(spacing:8) {Button("Try Again") {embed.retry(tile.id)}.buttonStyle(BBSoftButton());Button("Find New Streams") {embed.load(tile.id)}.buttonStyle(BBSoftButton())}.padding(.top,4)
+                    HStack(spacing:8) {Button("Try Again") {embed.retry(tile.id)}.buttonStyle(BBSoftButton());Button("Find New Streams") {Task {await embed.refresh(tile.id)}}.buttonStyle(BBSoftButton())}.padding(.top,4)
                 }.padding(20).frame(maxWidth:.infinity,maxHeight:.infinity)
             }
             else if tile.loading {ProgressView().controlSize(.large).frame(maxWidth:.infinity,maxHeight:.infinity)}
@@ -323,7 +356,7 @@ private struct MacLiveTile:View {
                     MacBadges(match:tile.match,size:multi ? 40 : 64)
                     Text(tile.match.title).font(.system(size:multi ? 15 : 20,weight:.bold)).multilineTextAlignment(.center)
                     Text(tile.match.live ? "No streams are up for this match right now." : "Starts \(tile.match.start.formatted(date:.omitted,time:.shortened)). Streams usually appear shortly before kick-off.").font(.system(size:12)).foregroundStyle(BB.faint).multilineTextAlignment(.center)
-                    Button("Check Again") {embed.load(tile.id)}.buttonStyle(BBSoftButton()).padding(.top,4)
+                    Button("Check Again") {Task {await embed.refresh(tile.id)}}.buttonStyle(BBSoftButton()).padding(.top,4)
                 }.padding(20).frame(maxWidth:.infinity,maxHeight:.infinity)
             }
             if multi {bar.opacity(hover || tile.current == nil ? 1 : 0).allowsHitTesting(hover || tile.current == nil)}
@@ -357,20 +390,5 @@ private struct MacLiveTile:View {
     private func barButton(_ icon:String,_ help:String,tint:Color = .white,_ action:@escaping ()->Void)->some View {
         Button(action:action) {Image(systemName:icon).font(.system(size:11,weight:.semibold)).foregroundStyle(tint).frame(width:26,height:24).background(.white.opacity(0.12),in:Capsule())}
             .buttonStyle(.plain).help(help).accessibilityLabel(help)
-    }
-}
-
-
-/// A poster that draws nothing (not a grey box) until it loads.
-private struct MacPoster16x9:View {
-    let url:String
-    @State private var image:NSImage?
-    var body:some View {
-        GeometryReader {g in
-            if let image {Image(nsImage:image).resizable().aspectRatio(contentMode:.fill).frame(width:g.size.width,height:g.size.height).clipped()}
-        }.task(id:url) {
-            guard let value=URL(string:url),let data=await MediaArtworkCache.shared.data(for:value),let decoded=NSImage(data:data) else {return}
-            image=decoded
-        }
     }
 }

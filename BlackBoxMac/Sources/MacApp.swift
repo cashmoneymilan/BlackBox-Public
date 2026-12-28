@@ -58,7 +58,8 @@ final class ScreenshotDelegate:NSObject,NSApplicationDelegate {
             window.contentView=NSHostingView(rootView:root)
             let height=ProcessInfo.processInfo.arguments.first(where:{$0.hasPrefix("--mac-height=")}).flatMap {Double($0.dropFirst(13))} ?? 900
             window.setContentSize(NSSize(width:1440,height:height))
-            window.orderBack(nil)
+            if ProcessInfo.processInfo.arguments.contains("--local-grid-check") {window.orderFrontRegardless()}
+            else {window.orderBack(nil)}
             self.window=window
         }
     }

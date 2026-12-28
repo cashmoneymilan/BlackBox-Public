@@ -92,7 +92,7 @@ struct RootView: View {
         .modifier(BBTabStyle())
         .sideColumn()
         .sheet(isPresented:$detailDemo) {NavigationStack {DetailView(item:MediaItem(id:"tt1486217",type:"series",name:"Archer"))}}
-        .task(id:ContinueWatchingPolicy.lookupKey(library.history)) {await library.loadEpisodeDetails()}
+        .task(id:library.scheduleKey) {await library.loadEpisodeDetails()}
         .task(id:HomeFeedPolicy.key(history:library.history,bookmarks:library.bookmarks,revision:homeTaste.revision)) {await HomeFeedStore.shared.load(library)}
         .onChange(of:library.scope) { _,_ in liveEmbed.close() }
         .onChange(of:scenePhase) { _, phase in
@@ -212,6 +212,7 @@ struct PosterCard: View {
     }
 }
 struct PosterShelf: View {
+    var captions:[String:String]=[:]
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.sideInsets) private var side
     private var even:CGFloat {max(side.leading,side.trailing)}
@@ -221,7 +222,12 @@ struct PosterShelf: View {
     var body: some View {
         VStack(alignment:.leading,spacing:14) {
             Text(title).font(.title2.bold()).pageInset(layout)
-            ScrollView(.horizontal) { LazyHStack(alignment:.top,spacing:layout.gridGutter) { ForEach(items.prefix(20)) { item in NavigationLink { DetailView(item:item) } label: { PosterCard(item:item).frame(width:layout.posterWidth) }.buttonStyle(.plain) } }.pageInset(layout) }.scrollIndicators(.hidden)
+            ScrollView(.horizontal) { LazyHStack(alignment:.top,spacing:layout.gridGutter) { ForEach(items.prefix(20)) { item in NavigationLink { DetailView(item:item) } label: {
+                VStack(alignment:.leading) {
+                    PosterCard(item:item)
+                    if let caption=captions[item.id] {Text(caption).font(.caption).foregroundStyle(.secondary)}
+                }.frame(width:layout.posterWidth)
+            }.buttonStyle(.plain) } }.pageInset(layout) }.scrollIndicators(.hidden)
         }.task(id:items) { await MediaArtworkCache.shared.warm(items) }
     }
 }
@@ -306,6 +312,8 @@ struct DiscoverView: View {
                         }
                         if !library.continueWatching.isEmpty { ContinueShelf() }
                         HomeLiveShelf()
+                        let upcoming=library.comingUp
+                        if !upcoming.isEmpty {PosterShelf(captions:Dictionary(uniqueKeysWithValues:upcoming.map {($0.item.id,$0.caption)}),title:"Coming Up",items:upcoming.map(\.item))}
                         if let error { StatusCard(title:"Could not load titles",detail:error,symbol:"wifi.exclamationmark") { Task { await load(refresh:true) } }.pageInset(layout) }
                         if let personal = feed.shelves.first(where:{$0.id == "personal"}) { PosterShelf(title:personal.title,items:personal.items) }
                         if !library.bookmarks.isEmpty { PosterShelf(title:"Your Watchlist",items:library.bookmarks) }
@@ -461,7 +469,11 @@ struct DetailView: View {
             if entry.duration > 0 && entry.seconds >= entry.duration*0.95 { return EpisodePolicy.next(in:data,after:entry.videoID) ?? current }
             return current
         }
-        return data.videos?.filter { ($0.season ?? 1)>0 && ($0.released.flatMap {CloudPolicy.date($0)} ?? .distantPast) <= Date() }.sorted { ($0.season ?? 1,$0.episode ?? 0)<($1.season ?? 1,$1.episode ?? 0) }.first
+        return EpisodePolicy.available(in:data).first
+    }
+    @State private var connectSource=false
+    private var needsSource:Bool {
+        !library.connected && downloads.ready(primaryEpisode?.id ?? metadata?.behaviorHints?.defaultVideoId ?? item.id)==nil
     }
     var primaryTitle:String {
         if let episode = primaryEpisode { return library.resume(episode.id)>0 ? "Resume Episode \(episode.episode ?? 1)" : "Play S\(episode.season ?? 1), E\(episode.episode ?? 1)" }
@@ -475,13 +487,20 @@ struct DetailView: View {
                     detailHero(height:layout.regular ? min(width*0.56,560) : min(660,width*1.4))
                     VStack(alignment:.leading,spacing:14) {
                         HStack(spacing:12) {
-                            Button { Task { await choose(videoID:primaryEpisode?.id ?? metadata?.behaviorHints?.defaultVideoId ?? item.id,title:primaryEpisode?.label ?? item.name) } } label: { Label(loading ? "Finding streams…" : primaryTitle,systemImage:"play.fill").font(.headline).foregroundStyle(.black).frame(maxWidth:.infinity).frame(height:52).background(.white,in:Capsule()) }.buttonStyle(.plain).disabled(loading || (!library.connected && downloads.ready(primaryEpisode?.id ?? item.id) == nil))
+                            Button {
+                                if needsSource {connectSource=true}
+                                else {Task {await choose(videoID:primaryEpisode?.id ?? metadata?.behaviorHints?.defaultVideoId ?? item.id,title:primaryEpisode?.label ?? item.name)}}
+                            } label: {
+                                Label(needsSource ? "Connect a Source" : (loading ? "Finding streams…" : primaryTitle),systemImage:needsSource ? "link" : "play.fill")
+                                    .font(.headline).foregroundStyle(.black).frame(maxWidth:.infinity).frame(height:52).background(.white,in:Capsule())
+                            }.buttonStyle(.plain).disabled(loading)
+                            .sheet(isPresented:$connectSource) { SettingsView() }
                             Button { library.toggleBookmark(metadata ?? item) } label: { Image(systemName:library.bookmarks.contains(where:{$0.id == item.id}) ? "checkmark" : "plus").font(.title2).frame(width:52,height:52).background(.ultraThinMaterial,in:Circle()) }.buttonStyle(.plain).accessibilityLabel("Save for later")
                             Menu { Button("Choose stream or download",systemImage:"arrow.down.circle") { Task { await choose(videoID:primaryEpisode?.id ?? metadata?.behaviorHints?.defaultVideoId ?? item.id,title:primaryEpisode?.label ?? item.name,auto:false) } } } label: { Image(systemName:"ellipsis").font(.title2).frame(width:44,height:52) }.accessibilityLabel("Title options").disabled(loading || !library.connected)
                         }
                         HStack {Text("Your opinion").font(.subheadline).foregroundStyle(.secondary);Spacer();TasteMenu(item:metadata ?? item)}
                         if downloads.ready(primaryEpisode?.id ?? item.id) != nil { Label("Available offline",systemImage:"arrow.down.circle.fill").font(.caption).foregroundStyle(Theme.accent) }
-                        else if !library.connected { Text("Connect your Stremio account in Settings to watch.").font(.callout).foregroundStyle(.secondary) }
+                        else if !library.connected { Text("Link Stremio or add a source to watch. You can also import a video in Library → Downloads.").font(.callout).foregroundStyle(.secondary) }
                         if let description = metadata?.description ?? item.description {
                             Text(description).font(.subheadline).foregroundStyle(.white.opacity(0.72)).lineLimit(expandedDescription ? nil : 3).frame(maxWidth:layout.regular ? 620 : nil,alignment:.leading)
                             Button(expandedDescription ? "LESS" : "MORE") { expandedDescription.toggle() }.font(.caption.bold()).foregroundStyle(.white.opacity(0.8))

@@ -53,6 +53,17 @@ struct Viewer: Codable {
     var pending = Set<String>()
     var edits = [String:Bool]()
     var removed: [String:Date]?
+    var gridIDs:[String]?
+    var gridSound:String?
+    func restoreGrid(from live:[MediaItem])->[MediaItem] {
+        (gridIDs ?? []).compactMap {id in live.first {$0.live && $0.id==id}}
+    }
+    mutating func rememberGrid(_ items:[MediaItem],sound:String) {
+        let ids = items.filter(\.live).prefix(4).map(\.id)
+        guard ids.count>1,ids.contains(sound) else {return}
+        gridIDs=ids
+        gridSound=sound
+    }
     var recent: [MediaItem] { ContinueWatchingPolicy.shelf(history,hidden:removed ?? [:]).map(\.item) }
     mutating func dismiss(_ entry:WatchEntry) {
         if removed == nil { removed = [:] }
@@ -111,8 +122,12 @@ struct Viewer: Codable {
         ContinueWatchingPolicy.shelf(viewer.history,hidden:viewer.removed ?? [:],details:details)
     }
     var recent:[MediaItem] { cards.map(\.item) }
+    var scheduleKey:[String] { ContinueWatchingPolicy.lookupKey(viewer.history) + viewer.saved.map(\.id) }
+    var comingUp:[ScheduledEpisode] {
+        ScheduledEpisode.upcoming(ScheduledEpisode.series(viewer.history,viewer.saved),details:details)
+    }
     func loadEpisodeDetails() async {
-        for item in ContinueWatchingPolicy.seriesForLookup(viewer.history) {
+        for item in ScheduledEpisode.series(viewer.history,viewer.saved) {
             guard !Task.isCancelled else {return}
             guard details[item.id] == nil else {continue}
             let result = await enriched(item)

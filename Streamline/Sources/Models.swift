@@ -471,7 +471,45 @@ struct CatalogChoice: Identifiable {
 struct ExternalSubtitle: Decodable, Identifiable { let id: String; let lang: String; let url: String }
 struct SubtitlesResponse: Decodable { let subtitles: [ExternalSubtitle] }
 
+struct ScheduledEpisode {
+    let item:MediaItem
+    let episode:Episode
+    let release:Date
+    var caption:String {
+        let day = release.formatted(.dateTime.month(.abbreviated).day())
+        return "S\(episode.season ?? 1) E\(episode.episode ?? 1) · \(day)"
+    }
+    static func series(_ history:[WatchEntry],_ saved:[MediaItem])->[MediaItem] {
+        let recent = ContinueWatchingPolicy.seriesForLookup(history)
+        var seen = Set(recent.map(\.id))
+        let watchlist = saved.lazy.filter { $0.type=="series" || $0.type=="anime" }
+        return recent + watchlist.filter {seen.insert($0.id).inserted}.prefix(24)
+    }
+    static func upcoming(_ items:[MediaItem], details:[String:MediaItem], now:Date = Date())->[Self] {
+        let horizon = now.addingTimeInterval(60*86400)
+        return items.compactMap { base -> Self? in
+            let item = details[base.id] ?? base
+            return item.videos?.compactMap {episode -> Self? in
+                guard (episode.season ?? 1)>0, (episode.episode ?? 0)>0,
+                      let day=EpisodePolicy.releaseDate(episode.released), day>now, day<=horizon else {return nil}
+                return Self(item:item,episode:episode,release:day)
+            }.min {($0.release,$0.episode.episode ?? 0)<($1.release,$1.episode.episode ?? 0)}
+        }.sorted {($0.release,$0.item.name)<($1.release,$1.item.name)}
+    }
+}
+
 enum EpisodePolicy {
+    static func releaseDate(_ value:String?)->Date? {
+        guard let value,!value.isEmpty else {return nil}
+        if value.count==10 {
+            let date = try? Date(value+"T00:00:00Z",strategy:.iso8601)
+            guard let date else {return nil}
+            var utc = Calendar(identifier:.gregorian)
+            utc.timeZone = TimeZone(secondsFromGMT:0)!
+            return Calendar.current.date(from:utc.dateComponents([.year,.month,.day],from:date))
+        }
+        return (try? Date(value,strategy:.iso8601)) ?? (try? Date(value,strategy:Date.ISO8601FormatStyle(includingFractionalSeconds:true)))
+    }
     static func next(in item: MediaItem, after id: String, now: Date = Date()) -> Episode? {
         let episodes = available(in:item,now:now)
         guard let index = episodes.firstIndex(where: {$0.id == id}) else { return nil }
@@ -480,10 +518,7 @@ enum EpisodePolicy {
     static func available(in item:MediaItem,now:Date = Date()) -> [Episode] {
         (item.videos ?? []).filter {
             guard ($0.season ?? 1) > 0 else { return false }
-            if let released = $0.released {
-                let fractional = ISO8601DateFormatter(); fractional.formatOptions = [.withInternetDateTime,.withFractionalSeconds]
-                if let date = fractional.date(from:released) ?? ISO8601DateFormatter().date(from:released) { return date <= now }
-            }
+            if let date=releaseDate($0.released) { return date <= now }
             return true
         }.sorted { ($0.season ?? 1, $0.episode ?? 0) < ($1.season ?? 1, $1.episode ?? 0) }
     }

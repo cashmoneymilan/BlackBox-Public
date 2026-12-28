@@ -124,7 +124,7 @@ struct Browse: View {
             if viewer != .local { ProfilePictures.shared.refresh(viewer.id) }
             await runStartup()
         }
-        .task(id:ContinueWatchingPolicy.lookupKey(library.viewer.history)) { await library.loadEpisodeDetails() }
+        .task(id:library.scheduleKey) { await library.loadEpisodeDetails() }
     }
 
     private var tabs: some View {
@@ -163,7 +163,10 @@ struct Browse: View {
             })
         }
         .fullScreenCover(isPresented: Binding(get: { !grid.isEmpty }, set: { if !$0 { grid = [] } })) {
-            MatchGrid(matches: grid)
+            MatchGrid(matches:grid, preferred:library.viewer.gridSound) { sound in
+                library.viewer.rememberGrid(grid.map(\.item),sound:sound)
+                library.persist()
+            }
         }
         .alert("Multiview", isPresented: Binding(get: { !error.isEmpty }, set: { if !$0 { error = "" } })) {
             Button("OK") {}
@@ -238,6 +241,8 @@ struct Browse: View {
                     empty("No titles available", "Check your connection or add a source.", symbol: "tv")
                 }
                 shelf("Continue Watching", library.recent, wide: true)
+                let upcoming = library.comingUp
+                shelf("Coming Up",upcoming.map(\.item),captions:Dictionary(uniqueKeysWithValues:upcoming.map {($0.item.id,$0.caption)}))
                 if !library.viewer.history.isEmpty || !library.viewer.saved.isEmpty {
                     shelf("For You", library.viewer.picks(library.catalogue))
                 }
@@ -258,7 +263,7 @@ struct Browse: View {
         }.frame(maxWidth: .infinity, minHeight: 600)
     }
 
-    func tile(_ item: MediaItem, _ key: String, wide: Bool) -> some View {
+    func tile(_ item: MediaItem, _ key: String, wide: Bool, caption:String?=nil) -> some View {
         let progress = wide ? library.cards.first { $0.item.id == item.id } : nil
         return VStack(alignment: .leading, spacing: 16) {
             Button {
@@ -292,18 +297,19 @@ struct Browse: View {
                 }
             }
             Text(item.name).font(.caption.weight(.semibold)).lineLimit(1).accessibilityHidden(true)
+            if let caption {Text(caption).font(.caption).foregroundStyle(.secondary).lineLimit(1)}
             if let progress { Text(progress.shelfLabel).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
         }.frame(width: wide ? 404 : 220, alignment: .leading)
     }
 
-    @ViewBuilder func shelf(_ label: String, _ items: [MediaItem], wide: Bool = false) -> some View {
+    @ViewBuilder func shelf(_ label: String, _ items: [MediaItem], wide: Bool = false, captions:[String:String]=[:]) -> some View {
         if !items.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
                 Text(label).font(.title3.bold()).padding(.leading, 96)
                 ScrollView(.horizontal) {
                     LazyHStack(spacing: 32) {
                         ForEach(items) { item in
-                            tile(item, label + item.id, wide: wide)
+                            tile(item, label + item.id, wide: wide, caption:captions[item.id])
                                 .task(id:item) {
                                     guard let index = items.firstIndex(where: { $0.id == item.id }), index % 4 == 0 else { return }
                                     await MediaArtworkCache.shared.warm(Array(items.dropFirst(index).prefix(8)),wide:wide)
@@ -336,11 +342,15 @@ struct Browse: View {
                             }
                         }.pickerStyle(.menu)
                     }
+                    let previous=library.viewer.restoreGrid(from:live)
+                    if previous.count>=2 && previous.map(\.id) != Array(pins.prefix(4)).map(\.id) {
+                        Button("Restore Grid",systemImage:"arrow.counterclockwise") {Task {await startGrid(previous)}}.disabled(building)
+                    }
                     if pins.count >= 2 {
                         Button {
                             Task { await startGrid(pins) }
                         } label: {
-                            Label(building ? "Opening…" : "Multiview", systemImage: "rectangle.split.2x2")
+                            Label(building ? "Opening…" : (previous.count>=2 && previous.map(\.id) == Array(pins.prefix(4)).map(\.id) ? "Restore Grid" : "Multiview"), systemImage: "rectangle.split.2x2")
                         }.disabled(building)
                     }
                 }.tvActions().padding(.horizontal, 96).focusSection()
@@ -531,12 +541,13 @@ struct Browse: View {
         building = true
         defer { building = false }
         var games = [Screening]()
-        for item in channels.prefix(4) {
+        for item in channels.prefix(8) {
+            if games.count==4 || Task.isCancelled || current != profile {break}
             let id = item.behaviorHints?.defaultVideoId ?? item.id
             let urls = await library.streams(item,id)
             if !urls.isEmpty { games.append(Screening(item:item,video:id,sources:urls,offset:0)) }
         }
-        guard current == profile else { return }
+        guard current == profile,!Task.isCancelled else { return }
         if games.count >= 2 { grid = games } else { error = "Pin at least two channels with direct streams." }
     }
 }
