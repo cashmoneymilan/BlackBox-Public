@@ -64,3 +64,5 @@ V2 uses the search result and selected episode to link the devices. The 11-secon
 V3 opens with matching playback on three screens. The rounded TV in the supplied clip transitions into the app icon. Studio.py renders Cycles plates and projections. StudioCut.py uses OpenCV, Pillow and NumPy with private V2 frames, search and detail captures, and the folded Duo debug overlay on black. Keep all media local. Episode labels and progress graphics are composited.
 
 Five concept stills explore a physical CRT icon, blue LED reflections and a matching closing shot. Treat the generated screens as framing references. Use real UI captures and continuous playback footage for the film.
+
+X review — [Pose](https://x.com/Jaytel/status/2059320775841079493) keeps the same face across changing storefronts. [Cova](https://x.com/covacut/status/2100990018391265297) opens with expressive type built around a face and textured imagery. Proposed test — keep one scene fixed while the player and surroundings change. Drop the mirrored floor, blue edge lights and repeated device portraits.
