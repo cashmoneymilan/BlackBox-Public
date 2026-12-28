@@ -253,10 +253,11 @@ def collage(t):
   center(a,size(media(2.19),int(512+1900*z)),800,450)
   return paper(blend(a,finish(0),z),k)
  return finish(t-8.8)
-fn=collage if art else flow
-if len(sys.argv)>3:
- samples=[cv.resize(fn(float(t)),(340,191),interpolation=cv.INTER_AREA) for t in sys.argv[3:]]
- cv.imwrite(str(D/(sys.argv[2]+'-sheet.jpg')),np.vstack([np.hstack(samples[i:i+4]) for i in range(0,len(samples),4)]))
-else:
- for i in range(319 if art else 291):
-  sys.stdout.buffer.write(fn(i/30).tobytes())
+if __name__=="__main__":
+ fn=collage if art else flow
+ if len(sys.argv)>3:
+  samples=[cv.resize(fn(float(t)),(340,191),interpolation=cv.INTER_AREA) for t in sys.argv[3:]]
+  cv.imwrite(str(D/(sys.argv[2]+'-sheet.jpg')),np.vstack([np.hstack(samples[i:i+4]) for i in range(0,len(samples),4)]))
+ else:
+  for i in range(319 if art else 291):
+   sys.stdout.buffer.write(fn(i/30).tobytes())
