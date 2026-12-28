@@ -13,6 +13,41 @@ import MediaPlayer
 import Darwin
 #endif
 
+// Same episode action on desktop and touch screens, independent of transport visibility.
+private struct EpisodeActionLabel: View {
+    let episode: Episode
+    let countdown: Int?
+    var body: some View {
+        VStack(alignment:.leading,spacing:3) {
+            Text(countdown.map { "Up Next in \($0)s" } ?? "Up Next")
+                .font(.caption.weight(.semibold)).foregroundStyle(.secondary).monospacedDigit()
+            Text(episode.label).font(.subheadline.weight(.semibold)).lineLimit(1)
+        }
+    }
+}
+
+func episodeActions(episode:Episode, countdown:Int?, loading:Bool, play:@escaping ()->Void,
+                    cancel:@escaping ()->Void) -> some View {
+    VStack(alignment:.leading,spacing:10) {
+        HStack(spacing:12) {
+            if let artwork = episode.thumbnail, let url = URL(string:artwork) {
+                AsyncImage(url:url) { image in image.resizable().scaledToFill() }
+                    placeholder: { Image(systemName:"play.rectangle").foregroundStyle(.secondary) }
+                    .frame(width:72,height:44).clipped().clipShape(RoundedRectangle(cornerRadius:10))
+            }
+            EpisodeActionLabel(episode:episode,countdown:countdown)
+        }
+        HStack(spacing:12) {
+            Button(action:play) { Label(loading ? "Loading…" : "Play now",systemImage:"play.fill") }
+                .buttonStyle(.borderedProminent).tint(Theme.accent).disabled(loading)
+            Button(countdown == nil ? "Dismiss" : "Cancel",action:cancel)
+                .buttonStyle(.bordered).disabled(loading)
+        }.controlSize(.large)
+    }.padding(12).frame(maxWidth:330,alignment:.leading)
+        .background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:18))
+        .environment(\.colorScheme,.dark)
+}
+
 // Local, bounded record of playback attempts for diagnosing failed episodes.
 // Never stores stream URLs, headers or account data: only titles, stream labels
 // and outcomes. Application Support/BlackBox/playback-log.txt, last 400 lines.
@@ -77,7 +112,7 @@ final class PlayerController: NSObject, ObservableObject, VLCMediaPlayerDelegate
     @Published var subtitleSelection = "Off"
     @Published var audioTracks: [Track] = [] { didSet { audioTracksChanged(); autoSubtitles() } }
     @Published private(set) var skipSegment: SkipSegment?
-    private var skipSession = SkipSession()
+    private var markersReady = false, usedFallback = false
     private var skipTask: Task<Void,Never>?
     private var skipGeneration = UUID()
     private var requestedSegments = false
@@ -266,7 +301,7 @@ final class PlayerController: NSObject, ObservableObject, VLCMediaPlayerDelegate
         let url = request.localURL ?? request.streams[safe: attempt]?.playableURL
         guard let url else { status = "No playable stream. Try another source."; failed = true; PlaybackLog.record("NO PLAYABLE LINK for attempt \(attempt+1)/\(request.streams.count) \(PlaybackLog.label(request.streams[safe:attempt]))"); return }
         skipTask?.cancel(); skipGeneration = UUID(); requestedSegments = false
-        skipSegment = nil; skipSession = SkipSession(); remoteSegments = []; chapterSegments = []; chapterTick = 0
+        skipSegment = nil; markersReady = false; usedFallback = false; remoteSegments = []; chapterSegments = []; chapterTick = 0
         player.stop()
         #if os(iOS)
         nativeTrackTask?.cancel(); nativeSubtitleOptions = []; nativeAudioOptions = []
@@ -394,7 +429,10 @@ final class PlayerController: NSObject, ObservableObject, VLCMediaPlayerDelegate
         if seconds != newTime { seconds = newTime }
         let newPlaying = player.isPlaying && !pausedByUser
         if playing != newPlaying { playing = newPlaying }
-        if !ended && startedPlayback && !playing && (player.state == .ended || duration > 0 && max(observedTime,previousTime) >= duration-1 && player.state != .paused) {
+        // VLC may hold the final picture as .paused without ever reporting .ended.
+        let heldFinalFrame = EpisodePrompts.atEnd(seconds:player.state == .stopped ? max(previousTime,observedTime) : observedTime,duration:duration,
+            pausedByUser:pausedByUser, seeking:pendingSeek != nil)
+        if !ended && startedPlayback && !playing && (player.state == .ended || heldFinalFrame) {
             ended = true; seconds = duration; progressCallback?(seconds,duration)
         }
         if player.state == .error { fallback("VLC error"); return }
@@ -509,7 +547,6 @@ final class PlayerController: NSObject, ObservableObject, VLCMediaPlayerDelegate
         if casting { ended = false; seconds = bounded; CastManager.shared.seek(bounded); return }
         #endif
         guard isSeekable else { return }
-        skipSession.manualSeek(to: bounded)
         #if os(iOS)
         if nativePlayback {
             ended = false; seconds = bounded; pendingSeek = bounded; seekRequestedAt = Date(); lastAdvance = Date()
@@ -538,6 +575,7 @@ final class PlayerController: NSObject, ObservableObject, VLCMediaPlayerDelegate
             cooling = false; status = ""
         }
         #endif
+        if value && ended && request?.isLive == false { resumeSeconds = 0; open(); return }
         if userInitiated { pausedByUser = !value }
         lastAdvance = Date()
         #if os(iOS)
@@ -733,7 +771,7 @@ final class PlayerController: NSObject, ObservableObject, VLCMediaPlayerDelegate
             let skipFixture=ProcessInfo.processInfo.arguments.contains("--skip-demo") || ProcessInfo.processInfo.arguments.contains("--skip-auto-demo")
             #endif
             if skipFixture {
-                fixture = true
+                fixture = true; markersReady = true
                 remoteSegments = SkipPolicy.valid([
                     SkipSegment(kind:.intro,start:0,end:20,source:"Fixture"),
                     SkipSegment(kind:.recap,start:21,end:40,source:"Fixture"),
@@ -745,26 +783,25 @@ final class PlayerController: NSObject, ObservableObject, VLCMediaPlayerDelegate
             skipTask = Task { @MainActor [weak self] in
                 let values = await SkipSegmentService.shared.segments(for:request,duration:runtime)
                 guard !Task.isCancelled, let self, self.skipGeneration == generation else { return }
-                self.remoteSegments = values
+                self.remoteSegments = values; self.markersReady = true
             }
             }
         }
         let chapterKinds = Set(chapterSegments.map(\.kind))
-        skipSession.segments = SkipPolicy.valid(chapterSegments + remoteSegments.filter { !chapterKinds.contains($0.kind) },duration:duration)
-        let active = isSeekable && !ended && status.isEmpty ? SkipPolicy.active(skipSession.segments,at:seconds) : nil
+        let segments = SkipPolicy.valid(chapterSegments + remoteSegments.filter { !chapterKinds.contains($0.kind) },duration:duration)
+        let enabled = UserDefaults.standard.object(forKey:"blackbox.showSkipButtons") as? Bool ?? true
+        let active = enabled && isSeekable && !ended && status.isEmpty && pendingSeek == nil
+            ? EpisodePrompts.skip(segments,seconds:seconds,duration:duration,
+                episodic:["series","anime"].contains(request.item?.type ?? ""),
+                ready:markersReady,usedFallback:usedFallback) : nil
         if skipSegment != active { skipSegment = active }
-        var automatic = UserDefaults.standard.bool(forKey:"blackbox.autoSkipSegments")
-        #if DEBUG
-        if ProcessInfo.processInfo.arguments.contains("--skip-auto-demo") { automatic = true }
-        #endif
-        if pendingSeek == nil, status.isEmpty, isSeekable,
-           let value = skipSession.automatic(at:seconds,playing:playing && !ended,enabled:automatic) {
-            performSkip(value)
-        }
     }
     func skipCurrentSegment() {
-        guard let value = skipSegment, isSeekable else { return }
-        skipSession.handled.insert(value.id)
+        guard var value = skipSegment, isSeekable, !ended else { return }
+        if value.source == "Fallback" {
+            usedFallback = true
+            value.end = seconds + 85
+        }
         performSkip(value)
     }
     private func performSkip(_ value:SkipSegment) {
@@ -1210,6 +1247,7 @@ struct PlayerScreen: View {
     @State private var nextLoading = false
     @State private var nextError: String?
     @State private var nextCountdown: Int?
+    @State private var dismissedNext = false
     @State private var sourceRefreshTask: Task<Void,Never>?
     @State private var sourceRefreshCount = 0
     @State private var retryLive = true
@@ -1262,16 +1300,27 @@ struct PlayerScreen: View {
                             .zIndex(3)
                     }
                 }
-                if let segment = controller.skipSegment, !touchLocked {
-                    VStack { Spacer(); HStack { Spacer()
-                        Button { controller.skipCurrentSegment(); scheduleHide() } label: {
-                            Text(segment.kind.label).font(.subheadline.weight(.semibold)).padding(.horizontal,20).frame(height:44)
-                                .background(.ultraThinMaterial,in:Capsule())
-                        }.buttonStyle(.plain).accessibilityLabel(segment.kind.label)
-                    }}
+                if !touchLocked && !controller.failed && !current.isLive {
+                    VStack(alignment:.trailing,spacing:10) {
+                        if !controller.ended, let segment = controller.skipSegment {
+                            Button { controller.skipCurrentSegment(); scheduleHide() } label: {
+                                Text(segment.prompt).font(.subheadline.weight(.semibold)).padding(.horizontal,20).frame(height:44)
+                                    .background(.ultraThinMaterial,in:Capsule())
+                            }.buttonStyle(.plain)
+                        }
+                        if !dismissedNext, let episode = nextEpisode,
+                           EpisodePrompts.showNext(seconds:controller.seconds,duration:controller.duration,
+                               ending:controller.skipSegment?.kind == .ending,ended:controller.ended) {
+                            episodeActions(episode:episode,countdown:nextCountdown,loading:nextLoading,play:{
+                                nextTask?.cancel(); nextTask = Task { await playNext() }
+                            },cancel:{
+                                nextTask?.cancel(); nextCountdown = nil; dismissedNext = true
+                            })
+                        }
+                    }
                     .padding(.trailing,max(safeGeometry.safeAreaInsets.trailing,landscape ? 30 : 20))
-                    .padding(.bottom,safeGeometry.safeAreaInsets.bottom + (controls || !controller.playing ? 112 : 28))
-                    .zIndex(4)
+                    .padding(.bottom,safeGeometry.safeAreaInsets.bottom + (showControls ? 112 : 28))
+                    .frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.bottomTrailing).zIndex(4)
                 }
                 if touchLocked {
                     VStack { HStack {
@@ -1308,6 +1357,7 @@ struct PlayerScreen: View {
             PlayerOrientation.enterPlayer()
         }
         .onChange(of:scenePhase) { _, phase in
+            if phase != .active && nextCountdown != nil { nextTask?.cancel(); nextCountdown = nil }
             controller.appPhaseChanged(phase)
             if phase == .active { PlayerOrientation.enterPlayer() }
         }
@@ -1321,13 +1371,19 @@ struct PlayerScreen: View {
             await loadSubtitles()
         }
         .onChange(of: controller.playing) { _, playing in if playing { scheduleHide() } else { controls = true } }
+        .onChange(of:touchLocked) { _, locked in
+            if locked && nextCountdown != nil { nextTask?.cancel(); nextCountdown = nil }
+        }
         .onChange(of:controller.ended) { _, ended in
             if ended && current.isLive && retryLive { sourceRefreshTask?.cancel(); sourceRefreshTask = Task { await refreshSources() } }
-            if ended && library.autoplayNext && nextEpisode != nil {
+            if !ended {
+                if nextCountdown != nil { nextTask?.cancel(); nextCountdown = nil }
+                dismissedNext = false
+            } else if scenePhase == .active && !current.isLive && !touchLocked && !dismissedNext && !nextLoading && library.autoplayNext && nextEpisode != nil {
                 controls = true
                 nextTask = Task {
-                    for value in (1...5).reversed() { nextCountdown = value; try? await Task.sleep(for:.seconds(1)); guard !Task.isCancelled else { return } }
-                    nextCountdown = nil; await playNext()
+                    for value in (1...EpisodePrompts.countdown).reversed() { nextCountdown = value; try? await Task.sleep(for:.seconds(1)); guard !Task.isCancelled else { return } }
+                    nextCountdown = nil; if controller.ended && !touchLocked && !dismissedNext { await playNext() }
                 }
             }
         }
@@ -1389,7 +1445,6 @@ struct PlayerScreen: View {
                 Spacer()
                 if let episode = nextEpisode {
                     Button { nextTask?.cancel(); nextTask = Task { await playNext() } } label: { Group { if nextLoading { ProgressView() } else { Image(systemName:"forward.end.fill").font(.title3.weight(.semibold)) } }.frame(width:44,height:44).background(.ultraThinMaterial,in:Circle()) }.disabled(nextLoading).accessibilityLabel("Play \(episode.label)")
-                    if let nextCountdown { Text("\(nextCountdown)s"); Button("Cancel") { nextTask?.cancel(); self.nextCountdown = nil } }
                 }
             }.padding(.bottom,4)
             if controller.duration > 0 {
@@ -1497,7 +1552,7 @@ struct PlayerScreen: View {
             controller.close(detach:false)
             library.remember(item,videoID:episode.id,label:episode.label)
             let value = PlaybackRequest(title:"\(item.name) · \(episode.label)",videoID:episode.id,streams:streams,item:item)
-            activeRequest = value; start(value); controls = true; scheduleHide(); await loadSubtitles()
+            dismissedNext = false; activeRequest = value; start(value); controls = true; scheduleHide(); await loadSubtitles()
         } catch { nextError = error.localizedDescription }
         nextLoading = false
     }

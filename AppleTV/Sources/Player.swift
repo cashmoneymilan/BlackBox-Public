@@ -17,6 +17,8 @@ struct PlayerSurface: UIViewControllerRepresentable {
     let switchSource: (Int) -> Void
     let next: (Episode) -> Void
     let nearEnd: Bool
+    let segment: SkipSegment?
+    let acceptSkip: () -> Void
 
     func makeUIViewController(context: Context) -> AVPlayerViewController {
         let view = AVPlayerViewController()
@@ -31,6 +33,7 @@ struct PlayerSurface: UIViewControllerRepresentable {
     final class Coordinator {
         var selectedSource = -1
         var showingNext = false
+        var prompt: String?
     }
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -69,11 +72,17 @@ struct PlayerSurface: UIViewControllerRepresentable {
             })
             view.transportBarCustomMenuItems = controls
         }
-        if nearEnd != state.showingNext {
+        if nearEnd != state.showingNext || state.prompt != segment?.prompt {
             state.showingNext = nearEnd
+            state.prompt = segment?.prompt
+            var actions: [UIAction] = []
+            if let segment {
+                actions.append(UIAction(title:segment.prompt,image:UIImage(systemName:"forward.fill")) { _ in acceptSkip() })
+            }
             if nearEnd, let upcoming {
-                view.contextualActions = [UIAction(title: "Next Episode", image: UIImage(systemName: "forward.end.fill")) { _ in next(upcoming) }]
-            } else { view.contextualActions = [] }
+                actions.append(UIAction(title:"Up Next · " + upcoming.label,image:UIImage(systemName:"forward.end.fill")) { _ in next(upcoming) })
+            }
+            view.contextualActions = actions
         }
     }
 
@@ -101,6 +110,23 @@ struct ScreeningView: View {
     @State private var finished = false
     @State private var seek: Double = 0
     @State private var nearEnd = false
+    @State private var markers:[SkipSegment]?
+    @State private var markerTask:Task<Void,Never>?
+    @State private var segment:SkipSegment?
+    @State private var usedFallback = false
+    @State private var countdown:Int?
+    @State private var cancelled = false
+    @State private var advancing = false
+    private var autoplay:Bool {
+        UserDefaults.standard.object(forKey:"streamline.autoplayNext." + library.profile) as? Bool ?? true
+    }
+    private func playNext(_ episode:Episode) {
+        guard !advancing else {return}
+        advancing=true
+        if !finished {save()}
+        player.pause()
+        next(episode)
+    }
     @State private var sample = PlaybackSample()
     @State private var rejected = Set<Int>()
     @State private var priorSource:Int?
@@ -118,7 +144,9 @@ struct ScreeningView: View {
                           systemImage: failed ? "exclamationmark.circle" : "checkmark.circle").font(.title.bold())
                     if failed { Text("None of the available sources could play this title.").foregroundStyle(.secondary) }
                     if finished, let ep = EpisodePolicy.next(in:screening.item,after:screening.video) {
-                        Button("Next episode   " + ep.label) { next(ep) }
+                        Text(countdown.map { "Up Next in \($0)s" } ?? "Up Next").monospacedDigit()
+                        Button("Play now   " + ep.label) { playNext(ep) }.disabled(advancing)
+                        if countdown != nil { Button("Cancel") { cancelled=true; countdown=nil } }
                     }
                     if failed {
                         Button("Retry") { rejected=[]; priorSource=nil; manual=false; source = 0; start() }
@@ -135,7 +163,15 @@ struct ScreeningView: View {
                     source=index
                     manual=true
                     start(paused: paused)
-                }, next: { episode in save(); player.pause(); next(episode) }, nearEnd: nearEnd)
+                }, next:playNext, nearEnd:nearEnd, segment:segment, acceptSkip:{
+                    guard let segment,let item=player.currentItem else {return}
+                    let now=item.currentTime().seconds
+                    guard let active=EpisodePrompts.skip(markers ?? [],seconds:now,duration:item.duration.seconds,
+                        episodic:true,ready:markers != nil,usedFallback:usedFallback),active.prompt == segment.prompt else {return}
+                    usedFallback = usedFallback || active.source == "Fallback"
+                    self.segment=nil
+                    player.seek(to:CMTime(seconds:active.end,preferredTimescale:600))
+                })
             }
         }
         .ignoresSafeArea()
@@ -143,7 +179,17 @@ struct ScreeningView: View {
         .onChange(of: phase) { _, value in
             if value == .background { save(); player.pause() }
         }
-        .onDisappear { if !finished { save() }; player.pause(); player.replaceCurrentItem(with:nil) }
+        .task(id:finished && !cancelled && !advancing && phase == .active) {
+            countdown=nil
+            guard finished,!cancelled,!advancing,phase == .active,autoplay,
+                  let ep=EpisodePolicy.next(in:screening.item,after:screening.video) else {return}
+            for second in (1...EpisodePrompts.countdown).reversed() {
+                countdown=second
+                do {try await Task.sleep(for:.seconds(1))} catch {return}
+            }
+            if !Task.isCancelled && !cancelled {playNext(ep)}
+        }
+        .onDisappear { markerTask?.cancel(); if !finished { save() }; player.pause(); player.replaceCurrentItem(with:nil) }
         .onReceive(NotificationCenter.default.publisher(for:.AVPlayerItemDidPlayToEndTime)) { n in
             guard let item = n.object as? AVPlayerItem, item === player.currentItem else { return }
             if screening.item.live { advance(); return }
@@ -178,8 +224,19 @@ struct ScreeningView: View {
                     if stalled >= 18 { stalled = 0; advance() }
                 } else { stalled = 0 }
                 if !screening.item.live, let item = player.currentItem {
-                    let remaining = item.duration.seconds - item.currentTime().seconds
-                    nearEnd = item.duration.seconds > 60 && remaining.isFinite && remaining > 0 && remaining <= 30
+                    let duration=item.duration.seconds, now=item.currentTime().seconds
+                    if duration.isFinite, duration > 10, now.isFinite, ["series","anime"].contains(screening.item.type) {
+                        if markerTask == nil {
+                            let request=PlaybackRequest(title:screening.item.name,videoID:screening.video,streams:[],item:screening.item)
+                            markerTask=Task { @MainActor in
+                                let values=await SkipSegmentService.shared.segments(for:request,duration:duration)
+                                if !Task.isCancelled {markers=values}
+                            }
+                        }
+                        segment=EpisodePrompts.skip(markers ?? [],seconds:now,duration:duration,episodic:true,
+                            ready:markers != nil,usedFallback:usedFallback)
+                    }
+                    nearEnd=EpisodePrompts.showNext(seconds:now,duration:duration,ending:segment?.kind == .ending,ended:false)
                 }
                 ticks += 1
                 if ticks % 15 == 0 { save() }
@@ -188,6 +245,7 @@ struct ScreeningView: View {
     }
     func start(paused: Bool = false) {
         nearEnd = false
+        markerTask?.cancel(); markerTask=nil; markers=nil; segment=nil
         failed = false
         let item = AVPlayerItem(url: screening.sources[source])
         let title = AVMutableMetadataItem()

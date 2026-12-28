@@ -13,6 +13,7 @@
 		178060533996C0328DC70E50 /* TitleView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 296C17EE3A0A88F77ECBBE56 /* TitleView.swift */; };
 		19CF57A8AD3AD6C5E3B88296 /* OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = DE2803ECEB7134E1DFF8EF58 /* OFL.txt */; };
 		1A2BD19E9A0817AD3556DD31 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1F72EDE26FE4CEDBC0E71AE /* Models.swift */; };
+		43424154494D455200000001 /* SkipSegments.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43424154494D455200000002 /* SkipSegments.swift */; };
 		E621389570B25F0AB1BE4031 /* PictureGallery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71C617BFCE6055BFBB98E759 /* PictureGallery.swift */; };
 		3AC66F3FDE4A9E30A06A94A7 /* libz.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = 7E7F242FFB8E5B1699E4A38A /* libz.tbd */; };
 		48291234C18C1CA4010D8EF0 /* Media.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 90916D2E6F30B43602DE78BC /* Media.xcassets */; };
@@ -79,6 +80,7 @@
 		B972AE0650219727C601EEC5 /* BlackBoxTV.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = BlackBoxTV.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		BEB3C591E63D1D1BC21C06CF /* InterDisplay.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = InterDisplay.ttf; sourceTree = "<group>"; };
 		C1F72EDE26FE4CEDBC0E71AE /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
+		43424154494D455200000002 /* SkipSegments.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SkipSegments.swift; sourceTree = "<group>"; };
 		71C617BFCE6055BFBB98E759 /* PictureGallery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PictureGallery.swift; sourceTree = "<group>"; };
 		D3CE2117F31E15B68B875BB0 /* Cloud.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cloud.swift; sourceTree = "<group>"; };
 		DE2803ECEB7134E1DFF8EF58 /* OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = OFL.txt; sourceTree = "<group>"; };
@@ -178,6 +180,7 @@
 			children = (
 				D3CE2117F31E15B68B875BB0 /* Cloud.swift */,
 				C1F72EDE26FE4CEDBC0E71AE /* Models.swift */,
+				43424154494D455200000002 /* SkipSegments.swift */,
 				71C617BFCE6055BFBB98E759 /* PictureGallery.swift */,
 				F791BCD6C06DF156CD3DE6DE /* Network.swift */,
 				690A57C869140E5CF224250D /* Watched.swift */,
@@ -329,6 +332,7 @@
 				64C100D67920081C9E5BF45C /* Cloud.swift in Sources */,
 				92E522E41516EB4CB00D09A2 /* Library.swift in Sources */,
 				1A2BD19E9A0817AD3556DD31 /* Models.swift in Sources */,
+				43424154494D455200000001 /* SkipSegments.swift in Sources */,
 				E621389570B25F0AB1BE4031 /* PictureGallery.swift in Sources */,
 				6013072EE7E7E69BF8F183AF /* Network.swift in Sources */,
 				8DA055A4E5ED9667ECDCB234 /* Player.swift in Sources */,

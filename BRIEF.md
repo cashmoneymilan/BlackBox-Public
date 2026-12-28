@@ -4,6 +4,8 @@
 Keep weekend matches in view on Mac and make a show easy to pick up on another screen. Preserve accounts, signing identities, downloads and the [Retro interface](DESIGN.md).
 
 ## Status
+Apple episode controls now offer manual skips, a labelled 85-second fallback and Up Next. Mac and mobile show the upcoming episode during credits or the last 30 seconds. Apple autoplay waits until playback ends and offers ten seconds to cancel. Mac build 46 installed locally with 1.9.0 in build/installed-before-46.app. These changes are newer than the public preview.
+
 [2.0 preview 1](https://github.com/cashmoneymilan/BlackBox-Public/releases/tag/v2.0.0-preview.1) includes Mac, mobile and Apple TV build 45, plus Roku 2.0.1. Stable 1.9.0 stays available. The Mac image is notarized. Sign the mobile and TV IPAs locally. The public channel uses initials. Keep a personal gallery installation separate.
 
 Account separation covers offline files, pending changes and playback preferences. Continue Watching resolves released episodes. Mac and mobile can follow teams. Mac and tvOS restore match grids. [Acceptance record](RELEASE-2.md) and [verification](VERIFICATION.md) distinguish real devices, simulators and automated checks.

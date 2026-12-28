@@ -2,6 +2,12 @@
 
 The latest checks are listed first. The platform table records the initial preview on 24 December 2026.
 
+## Episode controls after preview 1
+
+- Apple Debug builds passed on macOS and the iOS and tvOS simulator targets. The Mac Release build 46 passed signature, entitlement and designated requirement comparison against the local build 37.
+- 50 skip checks and 22 desktop layout checks passed. A muted local Mac test used the obsolete automatic skip preference. The intro stayed on screen. A 68-second test showed Skip Ending and Up Next together. VLC held the last frame in its paused state, which initially suppressed the countdown. After the fix a 13-second clip completed, showed a cancellable countdown and advanced to episode two. Intentional pause and pending seek were checked separately in the timing policy.
+- The TV uses native contextual actions. Double-check remote focus, cancellation and provider-specific timings on hardware. The older Roku and Android TV players still start their countdown during the credits when autoplay is enabled. No TV installations or public package updates in this pass.
+
 ## 2.0 preview 1
 
 - **Mac, iOS and tvOS** compiled in Release and Debug. Build 45. The mounted Mac disk image passed signature verification, notarization, stapling and Gatekeeper checks. Its designated requirement and entitlements match the previous public distribution. A separate development-signed Mac installation was left untouched.

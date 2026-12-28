@@ -470,6 +470,7 @@ struct Browse: View {
         [("Action",0x8e2c2c),("Comedy",0x8a6a1f),("Crime",0x3a3f55),("Drama",0x5b2e6e),("Animation",0x1f6e6a),("Science Fiction",0x1e4c8f),("Horror",0x4a1414),("Thriller",0x2f4f3a),("Documentary",0x5a4a2e),("Romance",0x8c3a5e)]
     }
 
+    @State private var autoplayNext = true
     var settings: some View {
         HStack(spacing: 96) {
             VStack(spacing: 24) {
@@ -496,6 +497,11 @@ struct Browse: View {
                     Button("Refresh", systemImage: "arrow.clockwise") {
                         Task { await library.load() }
                     }.disabled(library.busy)
+                }
+                Section("Playback") {
+                    Toggle("Automatically play next episode",isOn:$autoplayNext)
+                        .onAppear {autoplayNext=UserDefaults.standard.object(forKey:"streamline.autoplayNext." + profile) as? Bool ?? true}
+                        .onChange(of:autoplayNext) { _, value in UserDefaults.standard.set(value,forKey:"streamline.autoplayNext." + profile) }
                 }
                 Section("Sources") {
                     Button("Add a Source", systemImage: "plus") { addingSource = true }.disabled(library.busy)

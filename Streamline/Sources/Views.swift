@@ -772,7 +772,7 @@ struct SettingsView: View {
     @State private var password = ""
     @State private var saving = false
     @State private var message: String?
-    @AppStorage("blackbox.autoSkipSegments") private var autoSkipSegments = false
+    @AppStorage("blackbox.showSkipButtons") private var showSkipButtons = true
     @AppStorage("streamline.autoplayNext") private var autoplay = true
     @State private var browserURL: URL?
     @State private var loginTask: Task<Void,Never>?
@@ -817,7 +817,7 @@ struct SettingsView: View {
                 }
                 Section { NavigationLink {ChatGPTSettingsView()} label: {Label("ChatGPT",systemImage:"bubble.left.and.bubble.right")} }
                 Section("Playback") {
-                    Toggle("Automatically play next episode",isOn:$autoplay);Toggle("Automatically skip intro, recap & ending",isOn:$autoSkipSegments)
+                    Toggle("Automatically play next episode",isOn:$autoplay);Toggle("Show skip buttons",isOn:$showSkipButtons)
                     Label("Subtitles start off",systemImage:"captions.bubble")
                     Label("Landscape viewing",systemImage:"iphone.gen3.radiowaves.left.and.right")
                     Label("Skip back / forward 15 seconds",systemImage:"goforward.15")

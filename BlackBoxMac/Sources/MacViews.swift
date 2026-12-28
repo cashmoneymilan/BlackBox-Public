@@ -1384,7 +1384,7 @@ struct MacSettings:View {
     @State private var signingIn=false
     @State private var showingChatGPT=MacScreenRoute.screen=="chatgpt"
     @State private var loginTask:Task<Void,Never>?
-    @AppStorage("blackbox.autoSkipSegments") private var autoSkipSegments = false
+    @AppStorage("blackbox.showSkipButtons") private var showSkipButtons = true
     @AppStorage("blackbox.preferEfficientStreams") private var preferEfficient = true
     @AppStorage("streamline.autoplayNext") private var autoplay=true
     @AppStorage("blackbox.offline.limitGB") private var limit=50
@@ -1433,7 +1433,7 @@ struct MacSettings:View {
         }
         BBGroup(title:"Playback",footer:"Subtitles start off. Space pauses, ← and → skip 15 seconds, F toggles full screen.") {
             BBRow(title:"Play the next episode automatically") {BBSwitch(isOn:$autoplay)}
-            BBRow(title:"Skip intros, recaps and endings") {BBSwitch(isOn:$autoSkipSegments)}
+            BBRow(title:"Show skip buttons") {BBSwitch(isOn:$showSkipButtons)}
             BBRow(title:"Prefer energy-efficient streams",detail:"Picks streams your Mac decodes in hardware, usually 1080p over heavy 4K files.") {BBSwitch(isOn:$preferEfficient)}
         }
         BBGroup(title:"Downloads") {

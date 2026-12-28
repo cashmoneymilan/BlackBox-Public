@@ -111,17 +111,27 @@ enum SkipPolicy {
     }
 }
 
-// Per-playback state also prevents auto-skip loops and respects a deliberate rewind.
-struct SkipSession {
-    var segments:[SkipSegment]=[]
-    var handled=Set<String>()
-    mutating func manualSeek(to seconds:Double) {
-        for value in segments where seconds >= value.start && seconds < value.end {handled.insert(value.id)}
+// A prompt offers an action. Playback only moves when the viewer accepts it.
+enum EpisodePrompts {
+    static let countdown = 10
+    static func atEnd(seconds:Double,duration:Double,pausedByUser:Bool,seeking:Bool) -> Bool {
+        !pausedByUser && !seeking && duration > 1 && seconds >= duration-1
     }
-    mutating func automatic(at seconds:Double, playing:Bool, enabled:Bool) -> SkipSegment? {
-        guard playing,enabled,let value=SkipPolicy.active(segments,at:seconds),handled.insert(value.id).inserted else {return nil}
-        return value
+    static func skip(_ segments:[SkipSegment], seconds:Double, duration:Double, episodic:Bool,
+                     ready:Bool, usedFallback:Bool) -> SkipSegment? {
+        if let marker = SkipPolicy.active(segments,at:seconds) { return marker }
+        guard ready, episodic, !usedFallback, duration.isFinite, duration > 600,
+              seconds >= 0, seconds < 240, !segments.contains(where: { $0.kind == .intro }) else { return nil }
+        return SkipSegment(kind:.intro,start:0,end:seconds+85,source:"Fallback")
     }
+
+    static func showNext(seconds:Double, duration:Double, ending:Bool, ended:Bool) -> Bool {
+        ended || ending || (duration.isFinite && duration > 60 && seconds >= duration-30)
+    }
+}
+
+extension SkipSegment {
+    var prompt: String { source == "Fallback" ? "Skip Intro · 85s" : kind.label }
 }
 
 actor SkipSegmentService {
