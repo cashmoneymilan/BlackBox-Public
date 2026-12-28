@@ -14,6 +14,14 @@ if not 1 <= len(images) <= 8:
     raise SystemExit("Place 1–8 PNG or JPEG portraits in build/portraits.")
 frames_path = gallery / "frames.json"
 frames = json.loads(frames_path.read_text()) if frames_path.exists() else {}
+prefs_path = gallery / "preferences.json"
+prefs = json.loads(prefs_path.read_text()) if prefs_path.exists() else {}
+accents = prefs.get("accents", {})
+home_modes = prefs.get("home", {})
+if not isinstance(accents, dict) or any(a not in ("red", "gold", "blue", "slate", "teal") for a in accents.values()):
+    raise SystemExit("Use a supported accent for each portrait.")
+if not isinstance(home_modes, dict) or any(mode not in ("Continue", "Football", "Shows", "Pinned") for mode in home_modes.values()):
+    raise SystemExit("Choose Continue, Football, Shows or Pinned for Home.")
 art = {}
 for path in images:
     if not re.fullmatch("[a-z0-9_-]{1,32}", path.stem) or path.is_symlink() or path.stem in art:
@@ -29,7 +37,7 @@ for path in images:
     x, y, w, h = frame
     if x > 0 or y > 0 or x + w < 1 or y + h < 1:
         raise SystemExit("Each frame must cover the avatar.")
-    art[path.stem] = {"file":path.name, "frame":frame}
+    art[path.stem] = {"file":path.name, "frame":frame, "accent":accents.get(path.stem,"blue")}
 choices = [path.stem for path in images]
 seeds = gallery / "defaults.json"
 defaults = json.loads(seeds.read_text()) if seeds.exists() else {}
@@ -40,7 +48,7 @@ with ZipFile(source) as public, ZipFile(dest, "w", ZIP_DEFLATED) as home:
         home.writestr(item, public.read(item))
     for path in images:
         home.write(path, "portraits/" + path.name)
-    home.writestr("portraits/index.json", json.dumps({"choices":choices, "defaults":defaults, "art":art}))
+    home.writestr("portraits/index.json", json.dumps({"choices":choices, "defaults":defaults, "art":art, "home":home_modes}))
 with ZipFile(dest) as home:
     if home.testzip():
         raise SystemExit("The local ZIP did not pass verification.")

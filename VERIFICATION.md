@@ -2,6 +2,13 @@
 
 The latest checks are listed first. The platform table records the initial preview on 24 December 2026.
 
+## Roku 1.0.18 candidate
+
+- The offline picker test exercises both selection orders, a simulated PIN prompt, cancellation, solo return, picture changes and Home preferences. A failed second progress request stays queued while the first succeeds. A retry clears only the intended checkpoint.
+- Replayed The Boondocks S1E2 through completion and the opening of S1E3 with in-memory playback and storage. A stale acknowledgement could not clear the completion. Switching to solo stopped writes to the other profile. Checked NFL versus NHL filtering, pin ordering, saved and recent series, and empty rows.
+- Reviewed local renders of the picker, two-viewer confirmation and Settings generated from the BrightScript scene with a stand-in renderer. The private gallery is separate. The public and private packages have identical executable files.
+- Physical installation, remote input, live two-profile authentication, simultaneous progress writes to Stremio and the appearance of the new controls on a TV remain unverified. The hardware retains 1.0.17.
+
 ## Roku 1.0.17
 
 - On a 3830CA, a muted test with progress writes disabled started The Boondocks S1E2. The device caption mode stayed on. The player suppressed the one selectable subtitle track on startup and allowed it when explicitly enabled. The test sought to the last six seconds and let playback finish. S1E3 then played automatically in a new player with captions suppressed again. Both episodes triggered intro seeks around 32 seconds.

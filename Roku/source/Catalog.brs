@@ -395,24 +395,97 @@ function recentRows(rows as object,state as object) as object
     return recent
 end function
 
-function homeShelves(rows as object, series as object, movies as object, state as object) as object
-    resume = recentRows(rows,state)
-    watchlist = []
-    for each row in rows
-        if row.type <> "live"
-            if state.saved[row.id] = true or row.bookmarked = true then watchlist.push(row)
+function preferredChannels(live as object,state as object) as object
+    favorite=[]
+    rest=[]
+    for each row in live
+        pinned=state.saved[row.id]=true
+        include=false
+        if state.homeMode="Pinned"
+            include=pinned
+        else if state.homeMode="Football"
+            sport=lcase(channelGroup(row))
+            include=sport="football" or sport="soccer" or sport="nfl"
+        end if
+        if include
+            if pinned
+                favorite.push(row)
+            else
+                rest.push(row)
+            end if
         end if
     end for
-    rails = []
-    if resume.count() > 0 then rails.push(shelfGroup("Continue Watching",resume,true))
-    picks = shelfItems(rows,"For You","",state)
-    if picks.count() > 0 then rails.push(shelfGroup("For You",picks))
-    if series.count() > 0 then rails.push(shelfGroup("Worth a Look",series))
-    if movies.count() > 0 then rails.push(shelfGroup("Movies",movies))
-    live = shelfItems(rows,"Live","",state)
-    if live.count() > 0 then rails.push(shelfGroup("On Now",live,true))
-    if watchlist.count() > 0 then rails.push(shelfGroup("Watchlist",watchlist))
+    favorite.append(rest)
+    return favorite
+end function
+
+function homeShelves(rows as object, series as object, movies as object, state as object) as object
+    resume=recentRows(rows,state)
+    watchlist=[]
+    shows=[]
+    seen={}
+    ' Pending edits win until the profile's next successful library refresh.
+    for each row in rows
+        if row.type<>"live"
+            saved=state.saved[row.id]=true or row.bookmarked=true
+            if state.edits<>invalid and state.edits[row.id]<>invalid then saved=state.edits[row.id].add
+            if saved
+                watchlist.push(row)
+                if row.type="series" and seen[row.id]<>true then shows.push(row)
+                seen[row.id]=true
+            end if
+        end if
+    end for
+    if state.titles<>invalid
+        for each id in state.titles
+            extra=state.titles[id]
+            if seen[id]<>true and state.saved[id]=true and type(extra)="roAssociativeArray"
+                watchlist.push(extra)
+                if extra.type="series" then shows.push(extra)
+            end if
+        end for
+    end if
+    rails=[]
+    live=shelfItems(rows,"Live","",state)
+    if state.homeMode="Football" or state.homeMode="Pinned"
+        topLive=preferredChannels(live,state)
+        if topLive.count()>0 then rails.push(shelfGroup(state.homeMode,topLive,true))
+    end if
+    if state.homeMode="Shows"
+        if shows.count()>0
+            rails.push(shelfGroup("Favourite shows",shows,true))
+        else
+            ' No favourites yet. Prioritise actual series progress without duplicating the rail.
+            rest=[]
+            for each recent in resume
+                if recent.type="series"
+                    shows.push(recent)
+                else
+                    rest.push(recent)
+                end if
+            end for
+            if shows.count()>0 then rails.push(shelfGroup("Recent shows",shows,true))
+            resume=rest
+        end if
+    end if
+    if resume.count()>0 then rails.push(shelfGroup("Continue Watching",resume,true))
+    picks=shelfItems(rows,"For You","",state)
+    if picks.count()>0 then rails.push(shelfGroup("For You",picks))
+    if series.count()>0 then rails.push(shelfGroup("Worth a Look",series))
+    if movies.count()>0 then rails.push(shelfGroup("Movies",movies))
+    if live.count()>0 then rails.push(shelfGroup("On Now",live,true))
+    if watchlist.count()>0 and (state.homeMode<>"Shows" or watchlist.count()<>shows.count()) then rails.push(shelfGroup("Watchlist",watchlist))
     return rails
+end function
+
+function homeFeature(rails as object,series as object) as dynamic
+    ' A full-width episode image and a football row can coexist.
+    for each rail in rails
+        if rail.name="Continue Watching" or rail.name="Favourite shows" or rail.name="Recent shows" then return rail.items[0]
+    end for
+    if series.count()>0 then return series[0]
+    if rails.count()>0 then return rails[0].items[0]
+    return invalid
 end function
 
 ' Signed URLs can have opaque paths. Only inspect complete container extensions
@@ -801,4 +874,38 @@ function nextPlayable(rows as object, current as object, today as string) as dyn
     if upcoming=invalid then return invalid
     if validLabel(upcoming.released) and watchTime(upcoming.released)>watchTime(today) then return invalid
     return upcoming
+end function
+
+function validPair(first as object,other as object,host as string,second as string) as boolean
+    return validLabel(first.id) and validLabel(other.id) and first.id<>other.id and validLabel(host) and validLabel(second) and host<>second
+end function
+
+function sameCheckpoint(pending as dynamic,change as object) as boolean
+    if pending=invalid then return false
+    return pending.at=change.at and pending.video=change.video and pending.seconds=change.seconds and pending.duration=change.duration
+end function
+
+' Share one playback checkpoint only. Library edits, preferences, signed
+' addresses, source history and credentials never travel with this object.
+function recordPartnerProgress(other as object,change as object) as boolean
+    old=other.state.pending[change.id]
+    if old<>invalid and watchTime(old.at)>watchTime(change.at) then return false
+    if old<>invalid and old.video<>change.video then other.state.resumeAt.delete(old.video)
+    copy={id:change.id,video:change.video,kind:change.kind,title:change.title,seconds:change.seconds,duration:change.duration,at:change.at}
+    other.state.pending[copy.id]=copy
+    other.writes[copy.id]=copy
+    if unfinished(copy.seconds,copy.duration)
+        other.state.resumeAt[copy.video]=copy.seconds
+    else
+        other.state.resumeAt.delete(copy.video)
+    end if
+    return true
+end function
+
+function confirmPartnerProgress(other as object,change as object) as boolean
+    if not sameCheckpoint(other.writes[change.id],change) then return false
+    other.writes.delete(change.id)
+    if not sameCheckpoint(other.state.pending[change.id],change) then return false
+    other.state.pending.delete(change.id)
+    return true
 end function

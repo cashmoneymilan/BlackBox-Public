@@ -7,6 +7,14 @@ sub sendProgress()
     m.sent = formatJson(m.state.pending)
 end sub
 
+sub persistPartner()
+    m.otherDisk=formatJson(m.partner.state)
+end sub
+
+sub sendPartnerProgress()
+    m.secondSend=formatJson(m.partner.writes)
+end sub
+
 sub Main()
     m.selected={id:"tt1486217:10:4",showId:"tt1486217",type:"series",series:"Archer",title:"Episode 4",cloud:true}
     m.streamPos=0
@@ -53,5 +61,37 @@ sub Main()
     m.streamPos=0
     rememberSource("switched")
     if rankedSources(m.selected,offers,true,parseJson(m.disk).sourceHistory)[0].url<>third.url then stop
+    if validPair({id:"one"},{id:"one"},"a","b") or validPair({id:"one"},{id:"two"},"a","a") then stop
+    if not validPair({id:"one"},{id:"two"},"a","b") then stop
+    m.key="primary"
+    m.partner={key:"second",token:"consider-local-only",writes:{},state:{saved:{nhl:true},resumeAt:{},pending:{},homeMode:"Shows"}}
+    m.state.saved={nfl:true}
+    m.state.homeMode="Football"
+    m.selected={id:"tt0373732:1:2",showId:"tt0373732",type:"series",series:"The Boondocks",title:"The Trial of R. Kelly",cloud:true}
+    m.player.position=64
+    m.player.duration=1276
+    savePosition()
+    firstChange=parseJson(m.secondSend)[m.selected.showId]
+    if firstChange.seconds<>64 or firstChange.video<>m.selected.id or parseJson(m.sent)[m.selected.showId].seconds<>64 then stop
+    stored=parseJson(m.otherDisk)
+    if stored.saved.nhl<>true or stored.saved.nfl<>invalid or stored.homeMode<>"Shows" or stored.token<>invalid or stored.sourceHistory<>invalid then stop
+    if parseJson(m.disk).saved.nhl<>invalid or parseJson(m.disk).homeMode<>"Football" then stop
+    m.player.position=0
+    savePosition(true)
+    if confirmPartnerProgress(m.partner,firstChange) then stop
+    newer=m.partner.writes[m.selected.showId]
+    if newer.seconds<>1276 or m.partner.state.resumeAt[m.selected.id]<>invalid then stop
+    if not confirmPartnerProgress(m.partner,newer) or m.partner.state.pending.count()<>0 then stop
+    m.selected.id="tt0373732:1:3"
+    m.player.position=41
+    savePosition()
+    after=parseJson(m.otherDisk)
+    if after.resumeAt[m.selected.id]<>41 or after.pending[m.selected.showId].video<>m.selected.id then stop
+    ' After a switch the next solo checkpoint must never leak to the previous viewer.
+    m.partner=invalid
+    m.player.position=140
+    savePosition()
+    if parseJson(m.otherDisk).resumeAt[m.selected.id]<>41 or parseJson(m.disk).resumeAt[m.selected.id]<>140 then stop
+    print "PASS two isolated histories, stale acknowledgement, end, auto next and solo switch"
     print "PASS Roku playback flow"
 end sub

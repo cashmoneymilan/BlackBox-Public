@@ -145,20 +145,14 @@ sub sendProgress()
     if m.token = "" or m.syncJob <> invalid then return
     if m.state.edits<>invalid
         for each name in m.state.edits
-            task=CreateObject("roSGNode","AccountTask")
-            task.request={kind:"bookmark",token:m.token,change:m.state.edits[name]}
-            task.observeField("result","progressSent")
-            m.syncJob=task
-            task.control="run"
+            m.syncJob=syncTask({kind:"bookmark",token:m.token,change:m.state.edits[name]},"progressSent")
+            m.syncJob.control="run"
             return
         end for
     end if
     for each name in m.state.pending
-        task = CreateObject("roSGNode","AccountTask")
-        task.request = {kind:"progress",token:m.token,change:m.state.pending[name]}
-        task.observeField("result","progressSent")
-        m.syncJob = task
-        task.control = "run"
+        m.syncJob=syncTask({kind:"progress",token:m.token,change:m.state.pending[name]},"progressSent")
+        m.syncJob.control="run"
         return
     end for
 end sub
@@ -174,6 +168,19 @@ sub progressSent(event as object)
         if pending<>invalid and pending.at=change.at and pending.add=change.add
             m.state.edits.delete(change.id)
             m.syncedSaves[change.id]=change.add
+            found=false
+            for each row in m.libraryRows
+                if row.id=change.id
+                    row.bookmarked=change.add
+                    found=true
+                end if
+            end for
+            if not found and change.add and m.state.titles[change.id]<>invalid
+                savedTitle=m.state.titles[change.id]
+                savedTitle.bookmarked=true
+                m.libraryRows.push(savedTitle)
+                m.rows.push(savedTitle)
+            end if
             m.state.saved.delete(change.id)
             if not change.add then m.state.titles.delete(change.id)
             persist()
@@ -182,7 +189,7 @@ sub progressSent(event as object)
         return
     end if
     pending = m.state.pending[change.id]
-    if pending <> invalid and pending.at = change.at
+    if sameCheckpoint(pending,change)
         m.state.pending.delete(change.id)
         persist()
     end if
@@ -227,4 +234,43 @@ sub onUpcoming(event as object)
         end for
     end if
     fetchUpcoming()
+end sub
+
+' The second viewer gets a separate authenticated writer. Never fall back
+' to the primary key. Unsent checkpoints stay with their intended owner.
+sub clearPartner()
+    if m.partnerJob<>invalid then m.partnerJob.unobserveField("result")
+    m.partnerJob=invalid
+    m.partner=invalid
+end sub
+
+sub persistPartner()
+    if m.partner=invalid or m.partner.key=m.key then return
+    if not m.registry.write(m.partner.key,formatJson(m.partner.state)) or not m.registry.flush()
+        m.message="Couldn’t store both viewers’ progress on this Roku."
+    end if
+end sub
+
+sub sendPartnerProgress()
+    if m.partner=invalid or m.partnerJob<>invalid or m.partner.key=m.key then return
+    if not validLabel(m.partner.token) or m.partner.token=m.token then return
+    for each id in m.partner.writes
+        m.partnerJob=syncTask({kind:"progress",token:m.partner.token,change:m.partner.writes[id]},"partnerSent")
+        m.partnerJob.control="run"
+        return
+    end for
+end sub
+
+sub partnerSent(event as object)
+    if m.partnerJob=invalid or m.partner=invalid then return
+    if not event.getRoSGNode().isSameNode(m.partnerJob) then return
+    finishedChange=m.partnerJob.request.change
+    m.partnerJob.unobserveField("result")
+    m.partnerJob=invalid
+    if not event.getData().success
+        m.message="Couldn’t sync both profiles. BlackBox will retry."
+        return
+    end if
+    if confirmPartnerProgress(m.partner,finishedChange) then persistPartner()
+    sendPartnerProgress()
 end sub

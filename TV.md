@@ -11,11 +11,21 @@ Use a test profile you control. No streaming subscription, match feed or title i
 - **Mac** — The DMG uses the same Developer ID requirement as the previous public release. Anyone using a separate development-signed installation should keep it separate. This release doesn't migrate between signing identities.
 - **Android TV** — The [existing Android TV release](https://github.com/cashmoneymilan/blackbox-tv/releases/tag/v1.5.4) is unchanged.
 
+### Roku 1.0.18 in development
+
+**Watch Together** is for two people watching on one Roku. Highlight the first person, press Down, then choose **Watch Together**. Highlight the second viewer and press OK. Enter any required profile PINs on the TV. Back cancels selection. Both portraits appear when the session starts.
+
+The first viewer supplies Home, playback settings, resume position and Watchlist. Movie and episode progress goes to each viewer separately. A shared checkpoint can change either viewer’s place in the show. A personal feed shares progress only when both profiles have the same feed address. Live channels have no episode progress. **Settings → Switch profile** ends the shared session. Quick return applies only to solo viewing.
+
+**Settings → Home** cycles through Continue, Football, Shows and Pinned. Football puts pinned football channels first, including NFL. Shows leads with saved series or recent shows. If the selected row is empty the next available row appears. The picture sets the accent on the profile, selected tab and player timeline.
+
 ### Roku profile pictures
 
 On **Who’s watching?**, highlight an unlocked viewer and press **✱**. Choose a picture with Left or Right. Press **OK** to save or **Back** to cancel. The choice stays on this Roku and follows the viewer ID if the display name changes. Use **Settings → Switch profile** to return to the picker.
 
 The public ZIP offers four initial styles. To add local artwork you have permission to use, put one to eight square `.jpg` or `.png` pictures with short lowercase filenames in `build/portraits/`. Run `bash scripts/verify-tv.sh` followed by `python3 scripts/roku-portraits.py`. For every personal update install `build/tv-checks/BlackBox-Home.zip` and keep it private. The script leaves the public `BlackBox-Roku.zip` untouched.
+
+In the 1.0.18 build, the optional local `build/portraits/preferences.json` supports an `accents` object mapping portrait filenames without extensions to blue, red, gold, teal or slate, and a `home` object mapping profile display names to the initial Home choice. A viewer’s saved Home choice takes precedence.
 
 ## Artwork
 

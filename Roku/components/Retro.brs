@@ -58,18 +58,27 @@ sub capsule(parent as object,x as integer,y as integer,w as integer,h as integer
     if shade = "" then return
     g = groupAt(parent,x,y)
     half = int(h/2)
+    ink="0xffffffff"
+    if shade="Accent"
+        shade="Focus"
+        ink=m.accent
+    end if
     uri = "pkg:/images/"+shade+".png"
     if w = h
-        picture(g,uri,0,0,h,h)
+        circle=picture(g,uri,0,0,h,h)
+        circle.blendColor=ink
         return
     end if
     a = groupAt(g,0,0)
     a.clippingRect = [0,0,half,h]
-    picture(a,uri,0,0,h,h)
-    picture(g,"pkg:/images/"+shade+"Center.png",half,0,w-h,h)
+    head=picture(a,uri,0,0,h,h)
+    center=picture(g,"pkg:/images/"+shade+"Center.png",half,0,w-h,h)
     b = groupAt(g,w-h,0)
     b.clippingRect = [half,0,half,h]
-    picture(b,uri,0,0,h,h)
+    tail=picture(b,uri,0,0,h,h)
+    for each part in [head,center,tail]
+        part.blendColor=ink
+    end for
 end sub
 
 function pill(parent as object,x as integer,y as integer,w as integer,h as integer,title as string,active as boolean,shade="Active" as string,icon="" as string) as dynamic
@@ -102,7 +111,7 @@ sub navigationBar()
         idx = m.nav[i]
         selected = idx = m.sectionIndex
         shade = ""
-        if selected then shade = "Active"
+        if selected then shade = "Accent"
         title = m.names[idx]
         icon = ""
         if i = 0 then icon = "magnifyingglass"
@@ -112,8 +121,17 @@ sub navigationBar()
         widths = [54,124,108,146,54]
         pill(m.chrome,xx[i],50,widths[i],54,title,selected and m.zone = "nav",shade,icon)
     end for
+    if m.partner<>invalid
+        other=m.people[m.partner.idx]
+        style=pictureFor(other)
+        accentCircle(m.chrome,1756,40,72,viewerAccent(style))
+        drawViewer(m.chrome,other,style,1760,44,64)
+    end if
+    xx=1760
+    if m.partner<>invalid then xx=1682
     who=m.people[m.profileIndex]
-    drawViewer(m.chrome,who,pictureFor(who),1760,44,64)
+    accentCircle(m.chrome,xx-4,40,72,m.accent)
+    drawViewer(m.chrome,who,pictureFor(who),xx,44,64)
 end sub
 
 sub heroStatus()
@@ -419,8 +437,7 @@ sub drawHome()
         m.shown = m.rails[m.rail].items
         m.cursor = bounded(m.cursor,m.shown.count())
         if m.feature = invalid
-            m.feature = m.rails[0].items[0]
-            if m.rails[0].name <> "Continue Watching" and m.series.count()>0 then m.feature = m.series[0]
+            m.feature = homeFeature(m.rails,m.series)
         end if
     end if
     if m.zone = "rows" and m.shown.count()=0 then m.zone = "hero"
@@ -575,15 +592,25 @@ end sub
 sub drawSettings()
     m.cards.visible = false
     words(m.chrome,"Settings",96,160,1200,94,48,"Display")
-    labels = ["Switch profile","Link Stremio","Connect feed","Refresh","Skip intros · On","Auto next episode · On","Disconnect"]
+    labels = ["Switch profile","Link Stremio","Connect feed","Refresh","Skip intros · On","Auto next episode · On","Home · "+m.state.homeMode,"Disconnect"]
     if m.token <> "" then labels[1] = "Refresh Stremio"
     if m.state.skipIntros=false then labels[4]="Skip intros · Off"
     if m.state.autoNext=false then labels[5]="Auto next episode · Off"
     for i = 0 to labels.count()-1
-        pill(m.chrome,96,312+i*94,432,72,labels[i],m.zone="settings" and m.controls=i,"Glass")
+        pill(m.chrome,96,312+i*86,432,72,labels[i],m.zone="settings" and m.controls=i,"Glass")
     end for
-    words(m.chrome,m.profiles[m.profileIndex],676,308,1000,74,44,"Strong")
-    words(m.chrome,"Stremio sources are shared. Watchlists and progress follow each profile.",676,400,1000,104,28,"Text","0xb8bbc4ff","left",2)
+    name=m.profiles[m.profileIndex]
+    info="Stremio sources are shared. Watchlists and progress follow each profile."
+    if m.partner<>invalid
+        name+=" + "+m.people[m.partner.idx].name
+        info="Progress saves to both profiles. Home and Watchlist belong to "+m.profiles[m.profileIndex]+". Switch profile to end Watch Together."
+    end if
+    words(m.chrome,name,676,308,1000,74,44,"Strong")
+    words(m.chrome,info,676,400,1000,148,28,"Text","0xb8bbc4ff","left",3)
+    if m.zone="settings" and m.controls=6
+        words(m.chrome,"Press OK to choose the first row on Home.",676,764,1000,52,26,"Strong")
+        words(m.chrome,"Continue Watching, Football, favourite shows or pinned channels. Empty rows stay hidden.",676,820,1000,104,26,"Text","0xb8bbc4ff","left",2)
+    end if
     cloud = "Stremio     ·     Not linked"
     if m.token <> "" then cloud = "Stremio     ·     Linked"
     feed = "Personal feed     ·     Not connected"

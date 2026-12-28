@@ -280,6 +280,18 @@ sub savePosition(completed=false as boolean)
         else
             m.state.feedTimes.delete(id)
         end if
+        ' Local IDs only have meaning inside the same personal feed.
+        if m.partner<>invalid and validLabel(m.state.address) and m.partner.state.address=m.state.address
+            if m.partner.state.feedTimes=invalid then m.partner.state.feedTimes={}
+            if m.state.resumeAt[id]<>invalid
+                m.partner.state.resumeAt[id]=cursor
+                m.partner.state.feedTimes[id]=stamp
+            else
+                m.partner.state.resumeAt.delete(id)
+                m.partner.state.feedTimes.delete(id)
+            end if
+            persistPartner()
+        end if
     end if
     if m.selected.cloud = true and m.token <> "" and total > 0
         parent = id
@@ -304,6 +316,12 @@ sub savePosition(completed=false as boolean)
             if m.detail<>invalid and m.detail.id=parent then m.detail.lastEpisode=target.lastEpisode
         end if
         m.state.pending[parent] = {id:parent,video:id,title:title,kind:m.selected.type,seconds:cursor,duration:int(total),at:stamp}
+        if m.partner<>invalid and m.partner.key<>m.key
+            if recordPartnerProgress(m.partner,m.state.pending[parent])
+                persistPartner()
+                sendPartnerProgress()
+            end if
+        end if
         sendProgress()
     end if
     persist()

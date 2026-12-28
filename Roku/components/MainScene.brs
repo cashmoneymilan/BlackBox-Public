@@ -54,6 +54,13 @@ sub init()
     showProfiles()
 end sub
 
+function syncTask(request as object,callback as string) as object
+    task=CreateObject("roSGNode","AccountTask")
+    task.request=request
+    task.observeField("result",callback)
+    return task
+end function
+
 function discover(category as string) as object
     job = CreateObject("roSGNode","AccountTask")
     job.request = {kind:"discover",category:category}
@@ -110,12 +117,8 @@ sub loadProfile(index as integer)
     m.picks = {}
     m.autoPlay = false
     who=m.people[index]
-    m.key="viewer-"+who.id
-    if who.owner
-        if m.household="" then m.key="viewer0"
-        if m.household<>"" and not m.registry.exists("originalOwner") then m.registry.write("originalOwner",who.id)
-        if m.registry.read("originalOwner")=who.id then m.key="viewer0"
-    end if
+    m.key=viewerStorageKey(who)
+    m.accent=viewerAccent(pictureFor(who))
     m.registry.write("active",index.toStr())
     m.registry.flush()
     m.rows = []
@@ -126,16 +129,12 @@ sub loadProfile(index as integer)
     m.message = ""
     m.sectionIndex = 1
     m.cursor = 0
-    m.state = {saved:{}, resumeAt:{}, hidden:{}, pending:{}, favorite:"", address:""}
-    if m.registry.exists(m.key)
-        stored = ParseJson(m.registry.read(m.key))
-        if stored <> invalid then m.state = stored
-    end if
-    if type(m.state.sourceHistory)<>"roArray" then m.state.sourceHistory=[]
-    if m.state.edits=invalid then m.state.edits={}
+    m.state=readViewerState(m.key)
     m.syncedSaves={}
-    if m.state.titles = invalid then m.state.titles = {}
-    if m.state.pending = invalid then m.state.pending = {}
+    if not validLabel(m.state.homeMode)
+        m.state.homeMode="Continue"
+        if validLabel(m.homeDefaults[who.name]) then m.state.homeMode=m.homeDefaults[who.name]
+    end if
     m.token=m.viewerKey
     if m.token <> "" then accountRequest({kind:"library"})
     if m.state.address = ""
@@ -144,6 +143,29 @@ sub loadProfile(index as integer)
         loadFeed(m.state.address)
     end if
 end sub
+
+function viewerStorageKey(who as object) as string
+    storage="viewer-"+who.id
+    if who.owner
+        if m.household="" then storage="viewer0"
+        if m.household<>"" and not m.registry.exists("originalOwner") then m.registry.write("originalOwner",who.id)
+        if m.registry.read("originalOwner")=who.id then storage="viewer0"
+    end if
+    return storage
+end function
+
+function readViewerState(key as string) as object
+    state = {saved:{}, resumeAt:{}, hidden:{}, pending:{}, favorite:"", address:""}
+    if m.registry.exists(key)
+        stored = ParseJson(m.registry.read(key))
+        if type(stored)="roAssociativeArray" then state = stored
+    end if
+    if type(state.sourceHistory)<>"roArray" then state.sourceHistory=[]
+    if state.edits=invalid then state.edits={}
+    if state.titles = invalid then state.titles = {}
+    if state.pending = invalid then state.pending = {}
+    return state
+end function
 
 sub persist()
     if not m.registry.write(m.key,formatJson(m.state))
@@ -228,7 +250,7 @@ sub prompt(kind as string)
         dialog.title="Add Profile to Stremio"
         dialog.buttons=["Add Profile","Cancel"]
         if kind="viewerPin"
-            dialog.title="Enter profile PIN"
+            dialog.title="Enter PIN for "+m.people[m.pinIndex].name
             dialog.buttons=["Continue","Cancel"]
             dialog.keyboard.textEditBox.secureMode=true
         end if
@@ -271,8 +293,8 @@ sub answer(event as object)
         title=d.text.trim()
         if title<>"" and len(title)<=32 then profileRequest({kind:"createViewer",name:title})
     else if m.dialogKind="viewerPin" and n=0
-        idx=m.person
-        if m.authorizingAdd then idx=0
+        idx=m.pinIndex
+        if idx=invalid then return
         profileRequest({kind:"openViewer",id:m.people[idx].id,pin:d.text,owner:m.people[idx].owner})
     else if m.dialogKind = "settings"
         if n = 0 then prompt("profiles")

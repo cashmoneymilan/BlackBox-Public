@@ -123,7 +123,15 @@ sub settingsAction()
         persist()
         showShelf()
     end if
-    if m.controls = 6 then prompt("disconnect")
+    if m.controls=6
+        modes=["Continue","Football","Shows","Pinned"]
+        m.state.homeMode=modes[(positionOf(modes,m.state.homeMode)+1) mod modes.count()]
+        m.holdHome=false
+        m.feature=invalid
+        persist()
+        discardTabs()
+    end if
+    if m.controls = 7 then prompt("disconnect")
 end sub
 
 function navigate(key as string) as boolean
@@ -165,7 +173,7 @@ function navigate(key as string) as boolean
         end if
     else if m.zone = "settings"
         if dy < 0 and m.controls = 0 then m.zone = "nav"
-        m.controls = bounded(m.controls+dy,7)
+        m.controls = bounded(m.controls+dy,8)
         if enter then settingsAction()
     else if m.zone = "hero"
         m.action = bounded(m.action+dx,2)

@@ -93,6 +93,25 @@ sub Main()
     if rails[1].name <> "Worth a Look" or rails[1].items[0].id <> title.id then stop
     if rails[2].wide <> true or rails[2].items.count() <> 2 then stop
     if channelGroup(rows[2]) <> "NFL" or channelGroup(rows[3]) <> "Hockey" then stop
+    viewer.homeMode="Football"
+    football=homeShelves(rows,[title],[],viewer)
+    if football[0].name<>"Football" or football[0].items.count()<>1 or football[0].items[0].id<>"nfl" then stop
+    if homeFeature(football,[title]).episode<>4 then stop
+    prem={type:"live",id:"epl",label:"Premier League",sport:"Football"}
+    channels=preferredChannels([prem,rows[3],rows[2]],viewer)
+    if channels.count()<>2 or channels[0].id<>"nfl" or channels[1].id<>"epl" then stop
+    viewer.homeMode="Pinned"
+    if homeShelves(rows,[],[],viewer)[0].name<>"Pinned" then stop
+    viewer.homeMode="Shows"
+    if homeShelves(rows,[],[],viewer)[0].name<>"Recent shows" then stop
+    title.bookmarked=true
+    watch=homeShelves([rows[2],title],[],[],viewer)
+    if watch[0].name<>"Favourite shows" or homeFeature(watch,[]).id<>title.id then stop
+    viewer.edits={}
+    viewer.edits[title.id]={add:false}
+    if homeShelves([title],[],[],viewer)[0].name="Favourite shows" then stop
+    if homeShelves([rows[3]],[],[],viewer)[0].name<>"On Now" then stop
+    print "PASS football, favourites, local pins, recent shows and missing-row fallback"
     seasons = seasonNumbers([episode,rows[1],{season:2}])
     if seasons.count() <> 2 or seasons[1] <> 10 then stop
     if episodesIn(rows,10)[0].episode <> 4 then stop

@@ -7,6 +7,12 @@ sub showProfiles()
     m.firstFrame.control="stop"
     m.startup=false
     resetAccount()
+    clearPartner()
+    m.pairHost=invalid
+    m.pairButton=false
+    m.authorizingAdd=false
+    m.hostCredential=""
+    m.pinIndex=invalid
     m.browse.visible=false
     m.picking=true
     m.editPicture=false
@@ -61,13 +67,17 @@ sub profileReply(event as object)
                 m.profileMessage="Profile added. Press OK to reload profiles."
             end if
         end if
-        if kind="openViewer" then m.profileMessage="Couldn’t open this profile. Check your PIN and connection."
+        if kind="openViewer"
+            m.hostCredential=""
+            m.authorizingAdd=false
+            m.profileMessage="Couldn’t open this profile. Check your PIN and connection."
+        end if
     else if kind="openViewer"
         if m.authorizingAdd=true
             m.authorizingAdd=false
             prompt("newViewer")
         else
-            activateViewer(result.key)
+            viewerReady(m.pinIndex,result.key)
             return
         end if
     else
@@ -81,6 +91,7 @@ sub profileReply(event as object)
                     if m.people[index].owner
                         activateViewer(m.household)
                     else
+                        m.pinIndex=index
                         m.reopening=true
                         profileRequest({kind:"openViewer",id:target,pin:""})
                     end if
@@ -107,23 +118,31 @@ sub drawProfiles()
         drawPictureChoices()
         return
     end if
-    words(m.picker,"Who’s watching?",96,260,1728,94,62,"Display","0xffffffff","center")
+    heading="Who’s watching?"
+    if m.pairHost<>invalid then heading="Watch Together"
+    words(m.picker,heading,96,260,1728,94,62,"Display","0xffffffff","center")
     if m.profileJob<>invalid
         words(m.picker,"Connecting…",96,456,1728,86,32,"Strong","0xb8bbc4ff","center")
         return
     end if
     if m.people.count()>0
         first=0
-        if m.person>4 then first=m.person-4
         count=m.people.count()+1
-        if count>5 then count=5
+        if m.pairHost<>invalid then count=m.people.count()
+        if count>5
+            first=bounded(m.person-2,count-4)
+            count=5
+        end if
         for i=first to first+count-1
             x=960-count*150+(i-first)*300
             title="Add Profile"
-            if i=m.person then capsule(m.picker,x+32,400,236,236,"Focus")
+            if i=m.person and not m.pairButton then capsule(m.picker,x+32,400,236,236,"Focus")
             if i<m.people.count()
                 title=m.people[i].name
-                drawViewer(m.picker,m.people[i],pictureFor(m.people[i]),x+40,408,220)
+                style=pictureFor(m.people[i])
+                if i=m.pairHost or (m.pairButton and i=m.person) then accentCircle(m.picker,x+32,400,236,viewerAccent(style))
+                drawViewer(m.picker,m.people[i],style,x+40,408,220)
+                if i=m.pairHost then title+="  ✓"
             else
                 avatar=picture(m.picker,"pkg:/images/Focus.png",x+40,408,220,220)
                 avatar.blendColor="0x30343dff"
@@ -133,26 +152,69 @@ sub drawProfiles()
         end for
     end if
     hint=m.profileMessage
-    if hint="" and m.person<m.people.count() and not m.people[m.person].locked then hint="Press * to change picture"
-    words(m.picker,hint,96,794,1728,78,28,"Text","0xc2c4ccff","center")
+    if m.pairHost<>invalid
+        if hint="" then hint="OK to save progress for both     ·     Back to cancel"
+        words(m.picker,m.people[m.pairHost].name+" + "+m.people[m.person].name,96,756,1728,72,32,"Strong","0xffffffff","center")
+    else if m.person<m.people.count()
+        if m.people.count()>1
+            pill(m.picker,804,772,312,64,"Watch Together",m.pairButton,"Active")
+            if m.pairButton and hint="" then hint="OK to choose a second viewer"
+        end if
+        if hint="" and not m.people[m.person].locked then hint="Press * to change picture"
+    end if
+    words(m.picker,hint,96,864,1728,78,28,"Text","0xc2c4ccff","center")
 end sub
 
 function profileKey(key as string) as boolean
     if m.editPicture then return pictureKey(key)
-    if key="back" then return false
     if m.profileJob<>invalid then return true
-    if key="options" and m.person<m.people.count() and not m.people[m.person].locked
-        m.editPicture=true
-        m.pictureIndex=positionOf(m.pictures,pictureFor(m.people[m.person]))
+    ' A cancelled PIN dialog never carries an earlier approval into another choice.
+    m.hostCredential=""
+    m.pinIndex=invalid
+    m.authorizingAdd=false
+    if key="back"
+        if m.pairHost=invalid and not m.pairButton then return false
+        if m.pairHost<>invalid then m.person=m.pairHost
+        m.pairHost=invalid
+        m.pairButton=false
         m.profileMessage=""
         drawProfiles()
         return true
     end if
-    if key="left" and m.person>0 then m.person-=1
-    if key="right" and m.person<m.people.count() then m.person+=1
+    if m.pairButton
+        if key="up" then m.pairButton=false
+        if key="OK"
+            m.pairHost=m.person
+            m.person=(m.person+1) mod m.people.count()
+            m.pairButton=false
+        end if
+        drawProfiles()
+        return true
+    end if
+    if m.pairHost=invalid and m.person<m.people.count()
+        if key="options" and not m.people[m.person].locked
+            m.editPicture=true
+            m.pictureIndex=positionOf(m.pictures,pictureFor(m.people[m.person]))
+            m.profileMessage=""
+            drawProfiles()
+            return true
+        end if
+        if key="down" and m.people.count()>1 then m.pairButton=true
+    end if
+    if key="left" or key="right"
+        stepBy=1
+        if key="left" then stepBy=-1
+        if m.pairHost<>invalid
+            n=m.people.count()
+            m.person=(m.person+stepBy+n) mod n
+            if m.person=m.pairHost then m.person=(m.person+stepBy+n) mod n
+        else
+            m.person=bounded(m.person+stepBy,m.people.count()+1)
+        end if
+        if m.people.count()>0 then m.profileMessage=""
+    end if
     if key="OK"
         m.profileMessage=""
-        m.authorizingAdd=false
         if m.people.count()=0
             profileRequest({kind:"profiles"})
         else if m.person=m.people.count()
@@ -160,22 +222,59 @@ function profileKey(key as string) as boolean
                 m.profileMessage="Choose My Profile and link Stremio in Settings first."
             else if m.people[0].locked
                 m.authorizingAdd=true
+                m.pinIndex=0
                 prompt("viewerPin")
             else
                 prompt("newViewer")
             end if
-        else if m.people[m.person].locked
-            prompt("viewerPin")
-        else if m.people[m.person].owner
-            activateViewer(m.household)
-            return true
         else
-            profileRequest({kind:"openViewer",id:m.people[m.person].id,pin:""})
+            idx=m.person
+            if m.pairHost<>invalid then idx=m.pairHost
+            openViewerAt(idx)
+            return true
         end if
     end if
     drawProfiles()
     return true
 end function
+
+sub openViewerAt(idx as integer)
+    m.pinIndex=idx
+    who=m.people[idx]
+    if who.locked
+        prompt("viewerPin")
+    else if who.owner
+        viewerReady(idx,m.household)
+    else
+        profileRequest({kind:"openViewer",id:who.id,pin:""})
+    end if
+end sub
+
+sub viewerReady(idx as integer,credential as string)
+    if m.pairHost=invalid
+        activateViewer(credential)
+        return
+    end if
+    if idx=m.pairHost
+        m.hostCredential=credential
+        openViewerAt(m.person)
+        return
+    end if
+    host=m.hostCredential
+    m.hostCredential=""
+    first=m.people[m.pairHost]
+    other=m.people[m.person]
+    if idx<>m.person or not validPair(first,other,host,credential)
+        m.profileMessage="Choose two different linked profiles."
+        drawProfiles()
+        return
+    end if
+    key=viewerStorageKey(other)
+    m.partner={idx:m.person,key:key,token:credential,state:readViewerState(key),writes:{}}
+    m.person=m.pairHost
+    m.pairHost=invalid
+    activateViewer(host)
+end sub
 
 sub activateViewer(key as string)
     m.profiles=[]
@@ -190,7 +289,8 @@ sub activateViewer(key as string)
     m.picking=false
     m.picker.visible=false
     m.browse.visible=true
-    m.registry.write("lastViewer",m.people[m.person].id)
+    ' Only solo sessions can reopen automatically. Shared viewing requires a fresh choice.
+    if m.partner=invalid then m.registry.write("lastViewer",m.people[m.person].id)
     m.viewerKey=key
     loadProfile(m.person)
 end sub
@@ -199,11 +299,13 @@ end sub
 sub loadPictures()
     m.pictures=["initial"]
     m.pictureDefaults={}
+    m.homeDefaults={}
     m.portraitArt={}
     if validLabel(m.global.bbGallery)
         pack=ParseJson(m.global.bbGallery)
         if type(pack)="roAssociativeArray" and type(pack.choices)="roArray"
             m.portraitArt=pack.art
+            if type(pack.home)="roAssociativeArray" then m.homeDefaults=pack.home
             for each image in pack.choices
                 if validLabel(image) then m.pictures.push("portrait-"+image)
             end for
@@ -278,3 +380,23 @@ function pictureKey(key as string) as boolean
     drawProfiles()
     return true
 end function
+
+
+function viewerAccent(style as string) as string
+    shade="blue"
+    if style="tone0" then shade="red"
+    if style="tone1" then shade="gold"
+    if style="tone2" then shade="slate"
+    if left(style,9)="portrait-"
+        entry=m.portraitArt[mid(style,10)]
+        if entry<>invalid and validLabel(entry.accent) then shade=entry.accent
+    end if
+    palette={red:"0x8e2c2cff",gold:"0x8a6a1fff",slate:"0x3a3f55ff",teal:"0x1f6e6aff",blue:"0x3d8bffff"}
+    if palette[shade]=invalid then return palette.blue
+    return palette[shade]
+end function
+
+sub accentCircle(parent as object,x as integer,y as integer,size as integer,ink as string)
+    ring=picture(parent,"pkg:/images/Focus.png",x,y,size,size)
+    ring.blendColor=ink
+end sub

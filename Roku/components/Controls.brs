@@ -49,6 +49,10 @@ sub showControls(note="" as string)
             eyebrow+="  "+m.selected.title
         end if
     end if
+    if m.partner<>invalid
+        if eyebrow<>"" then eyebrow+="   ·   "
+        eyebrow+=m.profiles[m.profileIndex]+" + "+m.people[m.partner.idx].name
+    end if
     yy=0
     if live then yy=78
     words(m.nowPlaying,eyebrow,86,186+yy,1512,36,23,"Strong","0xd6d9e0ff")
@@ -61,7 +65,7 @@ sub showControls(note="" as string)
         m.elapsed=words(m.nowPlaying,"",86,334,432,36,22,"Strong")
         m.remainingTime=words(m.nowPlaying,"",1402,334,432,36,22,"Text","0xa6abb8ff","right")
         m.durationBar.height=7
-        m.played.color="0x3d8bffff"
+        m.played.color=m.accent
         if m.playerZone="bar"
             m.durationBar.height=12
             m.played.color="0xffffffff"
