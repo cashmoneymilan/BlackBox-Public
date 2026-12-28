@@ -312,20 +312,21 @@ def remote(a,x,y,k):
   rr(b,127,431,72,166,36,black)
   for s,x1,y1 in [('<',67,367),('+',163,470),('−',163,558),('Ⅱ',67,466)]:center(b,label(s,31),x1,y1)
  center(a,tilt(size(np.dstack((b,rect(230,820,rad))),119),-7),x,y)
+TV_CENTER=758
 def tv(a,src,k,w=1072,cy=420):
- h=round(w*9/16);x=758-w//2;y=cy-h//2
+ h=round(w*9/16);x=TV_CENTER-w//2;y=cy-h//2
  frame=[(36,35,35),black,(21,21,19)][k]
  bottom=y+h+10
  if k==0:
   for side in (-1,1):
-   xx=758+side*int(w*.36)
+   xx=TV_CENTER+side*int(w*.36)
    cv.line(a,(xx,bottom-4),(xx+side*63,bottom+49),frame,14,cv.LINE_AA)
  elif k==1:
   rr(a,671,bottom-3,174,54,5,frame)
   rr(a,509,bottom+44,498,15,6,frame)
  else:
   for side in (-1,1):
-   xx=758+side*int(w*.41)
+   xx=TV_CENTER+side*int(w*.41)
    rr(a,xx-6,bottom-4,12,46,2,frame)
    rr(a,xx-69,bottom+36,138,10,4,frame)
   rr(a,705,bottom+14,106,32,10,black)
@@ -341,7 +342,7 @@ def tvshot(k,p):
   ring=rect(364,210,21)-cv.copyMakeBorder(rect(350,196,15),7,7,7,7,0)
   im[468:678,x:x+364][ring>0]=255
  tv(a,im,k)
- title(a,['Android TV','Roku','Apple TV'][k],774,845,57)
+ title(a,['Android TV','Roku','Apple TV'][k],TV_CENTER,845,57)
  if k==2 and p>.92:
   u=clock(p,.92,1.56)
   a=blend(a,blank(ink),ease(u,.05,.6))
@@ -384,7 +385,7 @@ def reel(u):
  elif j==1:
   center(a,size(handset(fit(f,2622,1206),False,True),1090),769,403)
  else:tv(a,f,j-2,866,405)
- title(a,['Mac','iPhone','Android TV','Roku','Apple TV'][j],800,797,96)
+ title(a,['Mac','iPhone','Android TV','Roku','Apple TV'][j],TV_CENTER if j>=2 else 769 if j==1 else 800,797,96)
  return a
 def product(t):
  if polish and t<2.26:return navigate(t)
