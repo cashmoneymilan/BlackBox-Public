@@ -62,3 +62,5 @@ Show the selected character first, then one character per title with recently wa
 V2 uses the search result and selected episode to link the devices. The 11-second 1080p review export uses simulated input over app captures and a short supplied recording. Replace the legacy player shot before release.
 
 V3 opens with matching playback on three screens. The rounded TV in the supplied clip transitions into the app icon. Studio.py renders Cycles plates and projections. StudioCut.py uses OpenCV, Pillow and NumPy with private V2 frames, search and detail captures, and the folded Duo debug overlay on black. Keep all media local. Episode labels and progress graphics are composited.
+
+Five concept stills explore a physical CRT icon, blue LED reflections and a matching closing shot. Treat the generated screens as framing references. Use real UI captures and continuous playback footage for the film.
