@@ -2,9 +2,13 @@
 
 The latest checks are listed first. The platform table records the initial preview on 24 December 2026.
 
+## 2.0 account separation
+
+The Mac and iOS simulator Debug builds compiled. The Apple regression suite, Mac layout cases and picture service tests passed. The account suite runs the shared library and Stremio client against isolated preferences, an in-memory vault and a closed test transport. Archer S10E4 cleared on sign-out and stayed absent on a second account after reopening. A renewed token restored the right owner. Remote unsave preserved playback. Offline edits survived a restart, uploaded once to their owner, and a delayed library response could not replace the next account. A verified old session recovered its pending edits. Downloads remain device-local. Real Keychain migration and switching accounts on a physical device still require verification.
+
 ## Account switching and episode handoff
 
-An isolated Swift run exercised the shared Mac and mobile library, the Apple TV viewer model and the shelf selection policies. It used in-memory account credentials, a test preferences suite and simulated Stremio responses. No real accounts, app installations or remote data changed. These findings are open.
+An isolated Swift run exercised the shared Mac and mobile library, the Apple TV viewer model and the shelf selection policies. It used in-memory account credentials, a test preferences suite and simulated Stremio responses. No real accounts, app installations or remote data changed. These were the baseline findings before 2.0.
 
 - **Account separation.** Load Archer S10E4 at 15:30 of 25:00 and save the show on account A. Sign out, link account B with an empty library, then recreate the library and restore the connection. Both the resume card and watchlist item stayed visible to B. Verify B sees neither, A recovers both, offline edits remain with their owner and downloaded files survive.
 - **Watchlist removal.** Refresh with the same record marked removed. Apple TV dropped it. Mac and mobile kept the bookmark. Retest with and without an unsent local edit.

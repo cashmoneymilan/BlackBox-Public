@@ -40,3 +40,4 @@ swiftc Streamline/Sources/Models.swift Streamline/Tests/CastPolicyTests.swift \
 swiftc Streamline/Sources/Models.swift Streamline/Sources/PictureGallery.swift Streamline/Tests/PictureTests.swift \
   -o "$blackbox_test_dir/picture-tests"
 "$blackbox_test_dir/picture-tests"
+bash scripts/verify-accounts.sh

@@ -51,7 +51,7 @@ final class ScreenshotDelegate:NSObject,NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification:Notification) {
         guard !MacScreenRoute.screen.isEmpty else {return}
         MainActor.assumeIsolated {
-            let library=MediaLibrary()
+            let library=MediaLibrary(activate:HomeFeedStore.activate)
             let root=MacRoot().environmentObject(library).environmentObject(DownloadStore.shared).preferredColorScheme(.dark).tint(Theme.accent)
             let window=NSWindow(contentRect:NSRect(x:40,y:40,width:1440,height:900),styleMask:[.titled,.closable,.miniaturizable,.resizable,.fullSizeContentView],backing:.buffered,defer:false)
             window.titlebarAppearsTransparent=true;window.titleVisibility = .hidden;window.isReleasedWhenClosed=false
@@ -68,9 +68,10 @@ final class ScreenshotDelegate:NSObject,NSApplicationDelegate {
     #if DEBUG
     @NSApplicationDelegateAdaptor(ScreenshotDelegate.self) private var screenshots
     #endif
-    @StateObject private var library=MediaLibrary()
+    @StateObject private var library=MediaLibrary(activate:HomeFeedStore.activate)
     @StateObject private var downloads=DownloadStore.shared
     @StateObject private var playback=DesktopPlayback.shared
+    @Environment(\.scenePhase) private var phase
     var body:some Scene {
         WindowGroup("BlackBox",id:"main") {
             Group {
@@ -81,9 +82,18 @@ final class ScreenshotDelegate:NSObject,NSApplicationDelegate {
                 // doubled live streams, and some sources drop a second connection).
                 if MacScreenRoute.screen.isEmpty {MacRoot()}
                 #endif
-            }.environmentObject(library).environmentObject(downloads)
+            }.id(library.scope).environmentObject(library).environmentObject(downloads)
                 .preferredColorScheme(.dark).tint(Theme.accent)
                 .frame(minWidth:900,minHeight:620)
+                .onChange(of:library.scope) { _,_ in
+                    playback.request=nil
+                    playback.miniPlayerActive=false
+                    LiveEmbed.shared.close()
+                }
+                .onChange(of:phase) { _,value in
+                    if value == .active && !library.accountEmail.isEmpty { Task { await library.refreshAccount() } }
+                    else if value == .background { Task { await library.flushSync() } }
+                }
         }.windowStyle(.hiddenTitleBar).defaultSize(width:1320,height:860).windowResizability(.automatic)
             .commands {
                 CommandGroup(replacing:.newItem) {}

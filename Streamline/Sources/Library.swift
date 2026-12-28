@@ -1,19 +1,55 @@
 import Foundation
 import SwiftUI
+import CryptoKit
+
+struct LibraryVault {
+    var read: (String) -> String
+    var write: (String, String) throws -> Void
+    var remove: (String) -> Void
+    static let device = LibraryVault(read: SecretStore.read, write: SecretStore.save, remove: SecretStore.remove)
+}
+
+private struct LibraryState: Codable {
+    var history: [WatchEntry] = []
+    var bookmarks: [MediaItem] = []
+    var edits: [String:Bool] = [:]
+    var pending: Set<String> = []
+}
+
+private struct LinkedAccount: Codable {
+    let token: String
+    let email: String
+    let viewer: String
+    var scope: String {
+        SHA256.hash(data:Data(viewer.utf8)).map { String(format:"%02x",$0) }.joined()
+    }
+}
 
 @MainActor final class MediaLibrary: ObservableObject {
-    @Published var manifest = SecretStore.read()
+    @Published var manifest = ""
     @Published var history: [WatchEntry] = []
     @Published var addons: [AddonDescriptor] = []
     @Published var bookmarks: [MediaItem] = []
-    @Published var accountEmail = SecretStore.read("email")
+    @Published var accountEmail = ""
     @Published var syncMessage = ""
     @Published var syncing = false
-    let cloud = StremioAPI()
+    @Published private(set) var scope = "local"
+    let cloud: StremioAPI
     let api = MediaAPI()
+    private let defaults: UserDefaults
+    private let vault: LibraryVault
+    private var account: LinkedAccount?
+    private var generation = UUID()
+    private var sending = false
+    private var acknowledgedWrites = 0
     private var syncTask: Task<Void,Never>?
-    private var bookmarkChanges = UserDefaults.standard.dictionary(forKey:"streamline.bookmarkChanges") as? [String:Bool] ?? [:]
-    private var dirty = Set(UserDefaults.standard.stringArray(forKey:"streamline.pendingSync") ?? [])
+    private var bookmarkChanges: [String:Bool] = [:]
+    private var dirty: Set<String> = []
+    private var storageKey: String { "blackbox.library.v2." + scope }
+    private var providerKey: String { "blackbox.providers." + scope }
+    private var manifestKey: String { "blackbox.manifest." + scope }
+    private static let sessionKey = "blackbox.session.v2"
+    private let activate: (String) -> Void
     var connected: Bool {
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("--season-download-demo") { return true }
@@ -24,91 +60,229 @@ import SwiftUI
     var continueWatching: [WatchEntry] { ContinueWatchingPolicy.entries(history) }
     var autoplayNext: Bool { UserDefaults.standard.object(forKey:"streamline.autoplayNext") as? Bool ?? true }
 
-    private let key = "streamline.history.v1"
-    init() {
-        if let data = UserDefaults.standard.data(forKey: key), let entries = try? JSONDecoder().decode([WatchEntry].self, from: data) { history = entries }
+    init(defaults:UserDefaults = .standard, vault:LibraryVault = .device,
+         cloud:StremioAPI = StremioAPI(), activate:@escaping (String)->Void = { _ in }) {
+        self.defaults = defaults
+        self.vault = vault
+        self.cloud = cloud
+        self.activate = activate
+        let data = Data(vault.read(Self.sessionKey).utf8)
+        if let existing = try? JSONDecoder().decode(LinkedAccount.self,from:data),
+           !existing.viewer.isEmpty, !existing.token.isEmpty {
+            switchTo(existing)
+        } else {
+            switchTo(nil)
+            if vault.read("authKey").isEmpty && !defaults.bool(forKey:"blackbox.migrated.v2") {
+                // A signed-out legacy cache may still contain the last user's titles.
+                // Keep the original intact and claim only device-local imports.
+                if history.isEmpty { history = legacyHistory.filter { $0.item.id.hasPrefix("local:") } }
+                if manifest.isEmpty { manifest = vault.read("manifest") }
+                if addons.isEmpty { addons = decodeAddons(vault.read("addons")) }
+                if !manifest.isEmpty || !addons.isEmpty {
+                    try? saveAddons()
+                    try? vault.write(manifest,manifestKey)
+                }
+                save()
+            }
+        }
     }
+
+    private var legacyHistory: [WatchEntry] {
+        defaults.data(forKey:"streamline.history.v1").flatMap {
+            try? JSONDecoder().decode([WatchEntry].self,from:$0)
+        } ?? []
+    }
+
+    private func decodeAddons(_ text:String) -> [AddonDescriptor] {
+        (try? JSONDecoder().decode([AddonDescriptor].self,from:Data(text.utf8))) ?? []
+    }
+
+    private func switchTo(_ target: LinkedAccount?) {
+        generation = UUID()
+        syncTask?.cancel()
+        syncTask = nil
+        syncing = false
+        sending = false
+        account = target
+        accountEmail = target?.email ?? ""
+        scope = target?.scope ?? "local"
+        let state = defaults.data(forKey:storageKey).flatMap {
+            try? JSONDecoder().decode(LibraryState.self,from:$0)
+        } ?? LibraryState()
+        history = state.history
+        bookmarks = state.bookmarks
+        bookmarkChanges = state.edits
+        dirty = state.pending
+        addons = decodeAddons(vault.read(providerKey))
+        manifest = vault.read(manifestKey)
+        syncMessage = ""
+        activate(scope)
+    }
+
     func restoreConnection() async {
-        if let data = SecretStore.read("addons").data(using:.utf8), let saved = try? JSONDecoder().decode([AddonDescriptor].self,from:data) { addons = saved }
-        if let data = UserDefaults.standard.data(forKey:"streamline.bookmarks"), let saved = try? JSONDecoder().decode([MediaItem].self,from:data) { bookmarks = saved }
-        if !SecretStore.read("authKey").isEmpty { await refreshAccount() }
-        else if !manifest.isEmpty && addons.isEmpty { if let addon = try? await api.addon(manifest) { addons = [addon] } }
+        if account != nil { await refreshAccount(); return }
+        let old = vault.read("authKey")
+        if !old.isEmpty && !defaults.bool(forKey:"blackbox.migrated.v2") {
+            do { try await link(token:old,email:vault.read("email"),migrating:true) }
+            catch { syncMessage = "Connect to verify your saved account. Your offline files are safe." }
+            return
+        }
+        let epoch = generation
+        if !manifest.isEmpty && addons.isEmpty, let addon = try? await api.addon(manifest), epoch == generation {
+            addons = [addon]
+        }
     }
+
     func signIn(email: String, password: String) async throws {
+        let epoch = generation
         let token = try await cloud.login(email:email.trimmingCharacters(in:.whitespacesAndNewlines),password:password)
-        try SecretStore.save(token,account:"authKey"); try SecretStore.save(email,account:"email")
-        accountEmail = email; await refreshAccount()
+        guard generation == epoch else { throw CancellationError() }
+        try await acceptLinkedAccount(token:token,email:email)
     }
-    func acceptLinkedAccount(token: String, email: String) async throws {
-        try SecretStore.save(token,account:"authKey"); try SecretStore.save(email,account:"email")
-        accountEmail = email; await refreshAccount()
+    func acceptLinkedAccount(token:String,email:String) async throws {
+        try await link(token:token,email:email,migrating:false)
+    }
+    private func link(token:String,email:String,migrating:Bool) async throws {
+        let epoch = generation
+        let user = try await cloud.call("getUser",body:["type":"GetUser","authKey":token]) as? [String:Any]
+        guard let id = user?["_id"] as? String, !id.isEmpty, !token.isEmpty else {
+            throw AppFailure(message:"Could not verify this profile. Please sign in again.")
+        }
+        guard epoch == generation, !Task.isCancelled else { throw CancellationError() }
+        let label = user?["email"] as? String ?? email
+        let target = LinkedAccount(token:token,email:label.isEmpty ? "Stremio account" : label,viewer:id)
+        // Commit credentials and ownership together. A failed write keeps the old session usable.
+        try vault.write(String(decoding:try JSONEncoder().encode(target),as:UTF8.self),Self.sessionKey)
+        switchTo(target)
+        if migrating && defaults.data(forKey:storageKey) == nil {
+            // Only the original verified session can recover unsent edits. Old clean
+            // cloud rows are re-read from its server, never blindly reassigned.
+            let pending = Set(defaults.stringArray(forKey:"streamline.pendingSync") ?? [])
+            history = legacyHistory.filter { pending.contains($0.id) || $0.item.id.hasPrefix("local:") }
+            dirty = Set(history.map(\.id)).intersection(pending)
+            bookmarkChanges = defaults.dictionary(forKey:"streamline.bookmarkChanges") as? [String:Bool] ?? [:]
+            if let data = defaults.data(forKey:"streamline.bookmarks"),
+               let old = try? JSONDecoder().decode([MediaItem].self,from:data) {
+                bookmarks = old.filter { bookmarkChanges[$0.id] == true || $0.id.hasPrefix("local:") }
+            }
+            manifest = vault.read("manifest")
+            addons = decodeAddons(vault.read("addons"))
+            try? vault.write(manifest,manifestKey)
+            try? saveAddons()
+            save()
+        }
+        defaults.set(true,forKey:"blackbox.migrated.v2")
+        await refreshAccount()
     }
     func signOut() {
-        syncTask?.cancel(); syncTask = nil
-        for key in ["authKey","email","addons","manifest"] { SecretStore.remove(key) }
-        dirty = []; bookmarkChanges = [:]; UserDefaults.standard.removeObject(forKey:"streamline.pendingSync"); UserDefaults.standard.removeObject(forKey:"streamline.bookmarkChanges")
-        ProfilePictures.shared.unlink(account:accountEmail)
-        addons = []; accountEmail = ""; manifest = ""; syncMessage = "Signed out"
+        save()
+        if !accountEmail.isEmpty { ProfilePictures.shared.unlink(account:accountEmail) }
+        // Discard authentication and provider addresses. Offline edits remain
+        // in the old viewer's namespace until that person signs in again.
+        for key in [Self.sessionKey,"authKey","email","addons","manifest",providerKey,manifestKey] {
+            vault.remove(key)
+        }
+        defaults.set(true,forKey:"blackbox.migrated.v2")
+        switchTo(nil)
+        syncMessage = "Signed out"
     }
     func connectAddon(_ link: String) async throws {
+        let epoch = generation
         let addon = try await api.addon(link)
+        guard epoch == generation else { throw CancellationError() }
         addons.removeAll { $0.id == addon.id }; addons.append(addon)
         try saveAddons()
         if addon.manifest.name.localizedCaseInsensitiveContains("aiostreams") || manifest.isEmpty {
-            try SecretStore.save(addon.transportUrl); manifest = addon.transportUrl
+            try vault.write(addon.transportUrl,manifestKey); manifest = addon.transportUrl
         }
     }
     private func saveAddons() throws {
-        try SecretStore.save(String(decoding:JSONEncoder().encode(addons),as:UTF8.self),account:"addons")
+        try vault.write(String(decoding:JSONEncoder().encode(addons),as:UTF8.self),providerKey)
     }
     func refreshAccount() async {
-        let key = SecretStore.read("authKey"); guard !key.isEmpty, !syncing else { return }
-        syncing = true; defer { syncing = false }
+        guard let account, !syncing, !sending else { return }
+        let epoch = generation
+        syncing = true
+        defer { if generation == epoch { syncing = false } }
         if ProfilePictures.shared.syncEnabled {
-            Task {
-                guard let user = try? await cloud.call("getUser",body:["type":"GetUser","authKey":key]) as? [String:Any],
-                      let id = user["_id"] as? String, SecretStore.read("authKey") == key else { return }
-                ProfilePictures.shared.link(account:accountEmail,viewer:id)
-            }
+            ProfilePictures.shared.link(account:accountEmail,viewer:account.viewer)
         }
         do {
-            let imported = try await cloud.addons(key:key)
-            let rows = try await cloud.library(key:key)
-            guard SecretStore.read("authKey") == key else { return }
-            addons = imported; try saveAddons()
-            if let aio = imported.first(where:{$0.manifest.name.localizedCaseInsensitiveContains("aiostreams")}) { manifest = aio.transportUrl; try SecretStore.save(manifest) }
-            for entry in CloudPolicy.entries(rows) {
-                if let i = history.firstIndex(where:{$0.id == entry.id}) {
-                    if history[i].updated < entry.updated && !dirty.contains(entry.id) { history[i] = entry }
-                } else { history.append(entry) }
+            async let imported = cloud.addons(key:account.token)
+            let writes = acknowledgedWrites
+            let rows = try await cloud.library(key:account.token)
+            guard generation == epoch else { return }
+            // A save may have completed while the network was returning an older snapshot.
+            if writes == acknowledgedWrites { merge(rows) }
+            let fresh = try await imported
+            guard generation == epoch else { return }
+            addons = fresh
+            try saveAddons()
+            if let aio = addons.first(where:{$0.manifest.name.localizedCaseInsensitiveContains("aiostreams")}) {
+                try vault.write(aio.transportUrl,manifestKey)
+                manifest = aio.transportUrl
             }
-            for row in rows where row["removed"] as? Bool == false && row["temp"] as? Bool != true {
-                if let id = row["_id"] as? String, let name = row["name"] as? String, !bookmarks.contains(where:{$0.id == id}) { bookmarks.append(MediaItem(id:id,type:row["type"] as? String ?? "movie",name:name,poster:row["poster"] as? String)) }
-            }
-            history.sort { $0.updated > $1.updated }; save()
             syncMessage = "Connected · \(addons.count) addons imported"
-            await flushSync()
-        } catch { syncMessage = error.localizedDescription }
+        } catch {
+            guard generation == epoch else { return }
+            syncMessage = error.localizedDescription
+        }
+        await flushSync()
     }
+
+    private func merge(_ rows:[[String:Any]]) {
+        for entry in CloudPolicy.entries(rows) {
+            if let i = history.firstIndex(where: { $0.id == entry.id }) {
+                if entry.updated > history[i].updated {
+                    dirty.remove(entry.id)
+                    var newer = entry
+                    if history[i].item.videos != nil { newer.item = history[i].item }
+                    history[i] = newer
+                }
+            } else { history.append(entry) }
+        }
+        // This is a full library read. Drop deleted cloud saves while offline
+        // additions and removals take precedence until acknowledged.
+        bookmarks = bookmarks.filter { $0.id.hasPrefix("local:") || bookmarkChanges[$0.id] == true }
+        var seen = Set(bookmarks.map(\.id))
+        for row in rows where row["removed"] as? Bool != true && row["temp"] as? Bool != true {
+            guard let id = row["_id"] as? String, let name = row["name"] as? String,
+                  bookmarkChanges[id] == nil, seen.insert(id).inserted else { continue }
+            bookmarks.append(MediaItem(id:id,type:row["type"] as? String ?? "movie",name:name,poster:row["poster"] as? String))
+        }
+        history.sort { $0.updated > $1.updated }
+        save()
+    }
+
     func flushSync() async {
-        let key = SecretStore.read("authKey"); guard !key.isEmpty, !dirty.isEmpty || !bookmarkChanges.isEmpty else { return }
-        let pendingBookmarks = bookmarkChanges
-        let snapshot = history.filter { dirty.contains($0.id) }
-        do {
-            try await cloud.save(key:key,entries:snapshot,bookmarks:bookmarks,bookmarkChanges:pendingBookmarks)
-            guard key == SecretStore.read("authKey") else { return }
-            for entry in snapshot where history.first(where:{$0.id == entry.id})?.updated == entry.updated { dirty.remove(entry.id) }
-            for (id,value) in pendingBookmarks where bookmarkChanges[id] == value { bookmarkChanges.removeValue(forKey:id) }
-            UserDefaults.standard.set(bookmarkChanges,forKey:"streamline.bookmarkChanges")
-            UserDefaults.standard.set(Array(dirty),forKey:"streamline.pendingSync")
-            syncMessage = "Progress synced"
-        } catch { syncMessage = "Progress saved locally · cloud sync will retry" }
+        guard let account, !sending else { return }
+        let epoch = generation
+        sending = true
+        defer { if generation == epoch { sending = false } }
+        while generation == epoch && (!dirty.isEmpty || !bookmarkChanges.isEmpty) {
+            let pendingBookmarks = bookmarkChanges
+            let snapshot = history.filter { dirty.contains($0.id) }
+            guard !snapshot.isEmpty || !pendingBookmarks.isEmpty else { return }
+            do {
+                try await cloud.save(key:account.token,entries:snapshot,bookmarks:bookmarks,bookmarkChanges:pendingBookmarks)
+                guard generation == epoch else { return }
+                acknowledgedWrites += 1
+                for entry in snapshot where history.first(where:{$0.id == entry.id})?.updated == entry.updated { dirty.remove(entry.id) }
+                for (id,value) in pendingBookmarks where bookmarkChanges[id] == value { bookmarkChanges.removeValue(forKey:id) }
+                save()
+                syncMessage = "Progress synced"
+            } catch {
+                if generation == epoch { syncMessage = "Progress saved locally · cloud sync will retry" }
+                return
+            }
+        }
     }
     func toggleBookmark(_ item: MediaItem) {
         if bookmarks.contains(where:{$0.id == item.id}) { bookmarks.removeAll {$0.id == item.id} }
         else { bookmarks.append(item) }
-        bookmarkChanges[item.id] = bookmarks.contains(where:{$0.id == item.id})
-        UserDefaults.standard.set(bookmarkChanges,forKey:"streamline.bookmarkChanges")
+        if account != nil && !item.id.hasPrefix("local:") {
+            bookmarkChanges[item.id] = bookmarks.contains(where:{$0.id == item.id})
+        }
         save(); Task { await flushSync() }
     }
     func metadata(_ item: MediaItem) async throws -> MediaItem {
@@ -175,9 +349,17 @@ import SwiftUI
     func progress(videoID: String, seconds: Double, duration: Double) {
         guard let index = history.firstIndex(where: { $0.id == videoID }), seconds > 0 else { return }
         history[index].seconds = seconds; history[index].duration = duration; history[index].updated = Date()
-        if !history[index].item.id.hasPrefix("local:") { dirty.insert(videoID) }; history.sort { $0.updated > $1.updated }
-        UserDefaults.standard.set(Array(dirty),forKey:"streamline.pendingSync"); save()
-        if syncTask == nil { syncTask = Task { try? await Task.sleep(for:.seconds(25)); if !Task.isCancelled { await flushSync() }; syncTask = nil } }
+        if account != nil && !history[index].item.id.hasPrefix("local:") { dirty.insert(videoID) }; history.sort { $0.updated > $1.updated }
+        save()
+        if syncTask == nil && account != nil {
+            let epoch = generation
+            syncTask = Task { [weak self] in
+                try? await Task.sleep(for:.seconds(25))
+                guard let self, !Task.isCancelled, self.generation == epoch else { return }
+                self.syncTask = nil
+                await self.flushSync()
+            }
+        }
     }
     /// Test playback from development ("Player Test Pattern", "Public playback verification") is not viewing.
     static let demoTitles: Set<String> = ["Player Test Pattern","Public playback verification"]
@@ -190,7 +372,13 @@ import SwiftUI
         guard let entry = history.first(where: { $0.id == videoID }), entry.duration == 0 || entry.seconds < entry.duration * 0.95 else { return 0 }
         return entry.seconds
     }
-    private func save() { if let data = try? JSONEncoder().encode(bookmarks) { UserDefaults.standard.set(data,forKey:"streamline.bookmarks") }; if let data = try? JSONEncoder().encode(Array(history.prefix(60))) { UserDefaults.standard.set(data, forKey: key) } }
+    private func save() {
+        let retained = history.enumerated().compactMap { i,entry in
+            i < 60 || dirty.contains(entry.id) ? entry : nil
+        }
+        let state = LibraryState(history:retained, bookmarks:bookmarks, edits:bookmarkChanges, pending:dirty)
+        if let data = try? JSONEncoder().encode(state) { defaults.set(data,forKey:storageKey) }
+    }
 }
 
 final class DownloadStore: NSObject, ObservableObject, URLSessionDownloadDelegate {

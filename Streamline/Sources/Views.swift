@@ -93,6 +93,7 @@ struct RootView: View {
         .sideColumn()
         .sheet(isPresented:$detailDemo) {NavigationStack {DetailView(item:MediaItem(id:"tt1486217",type:"series",name:"Archer"))}}
         .task(id:HomeFeedPolicy.key(history:library.history,bookmarks:library.bookmarks,revision:homeTaste.revision)) {await HomeFeedStore.shared.load(library)}
+        .onChange(of:library.scope) { _,_ in liveEmbed.close() }
         .onChange(of:scenePhase) { _, phase in
             if phase == .background { Task { await library.flushSync() } }
             if phase == .active { DownloadStore.shared.connectQueue(library); Task { if library.accountEmail.isEmpty { await library.flushSync() } else { await library.refreshAccount() } } }

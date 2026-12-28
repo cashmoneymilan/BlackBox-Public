@@ -1,0 +1,144 @@
+import Foundation
+
+// Use the real library and Stremio encoder with an ephemeral, closed transport.
+private final class Fixture: URLProtocol {
+    static let lock = NSLock()
+    static var records = [String:[[String:Any]]]()
+    static var offline = false
+    static var writes = [String]()
+    static var waiter: (() -> Void)?
+    static var holdFirstLibrary = false
+    static func update(_ body:()->Void) { lock.lock(); defer { lock.unlock() }; body() }
+    override class func canInit(with request:URLRequest)->Bool { true }
+    override class func canonicalRequest(for request:URLRequest)->URLRequest { request }
+    override func stopLoading() {}
+    override func startLoading() {
+        var bytes = request.httpBody ?? Data()
+        if bytes.isEmpty, let stream = request.httpBodyStream {
+            stream.open()
+            defer { stream.close() }
+            var buf = [UInt8](repeating:0,count:4096)
+            while true {
+                let count = stream.read(&buf,maxLength:buf.count)
+                if count <= 0 { break }
+                bytes.append(contentsOf:buf.prefix(count))
+            }
+        }
+        let obj = try! JSONSerialization.jsonObject(with:bytes) as! [String:Any]
+        let key = obj["authKey"] as! String
+        let endpoint = request.url!.lastPathComponent
+        func respond(_ result: Any) {
+            let data = try! JSONSerialization.data(withJSONObject:["result":result])
+            client?.urlProtocol(self,didReceive:HTTPURLResponse(url:request.url!,statusCode:200,httpVersion:nil,headerFields:nil)!,cacheStoragePolicy:.notAllowed)
+            client?.urlProtocol(self,didLoad:data)
+            client?.urlProtocolDidFinishLoading(self)
+        }
+        Self.update {
+            if Self.offline { client?.urlProtocol(self,didFailWithError:URLError(.notConnectedToInternet)); return }
+            let owner = String(key.prefix(1))
+            switch endpoint {
+            case "getUser": respond(["_id":owner])
+            case "addonCollectionGet": respond(["addons":[]])
+            case "datastoreGet":
+                let rows = Self.records[owner] ?? []
+                if owner=="A" && Self.holdFirstLibrary {
+                    Self.holdFirstLibrary = false
+                    Self.waiter = { respond(rows) }
+                } else { respond(rows) }
+            case "datastorePut":
+                Self.writes.append(owner)
+                let rows = obj["changes"] as! [[String:Any]]
+                for row in rows {
+                    Self.records[owner,default:[]].removeAll { $0["_id"] as? String == row["_id"] as? String }
+                    Self.records[owner,default:[]].append(row)
+                }
+                respond(true)
+            default: fatalError("Unexpected endpoint")
+            }
+        }
+    }
+}
+
+@main struct AccountBoundaryTests {
+    @MainActor static func main() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [Fixture.self]
+        config.timeoutIntervalForRequest = 5
+        let client = StremioAPI(session:URLSession(configuration:config))
+        let suite = "blackbox.qa." + UUID().uuidString
+        let defaults = UserDefaults(suiteName:suite)!
+        defer { defaults.removePersistentDomain(forName:suite) }
+        var secrets = [String:String]()
+        let vault = LibraryVault(read:{secrets[$0] ?? ""},write:{secrets[$1]=$0},remove:{secrets[$0]=nil})
+        func fresh() -> MediaLibrary { MediaLibrary(defaults:defaults,vault:vault,cloud:client) }
+        let series = MediaItem(id:"tt1486217",type:"series",name:"Archer")
+        let ep = "tt1486217:10:4"
+        var row:[String:Any] = ["_id":series.id,"name":series.name,"type":series.type,"removed":false,"_mtime":"2024-12-25T10:00:00Z","state":["video_id":ep,"timeOffset":930000,"duration":1500000]]
+        Fixture.update { Fixture.records["A"] = [row] }
+        let a = fresh()
+        try await a.acceptLinkedAccount(token:"A1",email:"Stremio account")
+        precondition(a.resume(ep)==930 && a.bookmarks.count==1)
+        let firstScope=a.scope
+        a.signOut()
+        precondition(a.history.isEmpty && a.bookmarks.isEmpty && a.addons.isEmpty)
+        try await a.acceptLinkedAccount(token:"B1",email:"Stremio account")
+        let b = fresh()
+        await b.restoreConnection()
+        precondition(b.scope != firstScope && b.history.isEmpty && b.bookmarks.isEmpty)
+        print("PASS 1 · switching and reopening an empty account reveals no Archer record")
+        b.signOut()
+        try await b.acceptLinkedAccount(token:"A2",email:"Renamed")
+        precondition(b.scope==firstScope && b.resume(ep)==930 && b.bookmarks.count==1)
+        row["removed"]=true
+        Fixture.update { Fixture.records["A"]=[row] }
+        await b.refreshAccount()
+        precondition(b.bookmarks.isEmpty && b.resume(ep)==930)
+        print("PASS 2 · stable viewer ID survives token rotation and remote unsave retains progress")
+        Fixture.update { Fixture.offline=true }
+        b.progress(videoID:ep,seconds:950,duration:1500)
+        b.toggleBookmark(series)
+        await b.flushSync()
+        let disconnected = fresh()
+        await disconnected.restoreConnection()
+        precondition(disconnected.resume(ep)==950 && disconnected.bookmarks.count==1)
+        b.signOut()
+        Fixture.update { Fixture.offline=false }
+        try await b.acceptLinkedAccount(token:"B2",email:"Stremio account")
+        precondition(b.history.isEmpty && b.bookmarks.isEmpty && Fixture.writes.isEmpty)
+        b.signOut()
+        try await b.acceptLinkedAccount(token:"A3",email:"Renamed")
+        await b.refreshAccount()
+        precondition(b.resume(ep)==950 && b.bookmarks.count==1 && Fixture.writes==["A"])
+        print("PASS 3 · offline edit survives restart and flushes once only for its owner")
+        Fixture.update { Fixture.holdFirstLibrary=true }
+        let delayed = Task { await b.refreshAccount() }
+        var reply:(()->Void)?
+        for _ in 0..<150 {
+            Fixture.update { reply = Fixture.waiter }
+            if reply != nil { break }
+            try await Task.sleep(nanoseconds:10_000_000)
+        }
+        precondition(reply != nil)
+        b.signOut()
+        try await b.acceptLinkedAccount(token:"B3",email:"Stremio account")
+        reply?()
+        await delayed.value
+        precondition(b.history.isEmpty && b.bookmarks.isEmpty && !b.syncing)
+        print("PASS 4 · delayed A response cannot overwrite B")
+        b.signOut()
+        let legacySuite = suite + ".legacy"
+        let legacyDefaults = UserDefaults(suiteName:legacySuite)!
+        defer {legacyDefaults.removePersistentDomain(forName:legacySuite)}
+        let record = WatchEntry(id:ep,item:series,videoID:ep,label:"Archer",seconds:960,duration:1500,updated:Date().addingTimeInterval(5))
+        legacyDefaults.set(try JSONEncoder().encode([record]),forKey:"streamline.history.v1")
+        legacyDefaults.set([ep],forKey:"streamline.pendingSync")
+        secrets["authKey"]="A4"
+        let migrated=MediaLibrary(defaults:legacyDefaults,vault:vault,cloud:client)
+        await migrated.restoreConnection()
+        precondition(migrated.resume(ep)==960 && migrated.scope==firstScope)
+        migrated.signOut()
+        try await migrated.acceptLinkedAccount(token:"B4",email:"Stremio account")
+        precondition(migrated.history.isEmpty && Fixture.writes==["A","A"])
+        print("PASS 5 · verified legacy session recovers pending progress once")
+    }
+}

@@ -2,11 +2,11 @@ import SwiftUI
 
 @main struct StreamlineApp: App {
     @UIApplicationDelegateAdaptor(BackgroundDelegate.self) var appDelegate
-    @StateObject private var library = MediaLibrary()
+    @StateObject private var library = MediaLibrary(activate:HomeFeedStore.activate)
     @StateObject private var downloads = DownloadStore.shared
     var body: some Scene {
         WindowGroup {
-            RootView().environmentObject(library).environmentObject(downloads)
+            RootView().id(library.scope).environmentObject(library).environmentObject(downloads)
                 .preferredColorScheme(.dark).tint(Theme.accent)
         }
     }

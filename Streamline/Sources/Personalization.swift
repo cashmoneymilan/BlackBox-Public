@@ -8,7 +8,23 @@ import AppKit
 
 @MainActor final class HomeFeedStore:ObservableObject {
     static let shared=HomeFeedStore()
-    @Published private(set) var feed=HomeFeedSnapshot.read()?.feed ?? HomeFeed()
+    @Published private(set) var feed=HomeFeed()
+    private var discovery = HomeDiscovery.shared
+    private(set) var scope = ""
+    static func activate(_ scope:String) {
+        let store = shared
+        guard store.scope != scope else { return }
+        store.scope = scope
+        store.generation = UUID()
+        store.artworkTask?.cancel()
+        store.loading = false
+        store.activeKey = nil
+        store.error = nil
+        let file = HomeFeedSnapshot.url.deletingLastPathComponent().appendingPathComponent("home-feed-v2-" + scope + ".json")
+        store.discovery = HomeDiscovery(url:file)
+        store.feed = HomeFeedSnapshot.read(from:file)?.feed ?? HomeFeed()
+        TasteStore.shared.activate(scope)
+    }
     @Published private(set) var loading=false
     @Published private(set) var error:String?
     private var activeKey:String?
@@ -22,7 +38,7 @@ import AppKit
         warm(feed)
         defer {if generation==id {loading=false;activeKey=nil}}
         do {
-            let next=try await HomeDiscovery.shared.load(api:library.api,history:library.history,bookmarks:library.bookmarks,taste:taste.snapshot,revision:taste.revision,refresh:refresh,preview:{[weak self] early in
+            let next=try await discovery.load(api:library.api,history:library.history,bookmarks:library.bookmarks,taste:taste.snapshot,revision:taste.revision,refresh:refresh,preview:{[weak self] early in
                 await self?.preview(early,generation:id)
             })
             guard generation==id else {return}
@@ -88,7 +104,13 @@ struct CachedArtworkImage:View {
     private let defaults:UserDefaults
     init(defaults:UserDefaults = .standard) {
         self.defaults=defaults
-        snapshot=defaults.data(forKey:"blackbox.taste.v1").flatMap {try? JSONDecoder().decode(TasteSnapshot.self,from:$0)} ?? TasteSnapshot()
+        snapshot=TasteSnapshot()
+    }
+    private var storageKey = "blackbox.taste.local"
+    func activate(_ scope:String) {
+        storageKey = "blackbox.taste.v2." + scope
+        revision += 1
+        snapshot=defaults.data(forKey:storageKey).flatMap {try? JSONDecoder().decode(TasteSnapshot.self,from:$0)} ?? TasteSnapshot()
     }
     func set(_ opinion:TasteOpinion,for item:MediaItem) {
         if opinion == .tonight {snapshot.snoozed[item.id]=Date().addingTimeInterval(12*3600)}
@@ -106,20 +128,23 @@ struct CachedArtworkImage:View {
         for item in items {snapshot.seen[item.id]=Date()};save()
     }
     func enrich(using api:MediaAPI) async {
+        let owner = storageKey
         let pending=snapshot.entries.filter {$0.weight>0 && ($0.item.description == nil || $0.item.genres == nil)}.prefix(12)
         for entry in pending {
             guard !Task.isCancelled else {return}
-            guard let metadata=try? await api.metadata(entry.item),let index=snapshot.entries.firstIndex(where:{$0.id==entry.id}) else {continue}
+            guard let metadata=try? await api.metadata(entry.item),owner == storageKey,let index=snapshot.entries.firstIndex(where:{$0.id==entry.id}) else {continue}
             snapshot.entries[index].item=metadata
         }
         save()
     }
     private func save() {
-        if let data=try? JSONEncoder().encode(snapshot) {defaults.set(data,forKey:"blackbox.taste.v1")}
+        if let data=try? JSONEncoder().encode(snapshot) {defaults.set(data,forKey:storageKey)}
     }
 }
 
 @MainActor final class ForYouStore:ObservableObject {
+    private let owner:String
+    private var storageKey:String { "blackbox.foryou.v3." + owner }
     @Published private(set) var session:RecommendationSession
     @Published private(set) var loading=false
     @Published private(set) var error:String?
@@ -130,7 +155,8 @@ struct CachedArtworkImage:View {
     private let defaults:UserDefaults
     init(defaults:UserDefaults = .standard) {
         self.defaults=defaults
-        session=defaults.data(forKey:"blackbox.foryou.v2").flatMap {try? JSONDecoder().decode(RecommendationSession.self,from:$0)} ?? RecommendationSession()
+        owner=HomeFeedStore.shared.scope
+        session=defaults.data(forKey:"blackbox.foryou.v3." + owner).flatMap {try? JSONDecoder().decode(RecommendationSession.self,from:$0)} ?? RecommendationSession()
         session.repairLegacyIntent()
         if session.conversationID==nil {session.conversationID=UUID().uuidString}
     }
@@ -146,36 +172,39 @@ struct CachedArtworkImage:View {
         let requestPrompt=prompt ?? pendingPrompt
         persist()
         task=Task { @MainActor in
+            guard library.scope == owner else {return}
             var intent=session.intent
             if fresh {intent.avoidIDs=Array(Set(intent.avoidIDs+session.picks.map(\.id))).sorted();session.intent=intent;persist()}
             do {
             if let prompt=requestPrompt,ChatGPTConnection.shared.usesPlan,!useLocal {
                 let reply=try await ChatGPTConnection.shared.interpret(prompt,previous:intent,turns:session.turns,taste:TasteStore.shared.snapshot)
-                guard !Task.isCancelled,generation==id else {return}
+                guard !Task.isCancelled,library.scope==owner,generation==id else {return}
                 intent=reply.intent;session.intent=intent;session.assistantReply=reply.message;usedLanguageModel=true;persist()
             } else if let prompt=requestPrompt {
                 session.assistantReply=nil
                 let interpretation=await IntentInterpreter.refine(prompt,previous:intent)
-                guard !Task.isCancelled,generation==id else {return}
+                guard !Task.isCancelled,library.scope==owner,generation==id else {return}
                 intent=interpretation.0;usedLanguageModel=interpretation.1
                 session.intent=intent;persist()
             }
+            guard library.scope == owner else {return}
             await TasteStore.shared.enrich(using:library.api)
+            guard library.scope == owner else {return}
                 let taste=TasteStore.shared.snapshot
                 let result=try await RecommendationEngine.shared.recommendations(api:library.api,history:library.history,bookmarks:library.bookmarks,taste:taste,intent:intent)
                 try Task.checkCancellation();guard generation==id else {return}
                 let picks=Array(result.prefix(8))
                 let reasons=await RecommendationEngine.shared.reasons(for:picks,history:library.history,bookmarks:library.bookmarks,taste:taste,intent:intent)
-                guard !Task.isCancelled,generation==id else {return}
+                guard !Task.isCancelled,library.scope==owner,generation==id else {return}
                 session.applyPicks(picks,reasons:reasons);pendingPrompt=nil;persist()
                 if picks.isEmpty && session.picks.isEmpty {
                     // Keep requested constraints intact; label broader personal picks explicitly.
                     let broader=try await RecommendationEngine.shared.recommendations(api:library.api,history:library.history,bookmarks:library.bookmarks,taste:taste,intent:WatchIntent())
-                    guard !Task.isCancelled,generation==id else {return}
+                    guard !Task.isCancelled,library.scope==owner,generation==id else {return}
                     let fallback=Array(broader.prefix(8))
                     if !fallback.isEmpty {
                         let fallbackReasons=await RecommendationEngine.shared.reasons(for:fallback,history:library.history,bookmarks:library.bookmarks,taste:taste,intent:WatchIntent())
-                        guard !Task.isCancelled,generation==id else {return}
+                        guard !Task.isCancelled,library.scope==owner,generation==id else {return}
                         session.picks=fallback;session.reasons=fallbackReasons
                         session.notice="No matches for that request. These are broader picks from your taste, not matches to the current filters."
                         persist()
@@ -192,7 +221,7 @@ struct CachedArtworkImage:View {
     }
     private func persist() {
         session.updated=Date()
-        if let data=try? JSONEncoder().encode(session) {defaults.set(data,forKey:"blackbox.foryou.v2")}
+        if let data=try? JSONEncoder().encode(session) {defaults.set(data,forKey:storageKey)}
     }
 }
 

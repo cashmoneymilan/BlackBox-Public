@@ -383,8 +383,10 @@ actor HomeDiscovery {
     private var updated = Date.distantPast
     private var requests: [String: Task<HomeFeed, Error>] = [:]
     private var generation = 0
-    init() {
-        if let snapshot=HomeFeedSnapshot.read() {latest=snapshot.feed;cachedKey=snapshot.key;updated=snapshot.updated}
+    private let snapshotURL: URL
+    init(url:URL = HomeFeedSnapshot.url) {
+        snapshotURL = url
+        if let snapshot=HomeFeedSnapshot.read(from:url) {latest=snapshot.feed;cachedKey=snapshot.key;updated=snapshot.updated}
     }
     func cached() -> HomeFeed? { latest }
     func load(api: MediaAPI, history: [WatchEntry], bookmarks: [MediaItem], taste: TasteSnapshot, revision: Int, refresh: Bool = false, preview: (@Sendable (HomeFeed) async -> Void)? = nil) async throws -> HomeFeed {
@@ -401,7 +403,7 @@ actor HomeDiscovery {
         do {
             let feed = try await request.value
             requests[key] = nil
-            if generation == currentGeneration { latest = feed; cachedKey = key; updated = Date(); HomeFeedSnapshot(feed:feed,key:key,updated:updated).write() }
+            if generation == currentGeneration { latest = feed; cachedKey = key; updated = Date(); HomeFeedSnapshot(feed:feed,key:key,updated:updated).write(to:snapshotURL) }
             return feed
         } catch { requests[key] = nil; throw error }
     }
