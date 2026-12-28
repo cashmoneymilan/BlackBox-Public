@@ -51,6 +51,12 @@ struct PlayerSurface: UIViewControllerRepresentable {
                     player.seek(to: .zero)
                 }
                 controls += [back, forward, restart]
+                let episodes=EpisodePolicy.available(in:screening.item).filter {$0.id != screening.video}
+                if !episodes.isEmpty {
+                    controls.append(UIMenu(title:"Episodes",image:UIImage(systemName:"list.bullet"),children:episodes.map { episode in
+                        UIAction(title:episode.label) { _ in next(episode) }
+                    }))
+                }
                 if let upcoming {
                     controls.append(UIAction(title: "Next Episode", image: UIImage(systemName: "forward.end.fill")) { _ in next(upcoming) })
                 }

@@ -53,6 +53,8 @@ struct Viewer: Codable {
     var pending = Set<String>()
     var edits = [String:Bool]()
     var removed: [String:Date]?
+    var ratings:[String:ViewerRating]?
+    var unsent:Set<String>?
     var gridIDs:[String]?
     var gridSound:String?
     func restoreGrid(from live:[MediaItem])->[MediaItem] {
@@ -116,6 +118,40 @@ struct Viewer: Codable {
     private var sending = false
     private var revision = 0
     @Published var catalogue = [MediaItem]()
+    private let joint=SharedViewing()
+    @Published var partner:TVViewer?
+    @Published var people=[TVViewer]()
+    func loadPeople() async {
+        guard connected else {return}
+        do {people=try await cloud.viewers(Self.householdKey).filter {$0.storage != profile}}
+        catch {notice="Couldn’t refresh profiles."}
+    }
+    func pair(_ person:TVViewer?,pin:String) async {
+        let key=token
+        guard !key.isEmpty else {return}
+        do {
+            if let person {
+                guard people.contains(person),partner==nil else {return}
+                let ticket=try await cloud.openViewer(person,key:Self.householdKey,pin:pin)
+                guard key==token,ticket != key,partner==nil else {return}
+                joint.start(ticket)
+            } else {
+                try await joint.flush(cloud)
+                joint.start("")
+            }
+            partner=person
+        } catch {notice="Couldn’t change viewers. Check your connection or PIN."}
+    }
+    func rate(_ item:MediaItem,_ value:String) {
+        if viewer.ratings==nil {viewer.ratings=[:]}
+        viewer.ratings?[item.id]=ViewerRating(item:summary(item),value:value,at:Date())
+        if connected && !item.fromFeed {
+            if viewer.unsent==nil {viewer.unsent=[]}
+            viewer.unsent?.insert(item.id)
+        }
+        persist()
+        Task {await flush()}
+    }
     @Published var viewer: Viewer
     @Published var details: [String:MediaItem] = [:]
     var cards:[WatchEntry] {
@@ -261,7 +297,13 @@ struct Viewer: Codable {
                 async let sources = cloud.addons(key:Self.householdKey)
                 let remote = try await cloud.library(key:key)
                 guard key == token else { return }
-                viewer.merge(remote); persist()
+                viewer.merge(remote)
+                if viewer.ratings==nil {viewer.ratings=[:]}
+                for rating in remote.compactMap(ViewerRating.read) where rating.at > (viewer.ratings?[rating.item.id]?.at ?? .distantPast) {
+                    viewer.ratings?[rating.item.id]=rating
+                    viewer.unsent?.remove(rating.item.id)
+                }
+                persist()
                 let newAddons = try await sources
                 guard key == token else { return }
                 addons = newAddons
@@ -344,7 +386,7 @@ struct Viewer: Codable {
         let entry = WatchEntry(id:id,item:summary(item),videoID:id,label:item.name,seconds:seconds,duration:duration,updated:Date())
         viewer.history.removeAll { $0.item.id == item.id }
         viewer.history.insert(entry,at:0)
-        if connected && !item.fromFeed { viewer.pending.insert(item.id) }
+        if connected && !item.fromFeed { viewer.pending.insert(item.id); joint.record(entry) }
         persist()
         Task { await flush() }
     }
@@ -353,18 +395,21 @@ struct Viewer: Codable {
         sending = true
         defer { sending = false }
         let key = token
-        while !key.isEmpty, key == token, !viewer.pending.isEmpty || !viewer.edits.isEmpty {
+        do {try await joint.flush(cloud)} catch {notice="Second viewer progress pending."}
+        while !key.isEmpty, key == token {
+            let ratings=(viewer.ratings ?? [:]).filter {viewer.unsent?.contains($0.key)==true}
             let entries = viewer.history.filter { viewer.pending.contains($0.item.id) }
             let edits = viewer.edits
-            guard !entries.isEmpty || !edits.isEmpty else { return }
+            guard !entries.isEmpty || !edits.isEmpty || !ratings.isEmpty else { return }
             do {
                 let payload = entries.map { entry -> WatchEntry in
                     var enriched = entry
                     if let detail = details[entry.item.id] { enriched.item = detail }
                     return enriched
                 }
-                try await cloud.save(key:key,entries:payload,bookmarks:viewer.saved.filter { edits[$0.id] == true },bookmarkChanges:edits)
+                try await cloud.save(key:key,entries:payload,bookmarks:viewer.saved.filter { edits[$0.id] == true },bookmarkChanges:edits,ratings:ratings)
                 guard key == token else { return }
+                for (id,r) in ratings where viewer.ratings?[id]?.at==r.at {viewer.unsent?.remove(id)}
                 for e in entries where viewer.history.contains(where: { $0.item.id == e.item.id && $0.updated == e.updated }) { viewer.pending.remove(e.item.id) }
                 for (id,value) in edits where viewer.edits[id] == value { viewer.edits[id] = nil }
                 persist()

@@ -47,7 +47,11 @@ struct TitleView: View {
                     }
                     if !item.live {
                         Menu {
-                            Button(library.viewer.hidden.contains(item.id) ? "Show in For You" : "Hide in For You") {
+                            ForEach(["liked","loved","disliked","cleared"],id:\.self) { value in
+                                let label=["liked":"Like","loved":"Love","disliked":"Not for Me","cleared":"Clear Rating"][value] ?? value
+                                Button((library.viewer.ratings?[item.id]?.value==value && value != "cleared" ? "✓ " : "")+label) {library.rate(item,value)}
+                            }
+                            Button(library.viewer.hidden.contains(item.id) ? "Show on Home" : "Hide on Home") {
                                 if !library.viewer.hidden.insert(item.id).inserted { library.viewer.hidden.remove(item.id) }
                                 library.persist()
                             }

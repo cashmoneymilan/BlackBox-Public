@@ -115,7 +115,37 @@ struct CachedArtworkImage:View {
         revision += 1
         snapshot=defaults.data(forKey:storageKey).flatMap {try? JSONDecoder().decode(TasteSnapshot.self,from:$0)} ?? TasteSnapshot()
     }
+    private weak var library:MediaLibrary?
+    func bind(_ library:MediaLibrary) {
+        self.library=library
+        library.receiveRatings={ [weak self] values in self?.mergeRatings(values) }
+    }
+    private func mergeRatings(_ values:[ViewerRating]) {
+        var changed=false
+        var times=defaults.dictionary(forKey:storageKey+".ratingTimes") as? [String:Double] ?? [:]
+        for rating in values {
+            let id=rating.item.id,existing=snapshot.entries.first {$0.id==id}
+            guard rating.at.timeIntervalSince1970 > (times[id] ?? 0), rating.at > (existing?.updated ?? .distantPast) else {continue}
+            times[id]=rating.at.timeIntervalSince1970
+            snapshot.entries.removeAll {$0.id==id}
+            if rating.value != "cleared" {
+                let opinion:TasteOpinion=rating.value=="liked" ? .like : rating.value=="loved" ? .love : .dislike
+                snapshot.entries.append(TasteEntry(item:existing?.item ?? rating.item,opinion:opinion,updated:rating.at))
+            }
+            changed=true
+        }
+        if changed {defaults.set(times,forKey:storageKey+".ratingTimes"); save();revision+=1}
+    }
+    private func publish(_ item:MediaItem,_ value:String) {
+        let now=Date()
+        var times=defaults.dictionary(forKey:storageKey+".ratingTimes") as? [String:Double] ?? [:]
+        times[item.id]=now.timeIntervalSince1970
+        defaults.set(times,forKey:storageKey+".ratingTimes")
+        library?.rate(ViewerRating(item:item,value:value,at:now))
+    }
     func set(_ opinion:TasteOpinion,for item:MediaItem) {
+        let names:[TasteOpinion:String]=[.love:"loved",.like:"liked",.dislike:"disliked"]
+        if let name=names[opinion] {publish(item,name)}
         if opinion == .tonight {snapshot.snoozed[item.id]=Date().addingTimeInterval(12*3600)}
         else {
             var entry=snapshot.entries.first(where:{$0.id==item.id}) ?? TasteEntry(item:item,opinion:opinion)
@@ -124,7 +154,9 @@ struct CachedArtworkImage:View {
         }
         save();revision += 1
     }
-    func remove(_ id:String) {snapshot.entries.removeAll {$0.id==id};snapshot.snoozed.removeValue(forKey:id);save();revision += 1}
+    func remove(_ id:String) {
+        if let old=snapshot.entries.first(where:{$0.id==id}),[.like,.love,.dislike].contains(old.opinion) {publish(old.item,"cleared")}
+        snapshot.entries.removeAll {$0.id==id};snapshot.snoozed.removeValue(forKey:id);save();revision += 1}
     func exposed(_ items:[MediaItem]) {
         let cutoff=Date().addingTimeInterval(-7*86400)
         snapshot.seen=snapshot.seen.filter {$0.value>cutoff}

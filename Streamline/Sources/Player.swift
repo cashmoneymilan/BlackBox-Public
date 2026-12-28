@@ -490,13 +490,13 @@ final class PlayerController: NSObject, ObservableObject, VLCMediaPlayerDelegate
                     player.pause()
                     try? await Task.sleep(for:.seconds(1))
                     let before = Double(player.time.intValue) / 1000
-                    seek(before + 15)
+                    seek(before + 10)
                     player.play()
                     try? await Task.sleep(for:.milliseconds(700))
                     player.pause()
                     try? await Task.sleep(for:.milliseconds(500))
                     let after = Double(player.time.intValue) / 1000
-                    seek(after - 15)
+                    seek(after - 10)
                     player.play()
                     try? await Task.sleep(for:.milliseconds(700))
                     player.pause()
@@ -592,6 +592,11 @@ final class PlayerController: NSObject, ObservableObject, VLCMediaPlayerDelegate
         #endif
         if value { player.play() } else { player.pause() }
         playing = value; updateNowPlaying()
+    }
+    func restart() {
+        guard request?.isLive==false else {return}
+        if ended {resumeSeconds=0;open();return}
+        seek(0);setPlaying(true)
     }
     func toggle() {
         if !playing && ended { resumeSeconds = 0; open(); return }
@@ -724,11 +729,11 @@ final class PlayerController: NSObject, ObservableObject, VLCMediaPlayerDelegate
     private func installRemoteControls() {
         for (command,target) in remoteTargets { command.removeTarget(target) }; remoteTargets = []
         let center = MPRemoteCommandCenter.shared()
-        center.skipForwardCommand.preferredIntervals = [15]; center.skipBackwardCommand.preferredIntervals = [15]
+        center.skipForwardCommand.preferredIntervals = [10]; center.skipBackwardCommand.preferredIntervals = [10]
         remoteTargets.append((center.playCommand,center.playCommand.addTarget { [weak self] _ in self?.setPlaying(true); return .success }))
         remoteTargets.append((center.pauseCommand,center.pauseCommand.addTarget { [weak self] _ in self?.setPlaying(false); return .success }))
-        remoteTargets.append((center.skipForwardCommand,center.skipForwardCommand.addTarget { [weak self] _ in guard let self else { return .commandFailed }; seek(transportTime+15); return .success }))
-        remoteTargets.append((center.skipBackwardCommand,center.skipBackwardCommand.addTarget { [weak self] _ in guard let self else { return .commandFailed }; seek(transportTime-15); return .success }))
+        remoteTargets.append((center.skipForwardCommand,center.skipForwardCommand.addTarget { [weak self] _ in guard let self else { return .commandFailed }; seek(transportTime+10); return .success }))
+        remoteTargets.append((center.skipBackwardCommand,center.skipBackwardCommand.addTarget { [weak self] _ in guard let self else { return .commandFailed }; seek(transportTime-10); return .success }))
         remoteTargets.append((center.changePlaybackPositionCommand,center.changePlaybackPositionCommand.addTarget { [weak self] event in guard let event = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }; self?.seek(event.positionTime); return .success }))
     }
     private func updateNowPlaying() {
@@ -1242,6 +1247,7 @@ struct PlayerScreen: View {
     @State private var scrubSeconds = 0.0
     @State private var pendingScrubValue = false
     @StateObject private var scrubPreview = ScrubPreviewLoader()
+    @State private var holdSeek:Task<Void,Never>?
     @State private var hideTask: Task<Void,Never>?
     @State private var activeRequest: PlaybackRequest?
     @State private var nextTask: Task<Void,Never>?
@@ -1397,7 +1403,7 @@ struct PlayerScreen: View {
                 }
             }
         }
-        .onDisappear { scrubPreview.cancel();hideTask?.cancel(); nextTask?.cancel(); sourceRefreshTask?.cancel(); if scenePhase == .active && !controller.pipActive { controller.close() }; PlayerOrientation.exitPlayer(); Task { await library.flushSync() } }
+        .onDisappear { holdSeek?.cancel();holdSeek=nil;scrubPreview.cancel();hideTask?.cancel(); nextTask?.cancel(); sourceRefreshTask?.cancel(); if scenePhase == .active && !controller.pipActive { controller.close() }; PlayerOrientation.exitPlayer(); Task { await library.flushSync() } }
     }
     private func controlsOverlay() -> some View {
         VStack(spacing:0) {
@@ -1431,6 +1437,18 @@ struct PlayerScreen: View {
                         }
                     }
                     Menu("Audio") { ForEach(controller.audioTracks) { track in Button(track.name) { controller.setAudio(track.id) } } }
+                    if !current.isLive {
+                        Button("Start Over",systemImage:"arrow.counterclockwise") {controller.restart()}
+                        if let item=current.item, ["series","anime"].contains(item.type) {
+                            Menu("Episodes") {
+                                ForEach(EpisodePolicy.available(in:item)) { episode in
+                                    Button(episode.label) {
+                                        nextTask?.cancel();nextTask=Task {await playEpisode(episode)}
+                                    }.disabled(nextLoading || episode.id==current.videoID)
+                                }
+                            }
+                        }
+                    }
                     Menu("Playback speed") { ForEach([0.75,1,1.25,1.5,2],id:\.self) { speed in Button("\(speed.formatted())×") { controller.setRate(Float(speed)) } } }
                     if current.localURL == nil { Menu("Stream") { ForEach(Array(controller.sources.enumerated()),id:\.offset) { index,stream in Button { controller.selectSource(index) } label: {
                         let title = "\(index+1). \(stream.name ?? "Stream")"
@@ -1459,9 +1477,9 @@ struct PlayerScreen: View {
     }
     private func transportControls(landscape:Bool) -> some View {
         HStack(spacing:landscape ? 52 : 34) {
-            controlButton("gobackward.15",label:"Back 15 seconds",size:64,iconSize:30,framed:false) { controller.seek(controller.seconds-15); scheduleHide() }
+            seekButton(-10)
             controlButton(controller.playing ? "pause.fill" : "play.fill",label:controller.playing ? "Pause" : "Play",size:76,iconSize:34,framed:false) { controller.toggle(); controls = true; scheduleHide() }
-            controlButton("goforward.15",label:"Forward 15 seconds",size:64,iconSize:30,framed:false) { controller.seek(controller.seconds+15); scheduleHide() }
+            seekButton(10)
         }.fixedSize()
     }
     private var subtitleLanguages:[String] {
@@ -1474,6 +1492,26 @@ struct PlayerScreen: View {
             else if let subtitle = externalSubtitles.first(where:{SubtitlePolicy.language($0.lang) == language}) { controller.externalSubtitle(subtitle) }
             controller.subtitleSelection = language
         } label: { Label(language,systemImage:controller.subtitleSelection == language ? "checkmark" : "captions.bubble") }
+    }
+    private func seekButton(_ step:Double) -> some View {
+        let label = step < 0 ? "Back 10 seconds" : "Forward 10 seconds"
+        let seek = { controller.seek(max(0,min(controller.duration,controller.seconds+step)));scheduleHide() }
+        return Image(systemName:step < 0 ? "gobackward.10" : "goforward.10")
+            .font(.system(size:30,weight:.semibold)).frame(width:64,height:64)
+            .shadow(color:.black.opacity(0.85),radius:3,y:1).contentShape(Circle())
+            .gesture(DragGesture(minimumDistance:0).onChanged { _ in
+                guard holdSeek==nil else {return}
+                seek()
+                holdSeek=Task { @MainActor in
+                    try? await Task.sleep(for:.milliseconds(450))
+                    while !Task.isCancelled {
+                        seek()
+                        try? await Task.sleep(for:.milliseconds(250))
+                    }
+                }
+            }.onEnded { _ in holdSeek?.cancel();holdSeek=nil })
+            .onDisappear {holdSeek?.cancel();holdSeek=nil}
+            .accessibilityLabel(label).accessibilityAddTraits(.isButton).accessibilityAction {seek()}
     }
     private func controlButton(_ icon:String,label:String,size:CGFloat = 44,iconSize:CGFloat = 18,framed:Bool = true,action:@escaping ()->Void) -> some View {
         Button(action:action) { Image(systemName:icon).font(.system(size:iconSize,weight:.semibold)).frame(width:size,height:size)
@@ -1544,15 +1582,19 @@ struct PlayerScreen: View {
         var seen = Set<String>(); externalSubtitles = result.sorted { $0.id < $1.id }.filter { seen.insert($0.id).inserted && URL(string:$0.url)?.scheme == "https" }
     }
     private func playNext() async {
-        guard let episode = nextEpisode, let item = current.item, !nextLoading else { return }
+        if let episode=nextEpisode {await playEpisode(episode)}
+    }
+    private func playEpisode(_ episode:Episode) async {
+        guard let item=current.item,!nextLoading else {return}
         nextLoading = true; nextError = nil; nextCountdown = nil
         do {
-            let streams = StreamPolicy.candidates(try await library.streams(item,videoID:episode.id))
+            let local=DownloadStore.shared.ready(episode.id).flatMap {DownloadStore.shared.localURL($0)}
+            let streams = local == nil ? StreamPolicy.candidates(try await library.streams(item,videoID:episode.id)) : []
             guard !Task.isCancelled else { nextLoading = false; return }
-            guard !streams.isEmpty else { throw AppFailure(message:"No playable source for the next episode. Try again shortly.") }
+            guard local != nil || !streams.isEmpty else { throw AppFailure(message:"No playable source for this episode. Try again shortly.") }
             controller.close(detach:false)
             library.remember(item,videoID:episode.id,label:episode.label)
-            let value = PlaybackRequest(title:"\(item.name) · \(episode.label)",videoID:episode.id,streams:streams,item:item)
+            let value = PlaybackRequest(title:"\(item.name) · \(episode.label)",videoID:episode.id,streams:streams,localURL:local,item:item)
             dismissedNext = false; activeRequest = value; start(value); controls = true; scheduleHide(); await loadSubtitles()
         } catch { nextError = error.localizedDescription }
         nextLoading = false

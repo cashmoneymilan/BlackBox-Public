@@ -56,6 +56,15 @@ sub Main()
     mark={id:"tt1486217",title:"Archer",kind:"series",at:"2026-12-25T10:00:00Z",add:true}
     marked=cloudBookmark(mark,{_id:mark.id,removed:true,state:{timeOffset:930000}})
     if marked.removed or marked.state.timeOffset<>930000 then stop
+    rating={id:mark.id,kind:"series",title:"Archer",value:"loved",at:"2026-12-26T10:00:00Z"}
+    rated=cloudRating(rating,marked)
+    if rated.blackboxTaste<>"loved" or rated._mtime<>mark.at or rated.state.timeOffset<>930000 then stop
+    rating.value="cleared"
+    rating.at="2026-12-27T10:00:00Z"
+    cleared=cloudRating(rating,rated)
+    if cleared.blackboxTaste<>"cleared" or cleared.state.timeOffset<>930000 then stop
+    rating.at=mark.at
+    if cloudRating(rating,cleared)<>invalid then stop
     mark.add=false
     if not cloudBookmark(mark,marked).removed then stop
     print "PASS Roku profile mapping, PIN flag and watchlist progress preservation"

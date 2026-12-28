@@ -1098,3 +1098,26 @@ enum MatchLayout {
                       width:w/2,height:count==2 ? size.height:h/2)
     }
 }
+
+enum SearchRanking {
+    static func words(_ text:String)->String {
+        text.folding(options:[.caseInsensitive,.diacriticInsensitive],locale:Locale(identifier:"en_US_POSIX"))
+            .split(whereSeparator:{!$0.isLetter && !$0.isNumber}).joined(separator:" ")
+    }
+    static func score(_ item:MediaItem,_ query:String)->Int {
+        let name=words(item.name), term=words(query)
+        guard !term.isEmpty else {return 3}
+        if name==term {return 0}
+        if name.hasPrefix(term) {return 1}
+        return name.contains(" "+term) ? 2 : 3
+    }
+    static func sorted(_ items:[MediaItem],_ query:String)->[MediaItem] {
+        var seen=Set<String>()
+        var tiers=[[MediaItem](),[],[]]
+        for item in items {
+            let rank=score(item,query)
+            if rank<3,seen.insert(item.id).inserted {tiers[rank].append(item)}
+        }
+        return tiers.flatMap {$0}
+    }
+}

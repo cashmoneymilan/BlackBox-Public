@@ -149,6 +149,18 @@ end function
 
 ' Return a minimal update, preserving unrelated fields. A later remote
 ' change wins even when its playback offset is smaller (a deliberate rewind).
+function cloudRating(change as object,remote as dynamic) as dynamic
+    row=remote
+    if row=invalid
+        row={_id:change.id,type:change.kind,name:change.title,_ctime:change.at,_mtime:change.at,removed:true,temp:true,state:{}}
+    else if watchTime(row.blackboxTasteAt)>watchTime(change.at)
+        return invalid
+    end if
+    row["blackboxTaste"]=change.value
+    row["blackboxTasteAt"]=change.at
+    return row
+end function
+
 function cloudBookmark(change as object, remote as dynamic) as dynamic
     if remote<>invalid
         if validLabel(remote._mtime) and remote._mtime>change.at then return invalid

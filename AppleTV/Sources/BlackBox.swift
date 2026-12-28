@@ -427,7 +427,7 @@ struct Browse: View {
                     }.focusSection()
                     shelf("TV Shows", library.catalogue.filter { $0.type == "series" })
                 } else {
-                    let matches = term.isEmpty ? [] : library.catalogue.filter { $0.name.localizedCaseInsensitiveContains(term) }
+                    let matches = term.isEmpty ? [] : SearchRanking.sorted(library.catalogue,term)
                     if term.isEmpty {
                         Button("All Genres", systemImage: "chevron.left") { genre = "" }
                             .tvActions().padding(.leading, 96)
@@ -462,7 +462,8 @@ struct Browse: View {
             guard !Task.isCancelled else { return }
             searchFailed = rows.0 == nil && rows.1 == nil
             searching = false
-            results = (rows.0 ?? []) + (rows.1 ?? [])
+            let all = (rows.0 ?? []) + (rows.1 ?? [])
+            results = term.isEmpty ? all : SearchRanking.sorted(all,term)
         }
     }
 
@@ -471,6 +472,8 @@ struct Browse: View {
     }
 
     @State private var autoplayNext = true
+    @State private var second:TVViewer?
+    @State private var secondPIN=""
     var settings: some View {
         HStack(spacing: 96) {
             VStack(spacing: 24) {
@@ -497,6 +500,28 @@ struct Browse: View {
                     Button("Refresh", systemImage: "arrow.clockwise") {
                         Task { await library.load() }
                     }.disabled(library.busy)
+                }
+                if library.connected {
+                    Section("Watch Together") {
+                        if let partner=library.partner {
+                            Button("Stop Watching With "+partner.name) {Task {await library.pair(nil,pin:"")}}
+                        } else {
+                            ForEach(library.people) { person in
+                                Button(person.name) {
+                                    if person.locked {second=person}
+                                    else {Task {await library.pair(person,pin:"")}}
+                                }
+                            }
+                        }
+                    }
+                    .task {await library.loadPeople()}
+                    .alert("Profile PIN",isPresented:Binding(get:{second != nil},set:{if !$0 {second=nil;secondPIN=""}})) {
+                        SecureField("PIN",text:$secondPIN)
+                        Button("Continue") {
+                            if let person=second {let pin=secondPIN;Task {await library.pair(person,pin:pin)}}
+                        }
+                        Button("Cancel",role:.cancel) {}
+                    }
                 }
                 Section("Playback") {
                     Toggle("Automatically play next episode",isOn:$autoplayNext)

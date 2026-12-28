@@ -64,6 +64,10 @@ private final class Fixture: URLProtocol {
 
 @main struct AccountBoundaryTests {
     @MainActor static func main() async throws {
+        let results=["The Night Agent","The Gentleman","JoJo’s Bizarre Adventure","Enter the Dragon","Entourage","Entourage"].map {MediaItem(id:$0,name:$0)}
+        precondition(SearchRanking.sorted(results,"ENT").map(\.name)==["Enter the Dragon","Entourage"])
+        precondition(SearchRanking.sorted(results,"  entourage ").first?.name=="Entourage")
+        precondition(SearchRanking.sorted(results,"night ag").first?.name=="The Night Agent")
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [Fixture.self]
         config.timeoutIntervalForRequest = 5
@@ -241,6 +245,29 @@ private final class Fixture: URLProtocol {
         try await restored.chooseProfile(primary,pin:"")
         precondition(!restored.autoplayNext && !restored.showSkipButtons)
         precondition(restored.scope == ownerScope && restored.pictureAccount == ownerPicture)
+        let partnerBefore=restored.scope
+        try await restored.watchTogether(second,pin:"valid")
+        restored.remember(series,videoID:ep,label:"S10E4")
+        restored.progress(videoID:ep,seconds:731,duration:1500)
+        await restored.flushSync()
+        precondition(restored.scope == partnerBefore && restored.partner?.id=="C")
+        precondition(CloudPolicy.entries(Fixture.records["C"] ?? []).first?.seconds==731)
+        restored.progress(videoID:ep,seconds:300,duration:1500)
+        await restored.flushSync()
+        precondition(CloudPolicy.entries(Fixture.records["C"] ?? []).first?.seconds==731)
+        try await restored.endTogether()
+        let before=Fixture.records["C"]!.first!
+        let rating=ViewerRating(item:series,value:"liked",at:Date())
+        try await client.save(key:"C1",entries:[],bookmarks:[],bookmarkChanges:[:],ratings:[series.id:rating])
+        let ratedRow=Fixture.records["C"]!.first!
+        precondition(ViewerRating.read(ratedRow)?.value=="liked" && before["_mtime"] as? String == ratedRow["_mtime"] as? String)
+        precondition(CloudPolicy.entries([ratedRow]).first?.seconds==731)
+        let cleared=ViewerRating(item:series,value:"cleared",at:rating.at.addingTimeInterval(1))
+        try await client.save(key:"C1",entries:[],bookmarks:[],bookmarkChanges:[:],ratings:[series.id:cleared])
+        try await client.save(key:"C1",entries:[],bookmarks:[],bookmarkChanges:[:],ratings:[series.id:rating])
+        let finalRow=Fixture.records["C"]!.first!
+        precondition(ViewerRating.read(finalRow)?.value=="cleared" && CloudPolicy.entries([finalRow]).first?.seconds==731)
+        print("PASS shared viewing, no partner rewind, isolated rating with unchanged progress")
         print("PASS 10 · shared sign-in, invalid PIN, profile change, isolated restart and owner return")
 
     }

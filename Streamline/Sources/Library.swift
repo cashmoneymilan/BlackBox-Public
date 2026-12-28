@@ -15,6 +15,7 @@ private struct LibraryState: Codable {
     var edits: [String:Bool] = [:]
     var pending: Set<String> = []
     var hidden: [String:Date]?
+    var ratings:[String:ViewerRating]?
 }
 
 private struct LinkedAccount: Codable {
@@ -37,6 +38,27 @@ private struct LinkedAccount: Codable {
     @Published var addons: [AddonDescriptor] = []
     @Published var bookmarks: [MediaItem] = []
     @Published var accountEmail = ""
+    private let joint=SharedViewing()
+    @Published private(set) var partner:TVViewer?
+    private var pendingRatings=[String:ViewerRating]()
+    var receiveRatings:([ViewerRating])->Void = {_ in}
+    func rate(_ rating:ViewerRating) {
+        guard account != nil,!rating.item.id.hasPrefix("local:") else {return}
+        pendingRatings[rating.item.id]=rating
+        save()
+        Task {await flushSync()}
+    }
+    func watchTogether(_ person:TVViewer,pin:String) async throws {
+        guard let account,profiles.contains(person),person.id != selectedProfile else {throw CancellationError()}
+        let epoch=generation
+        let ticket=try await cloud.openViewer(person,key:account.household,pin:pin)
+        guard epoch == generation,!Task.isCancelled,ticket != account.token else {throw CancellationError()}
+        joint.start(ticket); partner=person
+    }
+    func endTogether() async throws {
+        try await joint.flush(cloud)
+        joint.start("");partner=nil
+    }
     @Published private(set) var profiles:[TVViewer] = []
     @Published private(set) var profileIssue = ""
     var selectedProfile:String { account?.viewer ?? "" }
@@ -227,6 +249,7 @@ private struct LinkedAccount: Codable {
             for p in profiles { ProfilePictures.shared.unlink(account:pictureKey(p.id)) }
             profiles=[]; profileIssue=""
         }
+        joint.start("");partner=nil
         account = target
         accountEmail = target?.email ?? ""
         scope = target?.scope ?? "local"
@@ -245,6 +268,7 @@ private struct LinkedAccount: Codable {
         removed = state.hidden ?? [:]
         bookmarks = state.bookmarks
         bookmarkChanges = state.edits
+        pendingRatings=state.ratings ?? [:]
         dirty = state.pending
         addons = decodeAddons(vault.read(providerKey))
         manifest = vault.read(manifestKey)
@@ -356,7 +380,12 @@ private struct LinkedAccount: Codable {
             let rows = try await cloud.library(key:account.token)
             guard generation == epoch else { return }
             // A save may have completed while the network was returning an older snapshot.
-            if writes == acknowledgedWrites { merge(rows) }
+            if writes == acknowledgedWrites {
+                merge(rows)
+                let ratings=rows.compactMap(ViewerRating.read).filter { $0.at > (pendingRatings[$0.item.id]?.at ?? .distantPast) }
+                for rating in ratings {pendingRatings[rating.item.id]=nil}
+                receiveRatings(ratings)
+            }
             let fresh = try await imported
             guard generation == epoch else { return }
             addons = fresh
@@ -402,13 +431,16 @@ private struct LinkedAccount: Codable {
         let epoch = generation
         sending = true
         defer { if generation == epoch { sending = false } }
-        while generation == epoch && (!dirty.isEmpty || !bookmarkChanges.isEmpty) {
+        do {try await joint.flush(cloud)} catch {if generation==epoch {profileIssue="Shared progress pending. Retry sync."}}
+        while generation == epoch && (!dirty.isEmpty || !bookmarkChanges.isEmpty || !pendingRatings.isEmpty) {
+            let ratings=pendingRatings
             let pendingBookmarks = bookmarkChanges
             let snapshot = history.filter { dirty.contains($0.id) }
-            guard !snapshot.isEmpty || !pendingBookmarks.isEmpty else { return }
+            guard !snapshot.isEmpty || !pendingBookmarks.isEmpty || !ratings.isEmpty else { return }
             do {
-                try await cloud.save(key:account.token,entries:snapshot,bookmarks:bookmarks,bookmarkChanges:pendingBookmarks)
+                try await cloud.save(key:account.token,entries:snapshot,bookmarks:bookmarks,bookmarkChanges:pendingBookmarks,ratings:ratings)
                 guard generation == epoch else { return }
+                for (id,r) in ratings where pendingRatings[id]?.at==r.at {pendingRatings[id]=nil}
                 acknowledgedWrites += 1
                 for entry in snapshot where history.first(where:{$0.id == entry.id})?.updated == entry.updated { dirty.remove(entry.id) }
                 for (id,value) in pendingBookmarks where bookmarkChanges[id] == value { bookmarkChanges.removeValue(forKey:id) }
@@ -494,6 +526,7 @@ private struct LinkedAccount: Codable {
         removed[history[index].item.id] = nil
         history[index].markedWatched = nil
         history[index].seconds = seconds; history[index].duration = duration; history[index].updated = Date()
+        joint.record(history[index])
         if account != nil && !history[index].item.id.hasPrefix("local:") { dirty.insert(videoID) }; history.sort { $0.updated > $1.updated }
         save()
         if syncTask == nil && account != nil {
@@ -521,7 +554,7 @@ private struct LinkedAccount: Codable {
         let retained = history.enumerated().compactMap { i,entry in
             i < 60 || dirty.contains(entry.id) ? entry : nil
         }
-        let state = LibraryState(history:retained, bookmarks:bookmarks, edits:bookmarkChanges, pending:dirty,hidden:removed)
+        let state = LibraryState(history:retained, bookmarks:bookmarks, edits:bookmarkChanges, pending:dirty,hidden:removed,ratings:pendingRatings)
         if let data = try? JSONEncoder().encode(state) { defaults.set(data,forKey:storageKey) }
     }
 }
@@ -882,12 +915,20 @@ final class DownloadStore: NSObject, ObservableObject, URLSessionDownloadDelegat
 struct HouseholdProfiles:View {
     @EnvironmentObject private var library:MediaLibrary
     @State private var pending:TVViewer?
+    @State private var pairing=false
     @State private var adding=false
     @State private var input=""
     @State private var busy=false
     @State private var issue=""
     var body:some View {
         VStack(alignment:.leading,spacing:12) {
+            if let partner=library.partner {
+                Button("Stop Watching Together · "+partner.name) {
+                    Task {do {try await library.endTogether()} catch {issue="Retry when online to finish syncing."}}
+                }
+            } else if library.profiles.count>1 {
+                Button(pairing ? "Cancel · Choose a second viewer" : "Watch Together",systemImage:"person.2") {pairing.toggle()}
+            }
             ForEach(library.profiles) { person in
                 Button {
                     input=""
@@ -934,7 +975,8 @@ struct HouseholdProfiles:View {
         Task {
             defer {busy=false}
             do {
-                if let person {try await library.chooseProfile(person,pin:value)}
+                if let person, pairing {try await library.watchTogether(person,pin:value);pairing=false}
+                else if let person {try await library.chooseProfile(person,pin:value)}
                 else {try await library.addProfile(value)}
             } catch {issue=person == nil ? "Couldn’t add profile." : "Couldn’t open this profile. Check the PIN or connection."}
         }

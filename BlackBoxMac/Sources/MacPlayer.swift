@@ -81,8 +81,8 @@ private struct MiniPlayerDragSurface:NSViewRepresentable {
             guard let self,event.window===self.panel,let controller else {return event}
             switch event.keyCode {
             case 49:controller.toggle();return nil
-            case 123:if !live {controller.seek(controller.seconds-15)};return nil
-            case 124:if !live {controller.seek(controller.seconds+15)};return nil
+            case 123:if !live {controller.seek(controller.seconds-10)};return nil
+            case 124:if !live {controller.seek(controller.seconds+10)};return nil
             case 53:self.dismiss(restoring:true);return nil
             default:return event
             }
@@ -120,9 +120,9 @@ private struct MiniPlayerView:View {
                     Spacer()
                 }.padding(12).buttonStyle(.plain).foregroundStyle(.white).shadow(color:.black.opacity(0.8),radius:2,y:1)
                     HStack(spacing:24) {
-                        if !live {Button {controller.seek(controller.seconds-15)} label: {Image(systemName:"gobackward.15")}.accessibilityLabel("Back 15 seconds")}
+                        if !live {Button {controller.seek(controller.seconds-10)} label: {Image(systemName:"gobackward.10")}.accessibilityLabel("Back 10 seconds")}
                         Button {controller.toggle()} label: {Image(systemName:controller.playing ? "pause.fill" : "play.fill")}.accessibilityLabel(controller.playing ? "Pause" : "Play")
-                        if !live {Button {controller.seek(controller.seconds+15)} label: {Image(systemName:"goforward.15")}.accessibilityLabel("Forward 15 seconds")}
+                        if !live {Button {controller.seek(controller.seconds+10)} label: {Image(systemName:"goforward.10")}.accessibilityLabel("Forward 10 seconds")}
                     }.font(.title2).padding(12)
                     .buttonStyle(.plain).foregroundStyle(.white).shadow(color:.black.opacity(0.8),radius:2,y:1)
             }
@@ -317,9 +317,9 @@ struct MacPlayerScreen:View {
     }
     private var transport:some View {
         HStack(spacing:28) {
-            if !request.isLive {icon("gobackward.15","Back 15 seconds",size:52,framed:false) {controller.seek(controller.seconds-15);reveal()}}
+            if !request.isLive {icon("gobackward.10","Back 10 seconds",size:52,framed:false) {controller.seek(controller.seconds-10);reveal()}}
             icon(controller.playing ? "pause.fill" : "play.fill",controller.playing ? "Pause" : "Play",size:66,framed:false) {controller.toggle();reveal()}
-            if !request.isLive {icon("goforward.15","Forward 15 seconds",size:52,framed:false) {controller.seek(controller.seconds+15);reveal()}}
+            if !request.isLive {icon("goforward.10","Forward 10 seconds",size:52,framed:false) {controller.seek(controller.seconds+10);reveal()}}
         }
     }
     private var footer:some View {
@@ -368,6 +368,7 @@ struct MacPlayerScreen:View {
                     if request.localURL == nil && !request.streams.isEmpty {
                         optionRow("Source",icon:"server.rack",value:request.streams.indices.contains(controller.attempt) ? (PlaybackEfficiencyPolicy.resolution(request.streams[controller.attempt]).map {$0==2160 ? "4K" : "\($0)p"} ?? "Stream \(controller.attempt+1)") : "Auto") {optionPage="Source"}
                     }
+                    if !request.isLive {optionRow("Start Over",icon:"arrow.counterclockwise",value:"") {controller.restart();options=false;reveal()}}
                     optionRow("Speed",icon:"gauge.with.dots.needle.67percent",value:"\(speed.formatted())×") {optionPage="Speed"}
                     Rectangle().fill(BB.hairline).frame(height:0.5).padding(.vertical,5).padding(.horizontal,-6)
                     Toggle(isOn:$fill) {
@@ -548,8 +549,8 @@ struct MacPlayerScreen:View {
             if options {if event.keyCode==53 {options=false;return nil};return event}
             switch event.keyCode {
             case 49:controller.toggle();reveal();return nil
-            case 123:if !request.isLive {controller.seek(controller.seconds-15)};reveal();return nil
-            case 124:if !request.isLive {controller.seek(controller.seconds+15)};reveal();return nil
+            case 123:if !request.isLive {controller.seek(controller.seconds-10)};reveal();return nil
+            case 124:if !request.isLive {controller.seek(controller.seconds+10)};reveal();return nil
             case 3:currentWindow?.toggleFullScreen(nil);return nil
             case 53:
                 if options {options=false} else if episodesOpen {episodesOpen=false} else if currentWindow?.styleMask.contains(.fullScreen)==true {currentWindow?.toggleFullScreen(nil)} else {closePlayer()}

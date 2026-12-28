@@ -295,7 +295,13 @@ function navigate(key as string) as boolean
                 prompt("card")
                 return true
             end if
-            toggleSaved(m.shown[m.cursor])
+            optionRow=m.shown[m.cursor]
+            if m.detail=invalid and optionRow.cloud=true and optionRow.type<>"live" and m.token<>""
+                m.cardAction=optionRow
+                prompt("titleActions")
+                return true
+            end if
+            toggleSaved(optionRow)
         else if m.detail <> invalid
             m.cursor = bounded(m.cursor+dx,m.shown.count())
             if dy < 0

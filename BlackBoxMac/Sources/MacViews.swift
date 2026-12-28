@@ -47,7 +47,7 @@ struct MacRoot:View {
         })
     }
     @ObservedObject private var homeTaste = TasteStore.shared
-    private var accountName:String {library.profileName}
+    private var accountName:String {library.profileName + (library.partner.map {" + "+$0.name} ?? "")}
     var body:some View {
         ZStack {
             Theme.background.ignoresSafeArea()
@@ -92,7 +92,7 @@ struct MacRoot:View {
         .background(MacTrafficLights(inset:browsing))
         .task {
             if MacScreenRoute.screen=="settings" {navigation.settingsPresented=true}
-            if !ProcessInfo.processInfo.arguments.contains("--sports-layout-demo") {await library.restoreConnection()}
+            if !ProcessInfo.processInfo.arguments.contains("--sports-layout-demo") {TasteStore.shared.bind(library); await library.restoreConnection()}
             DownloadStore.shared.connectQueue(library)
             library.removeDemoHistory()
             #if DEBUG
@@ -550,20 +550,6 @@ struct MacCategory:Identifiable,Hashable {
                     MacCategory(name:"Thriller",genre:"Thriller"),MacCategory(name:"Horror",genre:"Horror"),MacCategory(name:"Fantasy",genre:"Fantasy"),
                     MacCategory(name:"Documentary",genre:"Documentary")]
 }
-enum SearchRanking {
-    /// Cinemeta matches any title containing the words ("archer" also finds The Green Archer and Harper,
-    /// whose hero is Lew Archer), in its own order. Exact titles first, then titles starting with the
-    /// query, then whole-word matches, then the rest; titles without artwork go last.
-    static func score(_ item:MediaItem,_ query:String)->Int {
-        let name=item.name.lowercased(),text=query.lowercased()
-        var value=RecommendationEngine.sameTitle(item.name,query) ? 0 : name.hasPrefix(text) ? 1 : name.split(whereSeparator:{!$0.isLetter && !$0.isNumber}).contains(where:{$0==Substring(text)}) || name.contains(text) ? 2 : 3
-        if item.poster == nil && item.background == nil {value += 4}
-        return value
-    }
-    static func sorted(_ items:[MediaItem],_ query:String)->[MediaItem] {
-        items.enumerated().sorted {(score($0.element,query),$0.offset)<(score($1.element,query),$1.offset)}.map(\.element)
-    }
-}
 struct MacSearch:View {
     @EnvironmentObject var library:MediaLibrary
     @ObservedObject private var home=HomeFeedStore.shared
@@ -641,7 +627,7 @@ struct MacSearch:View {
     private func search() async {
         let text=trimmed
         guard !text.isEmpty else {shows=[];movies=[];top=nil;showsFailed=false;moviesFailed=false;loading=false;return}
-        loading=true
+        shows=[];movies=[];top=nil;loading=true
         // Shows and movies are separate catalog requests. One slow or failing
         // half (Cinemeta's movie search returns 504/520 at times) must not hide
         // the other half's results.
@@ -1334,7 +1320,7 @@ struct MacSettings:View {
                 BBRowButton(title:"Sign Out",icon:"rectangle.portrait.and.arrow.right",destructive:true) {library.signOut()}
             }
         }
-        BBGroup(title:"Playback",footer:"Subtitles start off. Space pauses, ← and → skip 15 seconds, F toggles full screen.") {
+        BBGroup(title:"Playback",footer:"Subtitles start off. Space pauses, ← and → skip 10 seconds, F toggles full screen.") {
             BBRow(title:"Play the next episode automatically") {BBSwitch(isOn:$library.autoplayNext)}
             BBRow(title:"Show skip buttons") {BBSwitch(isOn:$library.showSkipButtons)}
             BBRow(title:"Prefer energy-efficient streams",detail:"Picks streams your Mac decodes in hardware, usually 1080p over heavy 4K files.") {BBSwitch(isOn:$preferEfficient)}

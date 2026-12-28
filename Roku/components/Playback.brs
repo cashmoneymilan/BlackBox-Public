@@ -19,6 +19,15 @@ sub playItem(row as object, choices = invalid as dynamic)
     end if
     episodes=m.rows
     if m.seasonRows<>invalid and row.cloud=true then episodes=m.seasonRows
+    m.episodeChoices=[]
+    if row.type="series" and validLabel(row.showId)
+        today=CreateObject("roDateTime").toISOString()
+        for each episode in episodes
+            if episode.showId=row.showId and episode.id<>row.id and validNumber(episode.episode) and validNumber(episode.season)
+                if watchTime(episode.released)<=watchTime(today) then m.episodeChoices.push(episode)
+            end if
+        end for
+    end if
     m.nextItem=nextPlayable(episodes,row,CreateObject("roDateTime").toISOString())
     ' A track identifier belongs to only one video, even on the same show.
     if m.player.content<>invalid then renewVideo()
@@ -565,7 +574,11 @@ function onKeyEvent(key as string, press as boolean) as boolean
         return true
     end if
     if m.player.visible
-        if m.playerMenu.visible and (key="up" or key="down")
+        if not m.playerMenu.visible and m.selected<>invalid and m.selected.type<>"live" and (key="fastforward" or key="rewind" or ((key="left" or key="right") and (not m.playerBar.visible or m.playerZone="bar")))
+            m.heldKey=key
+            m.heldArrow.duration=0.34
+            m.heldArrow.control="start"
+        else if m.playerMenu.visible and (key="up" or key="down")
             m.heldKey=key
             m.heldArrow.duration=0.34
             m.heldArrow.control="start"
@@ -602,7 +615,11 @@ sub repeatArrow()
         return
     end if
     if m.player.visible
-        if m.playerMenu.visible
+        if not m.playerMenu.visible and (m.heldKey="left" or m.heldKey="right" or m.heldKey="rewind" or m.heldKey="fastforward")
+            playerKey(m.heldKey)
+            m.heldArrow.duration=0.34
+            m.heldArrow.control="start"
+        else if m.playerMenu.visible
             menuKey(m.heldKey)
             m.heldArrow.duration=0.11
             m.heldArrow.control="start"

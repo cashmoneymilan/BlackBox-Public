@@ -105,7 +105,7 @@ struct RootView: View {
         .fullScreenCover(item: $demo) { PlayerScreen(request: $0) }
         .fullScreenCover(isPresented:Binding(get:{!liveEmbed.tiles.isEmpty},set:{ if !$0 { liveEmbed.close() } })) { LivePlayerScreen() }
         .task {
-            await library.restoreConnection()
+            TasteStore.shared.bind(library); await library.restoreConnection()
             DownloadStore.shared.connectQueue(library)
             #if DEBUG
             if ProcessInfo.processInfo.arguments.contains("--season-download-demo") {seasonDemo=true}
@@ -383,13 +383,18 @@ struct SearchView: View {
                 }.padding(.bottom,30)
             }.fullBleed().accountRail(side).background(.black).toolbar(.hidden,for:.navigationBar).scrollDismissesKeyboard(.interactively)
                 .task { if pool.isEmpty { async let s = library.api.browse("series"); async let m = library.api.browse("movie"); pool = (try? await Array(s.prefix(30)) + Array(m.prefix(30))) ?? [] } }
-                .task(id:query) { guard !query.isEmpty else { results = [];loading = false;error = nil;return }; try? await Task.sleep(for:.milliseconds(350)); guard !Task.isCancelled else { return }; await search() }
+                .task(id:query) { results=[]; guard !query.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty else { results = [];loading = false;error = nil;return }; try? await Task.sleep(for:.milliseconds(350)); guard !Task.isCancelled else { return }; await search() }
         }
     }
     private func search() async {
         loading = true; error = nil
-        do { async let s = library.api.browse("series",search:query); async let m = library.api.browse("movie",search:query);let combined = try await s+m; guard !Task.isCancelled else { return };var ids = Set<String>();results = combined.filter {ids.insert($0.id).inserted} }
-        catch { if !Task.isCancelled { self.error = error.localizedDescription } }
+        let term=query.trimmingCharacters(in:.whitespacesAndNewlines)
+        async let series=library.api.searchResult("series",term)
+        async let films=library.api.searchResult("movie",term)
+        let (a,b)=await (series,films)
+        guard !Task.isCancelled,term==query.trimmingCharacters(in:.whitespacesAndNewlines) else {return}
+        if case .failure=a,case .failure=b {error="Couldn’t reach either catalogue."}
+        results=SearchRanking.sorted(((try? a.get()) ?? []) + ((try? b.get()) ?? []),term)
         if !Task.isCancelled { loading = false }
     }
 }
