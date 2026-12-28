@@ -32,3 +32,9 @@ Follow the Android TV player layout on Roku. Keep the episode line, title, round
 The Roku picker keeps the existing circular portraits, Inter weights and white focus outline. Down moves focus to the Watch Together pill. When choosing a partner, the first profile keeps a tinted ring and a checkmark. Both portraits remain visible in navigation. Use the existing blue and genre colours for identity, active tabs and the playback timeline. Keep focused controls white. Settings retains the two-pane arrangement from the Android TV reference, with the first viewer and any partner identified above the source state.
 
 The Android TV PlayerScreen is the reference for episode actions. Keep Skip Intro beside Pause, then use a single white pill at the lower left when the controls fade. Reserve the lower right for the Up Next card, with an episode still, countdown, episode name and Play Now or Cancel. Keep the focused action stable while timings load. Reuse the Retro player margins, type and focus colours. Check the paused card and the playing countdown on a full HD TV.
+
+### Picture gallery proposal
+
+Keep the existing profile picker. Options opens seven suggested portraits above the title shelf. Use the existing Retro profile circles, white focus rings, Inter labels and cover masks. Leave a charcoal gap inside the ring for light artwork. A title opens a compact cast row. A character opens their available looks. OK saves to the selected viewer and Back restores the last focus without changing the picture.
+
+The private browser concept exercises the flow with sample data. The installed app still bundles pictures. For a larger catalogue, keep portrait identifiers stable, load visible thumbnails on demand, retain the selected picture when offline and use initials as a fallback. Rank on device after profile access. Keep viewing histories, sample artwork and private catalogue files outside the repository.

@@ -12,4 +12,6 @@ Roku 1.0.18 is installed on the 3830CA. Verified two-viewer sign-in, manual Skip
 Keep native Apple TV controls and Retro on Roku. Stremio viewers share providers and keep separate progress, with a 15-minute return window. Roku pictures stay local. Only solo sessions can return automatically. Shared sessions write progress to both viewers and keep the first viewer’s Home and watchlist. Package private images separately and exclude them and household names from GitHub. Start every stream with captions off. Require OK to skip an intro. Label the 85-second fallback. Give viewers ten seconds to cancel Up Next and let each viewer disable autoplay. See [TV setup](TV.md).
 
 ## Parked
+[Profile gallery concept](DESIGN.md#picture-gallery-proposal) tested in a local browser. Consider a private catalogue for additional pictures. No TV changes.
+
 Check speaker volume response across audio tracks and sources, physical remotes, microphones, a second stream with overlapping subtitles, cross-device progress, HDR and long sports sessions. Revisit quick profile switching and profile pins after playback checks. Record the weekend launch film before promoting stable.
