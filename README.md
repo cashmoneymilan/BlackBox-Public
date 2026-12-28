@@ -6,11 +6,11 @@ Watch your own movies, shows and live streams across Mac, iPhone, iPad and TV. B
 
 | Device | Download | What you need |
 | --- | --- | --- |
-| Mac | [2.0 preview · DMG](https://github.com/cashmoneymilan/BlackBox-Public/releases/download/v2.0.0-preview.1/BlackBox-Mac-2.0.0-45.dmg) · [1.9 stable](https://github.com/cashmoneymilan/BlackBox-Public/releases/download/v1.9.0/BlackBox.dmg) | [macOS 14+](SETUP.md#mac), Intel or Apple silicon |
-| Android TV / Google TV | [1.5.4 · APK](https://github.com/cashmoneymilan/blackbox-tv/releases/download/v1.5.4/BlackBox-TV.apk) | [Sideload on TV](SETUP.md#android-tv) |
-| Roku | [2.0.1 preview · ZIP](https://github.com/cashmoneymilan/BlackBox-Public/releases/download/v2.0.0-preview.1/BlackBox-Roku-2.0.1.zip) | [Developer mode and a free developer slot](SETUP.md#roku) |
-| iPhone / iPad | [Build with Xcode](SETUP.md#iphone-and-ipad) · [unsigned IPA](https://github.com/cashmoneymilan/BlackBox-Public/releases/download/v2.0.0-preview.1/BlackBox-iOS-2.0.0-45-unsigned.ipa) | iOS or iPadOS 17+, Apple signing |
-| Apple TV | [Build with Xcode](SETUP.md#apple-tv) · [unsigned IPA](https://github.com/cashmoneymilan/BlackBox-Public/releases/download/v2.0.0-preview.1/BlackBox-tvOS-2.0.0-45-unsigned.ipa) | tvOS 17+, app and Shelf signing |
+| Mac | [2.0 preview · DMG](https://github.com/cashmoneymilan/BlackBox-Public/releases/download/v2.0.0-preview.2/BlackBox-Mac-2.0.0-52.dmg) | [macOS 14+](SETUP.md#mac), Intel or Apple silicon |
+| Android TV / Google TV | [2.0 preview · APK](https://github.com/cashmoneymilan/BlackBox-Public/releases/download/v2.0.0-preview.2/BlackBox-TV-2.0.0-preview.1.apk) | [Sideload on TV](SETUP.md#android-tv) |
+| Roku | [2.0.2 preview · ZIP](https://github.com/cashmoneymilan/BlackBox-Public/releases/download/v2.0.0-preview.2/BlackBox-Roku-2.0.2.zip) | [Developer mode and a free developer slot](SETUP.md#roku) |
+| iPhone / iPad | [Build with Xcode](SETUP.md#iphone-and-ipad) · [unsigned IPA](https://github.com/cashmoneymilan/BlackBox-Public/releases/download/v2.0.0-preview.2/BlackBox-iOS-2.0.0-52-unsigned.ipa) | iOS or iPadOS 17+, Apple signing |
+| Apple TV | [Build with Xcode](SETUP.md#apple-tv) · [unsigned IPA](https://github.com/cashmoneymilan/BlackBox-Public/releases/download/v2.0.0-preview.2/BlackBox-tvOS-2.0.0-52-unsigned.ipa) | tvOS 17+, app and Shelf signing |
 
 **Quickest way to try it** — On Mac, open the DMG and drag BlackBox into Applications. Open **Library → Downloads → Import Video** and choose a video you own. Play it, stop partway through and reopen it to resume. No login needed for local playback. If you already use a development build, [check before replacing it](SETUP.md#mac).
 
@@ -22,9 +22,9 @@ Paste this into your coding agent and replace the device name.
 
 > Help me set up BlackBox on [my device]. Read https://github.com/cashmoneymilan/BlackBox-Public/blob/main/SETUP.md and follow the agent checklist. Use the published build where possible. Check the download, preserve any existing install, and walk me through first playback. I’ll handle credentials and device prompts locally.
 
-[Preview release notes](https://github.com/cashmoneymilan/BlackBox-Public/releases/tag/v2.0.0-preview.1) · [TV controls](TV.md) · [What we tested](VERIFICATION.md) · [Android TV releases](https://github.com/cashmoneymilan/blackbox-tv/releases)
+[Preview release notes](https://github.com/cashmoneymilan/BlackBox-Public/releases/tag/v2.0.0-preview.2) · [TV controls](TV.md) · [What we tested](VERIFICATION.md) · [Android TV releases](https://github.com/cashmoneymilan/blackbox-tv/releases)
 
-This checkout includes the Apple and Roku preview source. Android TV is distributed separately as an APK. The 2.0 Apple downloads are build 45. Later development builds may look different. Public builds exclude private galleries, provider credentials and viewing history.
+This checkout includes the Apple and Roku preview source. Android TV is distributed as a signed APK, with [1.5.4 stable](https://github.com/cashmoneymilan/blackbox-tv/releases/tag/v1.5.4) still available. Check the downgrade caveat before updating. The 2.0 Apple downloads are build 52. Later development builds may look different. Public builds exclude private galleries, provider credentials and viewing history.
 
 ## Build
 

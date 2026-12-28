@@ -17,8 +17,8 @@ sub Main()
     if introTarget(session,465,1270)<>invalid then stop
     if abs(creditStart(payload,req)-1245.104)>0.01 then stop
     if creditStart(payload,introRequest(ep3,1270))<>invalid then stop
-    if abs(creditsAt(1270,invalid)-1219.2)>0.01 then stop
-    if creditsAt(60,invalid)<>30 or creditsAt(4500,invalid)<>4350 then stop
+    if abs(creditsAt(1270,invalid)-1240)>0.01 then stop
+    if creditsAt(60,invalid)<>30 or creditsAt(4500,invalid)<>4470 then stop
     if introTarget({ready:true},10,1270)<>95 or introTarget({ready:false},10,1270)<>invalid then stop
     if introTarget({ready:true},240,1270)<>invalid or introTarget({ready:true},2,600)<>invalid then stop
     if introMarker(payload,introRequest(ep3,1270))<>invalid then stop
@@ -56,6 +56,15 @@ sub Main()
     mark={id:"tt1486217",title:"Archer",kind:"series",at:"2026-12-25T10:00:00Z",add:true}
     marked=cloudBookmark(mark,{_id:mark.id,removed:true,state:{timeOffset:930000}})
     if marked.removed or marked.state.timeOffset<>930000 then stop
+    rating={id:mark.id,kind:"series",title:"Archer",value:"loved",at:"2026-12-26T10:00:00Z"}
+    rated=cloudRating(rating,marked)
+    if rated.blackboxTaste<>"loved" or rated._mtime<>mark.at or rated.state.timeOffset<>930000 then stop
+    rating.value="cleared"
+    rating.at="2026-12-27T10:00:00Z"
+    cleared=cloudRating(rating,rated)
+    if cleared.blackboxTaste<>"cleared" or cleared.state.timeOffset<>930000 then stop
+    rating.at=mark.at
+    if cloudRating(rating,cleared)<>invalid then stop
     mark.add=false
     if not cloudBookmark(mark,marked).removed then stop
     print "PASS Roku profile mapping, PIN flag and watchlist progress preservation"

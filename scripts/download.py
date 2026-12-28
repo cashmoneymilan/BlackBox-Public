@@ -7,14 +7,13 @@ import subprocess
 import tempfile
 
 BASE = "https://github.com/cashmoneymilan/"
-PREVIEW = "BlackBox-Public/releases/download/v2.0.0-preview.1/"
+PREVIEW = "BlackBox-Public/releases/download/v2.0.0-preview.2/"
 ASSETS = {
-    "mac": (PREVIEW + "BlackBox-Mac-2.0.0-45.dmg", "d5f86c1a76817486ce78bf9727e669a29a9d63886ba55c9b460f8c45a4754763"),
-    "mac-stable": ("BlackBox-Public/releases/download/v1.9.0/BlackBox.dmg", "0ceee2727c6fec5461769dc287cd851181d2b799cec9aee962caaf94ff79a7e1"),
-    "android-tv": ("blackbox-tv/releases/download/v1.5.4/BlackBox-TV.apk", "17254311fb31792daed022601e370ccd6130c82a67ba959bd411f0571b486ed3"),
-    "roku": (PREVIEW + "BlackBox-Roku-2.0.1.zip", "c76eee05a502bcaf31275bbce9fbbb3ec6199eefe125fd5a84bce03351c458f8"),
-    "ios": (PREVIEW + "BlackBox-iOS-2.0.0-45-unsigned.ipa", "7b1700af3ef1d9f0d803a1e1df936c01e6cbe8fe454792407c19ab5def636756"),
-    "tvos": (PREVIEW + "BlackBox-tvOS-2.0.0-45-unsigned.ipa", "61d8e1c4b09e63ab8068dc3ea2edc930647f23b4b2a420c652959b8eee4b4708"),
+    "mac": (PREVIEW + "BlackBox-Mac-2.0.0-52.dmg", "8e12f24066df14b9abf4be31e7656781a01a4e72536a8ffef80b7ca72264f98b"),
+    "android-tv": ("BlackBox-Public/releases/download/v2.0.0-preview.2/BlackBox-TV-2.0.0-preview.1.apk", "03f27166cfd52d3a127e92767786223de5deb8cd34131a51e999dcb64fde5072"),
+    "roku": (PREVIEW + "BlackBox-Roku-2.0.2.zip", "3cf275ed783d62864a3a71ccca11b5bbe8c6f7b85ff12282fd2c4a49b785120e"),
+    "ios": (PREVIEW + "BlackBox-iOS-2.0.0-52-unsigned.ipa", "a9502b3e624e163dc367aa364caac64ca0762f805b5264336586cc7bd40353a5"),
+    "tvos": (PREVIEW + "BlackBox-tvOS-2.0.0-52-unsigned.ipa", "d91365710b1c16aacd5af6495fa4d0d28ade624eddea5991664c1f89616f42ad"),
 }
 
 

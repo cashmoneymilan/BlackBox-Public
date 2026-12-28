@@ -64,17 +64,72 @@ actor StremioAPI {
         guard let entries = result as? [[String:Any]] else { throw AppFailure(message:"Could not load your library.") }
         return entries
     }
-    func save(key: String, entries: [WatchEntry], bookmarks: [MediaItem], bookmarkChanges: [String:Bool]) async throws {
-        let ids = Array(Set(entries.map {$0.item.id} + Array(bookmarkChanges.keys)))
+    func save(key: String, entries: [WatchEntry], bookmarks: [MediaItem], bookmarkChanges: [String:Bool], ratings:[String:ViewerRating] = [:], partner:Bool=false) async throws {
+        let ids = Array(Set(entries.map {$0.item.id} + Array(bookmarkChanges.keys) + Array(ratings.keys)))
         guard !ids.isEmpty else { return }
         let remote = try await library(key:key,ids:ids)
-        let changes = CloudPolicy.changes(entries:entries,bookmarks:bookmarks,remote:remote,bookmarkChanges:bookmarkChanges)
+        let accepted = partner ? entries.filter { CloudPolicy.canShare($0,remote:remote) } : entries
+        let changes = CloudPolicy.changes(entries:accepted,bookmarks:bookmarks,remote:remote,bookmarkChanges:bookmarkChanges,ratings:ratings)
         guard !changes.isEmpty else { return }
         _ = try await call("datastorePut",body:["authKey":key,"collection":"libraryItem","changes":changes])
     }
 }
 
+struct ViewerRating:Codable {
+    var item:MediaItem
+    var value:String
+    var at:Date
+    static func read(_ row:[String:Any])->Self? {
+        guard let id=row["_id"] as? String, let name=row["name"] as? String,
+              let value=row["blackboxTaste"] as? String, ["liked","loved","disliked","cleared"].contains(value),
+              let at=CloudPolicy.date(row["blackboxTasteAt"] as? String) else {return nil}
+        return Self(item:MediaItem(id:id,type:row["type"] as? String ?? "movie",name:name,poster:row["poster"] as? String),value:value,at:at)
+    }
+}
+
+// Short-lived pairing. Only actual playback checkpoints can cross into the second viewer.
+@MainActor final class SharedViewing {
+    private var ticket=""
+    private var pending=[String:WatchEntry]()
+    private var sending=false
+    func start(_ key:String) {ticket=key; pending=[:]}
+    func record(_ entry:WatchEntry) {
+        guard !ticket.isEmpty,entry.seconds>0,!entry.item.id.hasPrefix("local:") else {return}
+        pending[entry.item.id]=entry
+    }
+    func flush(_ api:StremioAPI) async throws {
+        let session=ticket
+        while sending {try await Task.sleep(for:.milliseconds(50))}
+        guard session==ticket else {throw CancellationError()}
+        guard !ticket.isEmpty else {return}
+        sending=true
+        defer {sending=false}
+        while !pending.isEmpty {
+            let batch=Array(pending.values),key=ticket
+            try await api.save(key:key,entries:batch,bookmarks:[],bookmarkChanges:[:],partner:true)
+            guard key==ticket else {return}
+            for e in batch where pending[e.item.id]?.updated==e.updated {pending[e.item.id]=nil}
+        }
+    }
+}
 enum CloudPolicy {
+    static func canShare(_ e:WatchEntry,remote:[[String:Any]])->Bool {
+        guard let row=remote.first(where:{$0["_id"] as? String==e.item.id}) else {return true}
+        guard let old=entries([row]).first else {
+            let state=row["state"] as? [String:Any]
+            return state?["video_id"] == nil && state?["watched"] == nil
+        }
+        if old.videoID==e.videoID {return !ContinueWatchingPolicy.finished(old) && e.seconds>old.seconds}
+        let ids=EpisodePolicy.available(in:e.item).map(\.id)
+        if let a=ids.firstIndex(of:old.videoID),let b=ids.firstIndex(of:e.videoID) {return b>a}
+        func number(_ id:String)->(Int,Int)? {
+            let parts=id.split(separator:":")
+            guard parts.count>=3,let s=Int(parts[parts.count-2]),let n=Int(parts.last!) else {return nil}
+            return (s,n)
+        }
+        guard let a=number(old.videoID),let b=number(e.videoID) else {return false}
+        return b>a
+    }
     static func date(_ value: String?) -> Date? {
         guard let value else { return nil }
         let formatter = ISO8601DateFormatter(); formatter.formatOptions = [.withInternetDateTime,.withFractionalSeconds]
@@ -97,20 +152,25 @@ enum CloudPolicy {
             return WatchEntry(id:videoID,item:item,videoID:videoID,label:label,seconds:complete ? duration : offset/1000,duration:duration,updated:date(row["_mtime"] as? String) ?? .distantPast,markedWatched:complete ? true : nil)
         }
     }
-    static func changes(entries: [WatchEntry], bookmarks: [MediaItem], remote: [[String:Any]], bookmarkChanges: [String:Bool]? = nil) -> [[String:Any]] {
+    static func changes(entries: [WatchEntry], bookmarks: [MediaItem], remote: [[String:Any]], bookmarkChanges: [String:Bool]? = nil, ratings:[String:ViewerRating] = [:]) -> [[String:Any]] {
         let grouped = Dictionary(grouping:entries,by:{$0.item.id})
         let desired = bookmarkChanges ?? Dictionary(bookmarks.map { ($0.id,true) },uniquingKeysWith:{$1})
-        let ids = Set(grouped.keys).union(desired.keys)
+        let ids = Set(grouped.keys).union(desired.keys).union(ratings.keys)
         let formatter = ISO8601DateFormatter(); formatter.formatOptions = [.withInternetDateTime,.withFractionalSeconds]
         return ids.compactMap { id in
             let entry = grouped[id]?.max(by:{$0.updated < $1.updated})
             let old = remote.first(where:{$0["_id"] as? String == id})
-            guard let item = entry?.item ?? bookmarks.first(where:{$0.id == id}) ?? old.flatMap({ row in (row["name"] as? String).map { MediaItem(id:id,type:row["type"] as? String ?? "movie",name:$0) } }) else { return nil }
+            let rating=ratings[id].flatMap { $0.at >= (date(old?["blackboxTasteAt"] as? String) ?? .distantPast) ? $0 : nil }
+            guard let item = entry?.item ?? rating?.item ?? bookmarks.first(where:{$0.id == id}) ?? old.flatMap({ row in (row["name"] as? String).map { MediaItem(id:id,type:row["type"] as? String ?? "movie",name:$0) } }) else { return nil }
             // Never replace newer remote progress or opaque episode watched flags.
             let updateProgress = entry.map { $0.updated >= (date(old?["_mtime"] as? String) ?? .distantPast) } ?? false
             let bookmarked = desired[id]
-            guard updateProgress || bookmarked != nil else { return nil }
+            guard updateProgress || bookmarked != nil || rating != nil else { return nil }
             var row = old ?? ["_id":id,"name":item.name,"type":item.type,"posterShape":"poster","removed":true,"temp":true,"_ctime":formatter.string(from:Date())]
+            if let rating {
+                row["blackboxTaste"]=rating.value
+                row["blackboxTasteAt"]=formatter.string(from:rating.at)
+            }
             if let poster = item.poster { row["poster"] = poster }
             if let bookmarked { row["removed"] = !bookmarked; row["temp"] = !bookmarked && (entry?.seconds ?? 0) > 0 }
             if updateProgress, let entry {
@@ -125,8 +185,67 @@ enum CloudPolicy {
                 row["state"] = state
             }
             if row["state"] == nil { row["state"] = ["timeWatched":0,"overallTimeWatched":0,"timesWatched":0,"flaggedWatched":0,"timeOffset":0,"duration":0,"noNotif":false] }
-            row["_mtime"] = formatter.string(from:bookmarked == nil ? (entry?.updated ?? Date()) : Date())
+            if updateProgress || bookmarked != nil || old == nil {
+                row["_mtime"] = formatter.string(from:bookmarked == nil ? (entry?.updated ?? Date()) : Date())
+            }
             return row
         }
+    }
+}
+
+// Profile IDs, never display names, are the local storage boundaries.
+// The household session supplies add-ons, never another viewer's progress.
+struct TVViewer: Identifiable, Equatable {
+    let id: String
+    let name: String
+    let owner: Bool
+    let locked: Bool
+    static let local = TVViewer(id: "Home", name: "My Profile", owner: true, locked: false)
+    var storage: String { self == Self.local ? "Home" : "stremio." + id }
+
+    static func roster(_ user: [String: Any]) throws -> [TVViewer] {
+        guard let ownerID = user["_id"] as? String, !ownerID.isEmpty else {
+            throw AppFailure(message: "Couldn’t verify the account.")
+        }
+        let raw = (user["premiumPrefs"] as? [String: Any])?["userProfiles"]
+        var rows = [[String: Any]]()
+        if let map = raw as? [String: [String: Any]] {
+            rows = map.map { id, data in var row = data; row["_id"] = id; return row }
+        } else if let list = raw as? [[String: Any]] { rows = list }
+        else if raw != nil && !(raw is NSNull) { throw AppFailure(message: "Couldn’t read profiles.") }
+        var viewers = [TVViewer]()
+        var seen = Set<String>()
+        for row in rows {
+            guard let id = row["_id"] as? String, !id.isEmpty, seen.insert(id).inserted else { continue }
+            let owner = id == ownerID
+            let name = (row["name"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            viewers.append(TVViewer(id: id, name: name.isEmpty ? (owner ? "My Profile" : "Profile") : name,
+                                    owner: owner, locked: row["hasPin"] as? Bool == true || row["locked"] as? Bool == true))
+        }
+        if !seen.contains(ownerID) {
+            viewers.append(TVViewer(id: ownerID, name: "My Profile", owner: true, locked: false))
+        }
+        return viewers.sorted { $0.owner == $1.owner ? $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending : $0.owner }
+    }
+}
+
+extension StremioAPI {
+    func viewers(_ key: String) async throws -> [TVViewer] {
+        let response = try await call("getUser", body: ["type":"GetUser", "authKey":key])
+        guard let user = response as? [String: Any] else { throw AppFailure(message:"Couldn’t load profiles.") }
+        return try TVViewer.roster(user)
+    }
+    func openViewer(_ viewer: TVViewer, key: String, pin: String) async throws -> String {
+        if viewer.owner && !viewer.locked { return key }
+        let result = try await call("premiumPrefs/authenticateProfile",
+                                    body:["type":"AuthenticateProfile", "profileId":viewer.id, "authKey":key, "pin":pin])
+        guard let row = result as? [String: Any], let token = row["authKey"] as? String, !token.isEmpty,
+              (row["user"] as? [String: Any])?["_id"] as? String == viewer.id,
+              viewer.owner || token != key else { throw AppFailure(message:"Couldn’t verify this profile.") }
+        return token
+    }
+    func createViewer(_ name: String, key: String) async throws {
+        _ = try await call("premiumPrefs/createProfile", body:["type":"CreateProfile", "authKey":key, "name":name,
+            "cloneAddons":true, "canManageAddons":false, "pin":NSNull(), "avatar":NSNull(), "gravatarHash":NSNull()])
     }
 }

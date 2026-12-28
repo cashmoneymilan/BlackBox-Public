@@ -2,16 +2,16 @@
 
 Use a test profile you control. No streaming subscription, match feed or title is bundled. You can browse some catalogues without a source. Playback requires an authorized direct video stream that your TV can decode. Web-only players in the Mac and phone Live tabs won't open on these TV players.
 
-[Download the 2.0 preview](https://github.com/cashmoneymilan/BlackBox-Public/releases/tag/v2.0.0-preview.1) · [Check what was tested](VERIFICATION.md)
+[Download the 2.0 preview](https://github.com/cashmoneymilan/BlackBox-Public/releases/tag/v2.0.0-preview.2) · [Check what was tested](VERIFICATION.md)
 
 ## Install
 
 - **Apple TV** — Open [BlackBoxTV.xcodeproj](AppleTV/BlackBoxTV.xcodeproj) in Xcode. Select your team for the app and the Shelf extension, use your own matching bundle identifiers, pair the Apple TV and run the BlackBoxTV scheme. The download is an unsigned arm64 tvOS 17+ IPA. It needs device provisioning and signing, including the nested extension. The iPhone and iPad IPA is a separate iOS 17+ build.
 - **Roku** — Follow [Roku developer setup](https://developer.roku.com/dev/docs/developer-setup). Check the Developer Application Installer before uploading the ZIP. Stop if another developer app is installed. Roku has a single developer slot. Use the password only on the local installer. Upload the ZIP intact. Installation and first launch were verified on a 3830CA. On Home, press Up and choose the gear to connect a source. Updating BlackBox in place retains the selected profile.
 - **Mac** — The DMG uses the same Developer ID requirement as the previous public release. Anyone using a separate development-signed installation should keep it separate. This release doesn't migrate between signing identities.
-- **Android TV** — The [existing Android TV release](https://github.com/cashmoneymilan/blackbox-tv/releases/tag/v1.5.4) is unchanged.
+- **Android TV** — The [signed preview](README.md#get-blackbox) is a manual upgrade. The [stable release](https://github.com/cashmoneymilan/blackbox-tv/releases/tag/v1.5.4) is unchanged.
 
-### Roku 2.0.1
+### Roku 2.0.2
 
 **Trying another source.** For episodes and movies, BlackBox remembers your place and retries the previous source once if a manual alternative fails before establishing playback. The previous source keeps its ranking until the alternative passes the playback check. Open **Streams** to see the failure category and a numeric code when Roku supplies one. A listed link may still fail on your device.
 
@@ -92,7 +92,7 @@ Press **Play/Pause** at any time during playback. With the controls hidden, **OK
 - **Streams** opens the source list. **Options (✱)** opens it directly. Switching sources keeps your position in a movie or episode.
 - **Audio & Subtitles** starts with captions off on every stream, including source changes and new episodes. Choose the Roku setting or an available subtitle track for this stream only. Your system setting stays unchanged. If the text is part of the video image, try **Streams**.
 - **Skip Intro** waits for OK. Press Down or Back to dismiss the button without leaving the episode. You can also select it beside Pause while the controls are visible. For supported linked episodes BlackBox asks [TheIntroDB](https://theintrodb.org/) for opening and credits times using the public IMDb series ID, season, episode and runtime. The request excludes your account and stream URL. If the opening time is missing, **Skip Intro · 85s** offers a manual jump during the first four minutes of episodes longer than ten minutes.
-- **Up Next** shows the upcoming episode when credits start, or near the end if timing is unavailable. Choose **Play Now**, or press Right and OK for **Cancel**. Back also cancels for the rest of this episode. Pausing freezes the ten-second countdown. If playback ends first, the next episode starts unless cancelled. Turn off **Auto next episode** to wait for confirmation at the end. **Next Episode** remains available in the player.
+- **Up Next** shows the upcoming episode when credits start, or near the end if timing is unavailable. Choose **Play Now**, or press Right and OK for **Cancel**. Back also cancels for the rest of this episode. The card stays manual through the credits. With **Auto next episode** on, the ten-second countdown starts when the episode ends. With it off, the card waits for your choice. **Next Episode** remains available in the player.
 
 Each viewer can change **Skip Intro button** and **Auto next episode** independently in **Settings** on this Roku.
 

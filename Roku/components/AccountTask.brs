@@ -120,7 +120,7 @@ sub runRequest()
             account = api("loginWithToken",{type:"LoginWithToken",token:data.result.authKey})
             if account <> invalid and validLabel(account.authKey) then outcome = {success:true,token:account.authKey}
         end if
-    else if req.kind = "progress" or req.kind="bookmark"
+    else if req.kind = "progress" or req.kind="bookmark" or req.kind="rating"
         update = req.change
         records = api("datastoreGet",{authKey:req.token,collection:"libraryItem",ids:[update.id],all:false})
         if type(records) = "roArray"
@@ -128,7 +128,9 @@ sub runRequest()
             for each record in records
                 if record._id = update.id then existing = record
             end for
-            if req.kind="bookmark"
+            if req.kind="rating"
+                change=cloudRating(update,existing)
+            else if req.kind="bookmark"
                 change=cloudBookmark(update,existing)
             else
                 change = cloudProgress(update,existing)

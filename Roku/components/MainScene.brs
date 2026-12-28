@@ -1,4 +1,5 @@
 sub init()
+    m.settingsVersion=CreateObject("roAppInfo").getVersion()
     m.top.backgroundColor = "0x101114ff"
     m.top.backgroundURI = "pkg:/images/Splash.png"
     for each id in ["firstFrame","reveal","browse","pages","hero","scrim","copy","tray","marker","slide","glide","toast","player","switcher","pin","checkpoint","debounce"]
@@ -129,6 +130,7 @@ sub loadProfile(index as integer)
     m.message = ""
     m.sectionIndex = 1
     m.cursor = 0
+    m.opinions={}
     m.state=readViewerState(m.key)
     m.restartVideo=invalid
     m.cardAction=invalid
@@ -163,6 +165,7 @@ function readViewerState(key as string) as object
         if type(stored)="roAssociativeArray" then state = stored
     end if
     if type(state.sourceHistory)<>"roArray" then state.sourceHistory=[]
+    if state.ratingEdits=invalid then state.ratingEdits={}
     if state.edits=invalid then state.edits={}
     if state.titles = invalid then state.titles = {}
     if state.pending = invalid then state.pending = {}
@@ -246,12 +249,29 @@ sub prompt(kind as string)
         if isSaved(m.cardAction) then saved="Remove from Watchlist"
         detail="More Info"
         if m.cardAction.type="series" then detail="Choose Episode"
-        dialog.buttons=["Start Over",detail,"Mark as Watched","Remove from Continue Watching",saved,"Cancel"]
+        buttons=["Start Over",detail,"Mark as Watched","Remove from Continue Watching",saved]
+        if m.cardAction.cloud=true and m.token<>"" then buttons.push("Rate")
+        buttons.push("Cancel")
+        dialog.buttons=buttons
+    else if kind="titleActions" or kind="rate"
+        dialog=CreateObject("roSGNode","Dialog")
+        row=m.cardAction
+        dialog.title=row.title
+        if kind="titleActions"
+            action="Add to Watchlist"
+            if isSaved(row) then action="Remove from Watchlist"
+            dialog.buttons=[action,"Rate","Cancel"]
+        else
+            current=m.opinions[row.id]
+            if m.state.ratingEdits[row.id]<>invalid then current=m.state.ratingEdits[row.id].value
+            if validLabel(current) and current<>"cleared" then dialog.message="Your rating · "+current
+            dialog.buttons=["Like","Love","Not for Me","Clear Rating","Cancel"]
+        end if
     else if kind = "settings"
         dialog = CreateObject("roSGNode","Dialog")
         dialog.title = "Watching as " + m.profiles[m.profileIndex]
-        dialog.buttons = ["Switch profile","Connect feed","Refresh","Disconnect","Cancel"]
-        if m.token = "" then dialog.buttons = ["Switch profile","Connect feed","Refresh","Disconnect","Link Stremio","Cancel"]
+        dialog.buttons = ["Switch Profile","Add Private Source","Sync Now","Disconnect","Cancel"]
+        if m.token = "" then dialog.buttons = ["Switch Profile","Add Private Source","Refresh","Disconnect","Sign In to Stremio","Cancel"]
     else if kind = "profiles"
         showProfiles()
         return
@@ -299,6 +319,24 @@ sub answer(event as object)
     d = m.top.dialog
     d.unobserveField("buttonSelected")
     d.close = true
+    if m.dialogKind="titleActions" or m.dialogKind="rate"
+        row=m.cardAction
+        if row=invalid then return
+        if m.dialogKind="titleActions"
+            if n=1
+                prompt("rate")
+                return
+            end if
+            if n=0 then toggleSaved(row)
+        else if n>=0 and n<4
+            values=["liked","loved","disliked","cleared"]
+            m.state.ratingEdits[row.id]={id:row.id,title:row.title,kind:row.type,value:values[n],at:CreateObject("roDateTime").toISOString("milliseconds")}
+            persist()
+            sendProgress()
+        end if
+        m.cardAction=invalid
+        return
+    end if
     if m.dialogKind="card"
         row=m.cardAction
         m.cardAction=invalid
@@ -318,6 +356,10 @@ sub answer(event as object)
             hideCard(m.state,row)
         else if n=4
             toggleSaved(row)
+        else if n=5 and row.cloud=true and m.token<>""
+            m.cardAction=row
+            prompt("rate")
+            return
         else
             return
         end if

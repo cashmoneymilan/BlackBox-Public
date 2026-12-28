@@ -39,7 +39,6 @@ struct MacGlassButton:ButtonStyle {
     // Menu-bar navigation: a fresh id makes repeated requests for the same page register.
     struct PageRequest:Equatable {let page:MacPage;let id=UUID()}
     @Published var pageRequest:PageRequest?
-    @Published var sidebarToggles=0
     // Ignored while the full-window player is up, so a stray shortcut never stops playback.
     func go(_ page:MacPage) {guard DesktopPlayback.shared.request == nil || DesktopPlayback.shared.miniPlayerActive else {return};pageRequest=PageRequest(page:page)}
 }
@@ -100,9 +99,8 @@ final class ScreenshotDelegate:NSObject,NSApplicationDelegate {
                 CommandGroup(replacing:.newItem) {}
                 CommandGroup(replacing:.appSettings) {Button("Settings…") {if !DesktopPlayback.shared.miniPlayerActive {DesktopPlayback.shared.request=nil};DesktopNavigation.shared.settingsPresented=true}.keyboardShortcut(",")}
                 CommandGroup(after:.newItem) {Button("Open Video…") {openFile()}.keyboardShortcut("o")}
-                CommandGroup(before:.sidebar) {Button("Toggle Sidebar") {DesktopNavigation.shared.sidebarToggles+=1}.keyboardShortcut("s",modifiers:[.command,.control])}
                 CommandMenu("Go") {
-                    ForEach(Array([MacPage.search,.home,.forYou,.live,.library,.downloads].enumerated()),id:\.element) {index,page in
+                    ForEach(Array([MacPage.search,.home,.live,.library,.downloads].enumerated()),id:\.element) {index,page in
                         Button(page.rawValue) {DesktopNavigation.shared.go(page)}.keyboardShortcut(KeyEquivalent(Character(String(index+1))),modifiers:.command)
                     }
                 }

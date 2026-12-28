@@ -6,7 +6,13 @@ sub showPlayerMenu(kind as string)
     m.menuKind=kind
     m.menuIndex=0
     m.items=[]
-    if kind="streams"
+    if kind="episodes"
+        m.menuTitle="Episodes"
+        m.menuHint="Choose an episode"
+        for each episode in m.episodeChoices
+            m.items.push({title:resumeEpisode(episode),info:episode.label,kind:"episode",target:episode})
+        end for
+    else if kind="streams"
         m.menuTitle="Choose a stream"
         m.menuHint=m.streams.count().toStr()+" sources"
         if m.streams.count()=1 then m.menuHint="1 source"
@@ -108,7 +114,13 @@ function menuKey(key as string) as boolean
         paintMenu()
     else if key="OK"
         row=m.items[m.menuIndex]
-        if row.kind="source" and (m.streamPos<>m.menuIndex or m.starting)
+        if row.kind="episode"
+            target=row.target
+            savePosition()
+            leaveVideo()
+            choose(target)
+            return true
+        else if row.kind="source" and (m.streamPos<>m.menuIndex or m.starting)
             selectStream(m.menuIndex)
             return true
         else if row.kind="Audio"

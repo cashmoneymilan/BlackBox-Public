@@ -15,12 +15,18 @@ private struct LibraryState: Codable {
     var edits: [String:Bool] = [:]
     var pending: Set<String> = []
     var hidden: [String:Date]?
+    var ratings:[String:ViewerRating]?
 }
 
 private struct LinkedAccount: Codable {
     let token: String
     let email: String
     let viewer: String
+    var householdToken: String?
+    var ownerID: String?
+    var name: String?
+    var household: String { householdToken ?? token }
+    var owner: String { ownerID ?? viewer }
     var scope: String {
         SHA256.hash(data:Data(viewer.utf8)).map { String(format:"%02x",$0) }.joined()
     }
@@ -32,6 +38,74 @@ private struct LinkedAccount: Codable {
     @Published var addons: [AddonDescriptor] = []
     @Published var bookmarks: [MediaItem] = []
     @Published var accountEmail = ""
+    private let joint=SharedViewing()
+    @Published private(set) var partner:TVViewer?
+    private var pendingRatings=[String:ViewerRating]()
+    var receiveRatings:([ViewerRating])->Void = {_ in}
+    func rate(_ rating:ViewerRating) {
+        guard account != nil,!rating.item.id.hasPrefix("local:") else {return}
+        pendingRatings[rating.item.id]=rating
+        save()
+        Task {await flushSync()}
+    }
+    func watchTogether(_ person:TVViewer,pin:String) async throws {
+        guard let account,profiles.contains(person),person.id != selectedProfile else {throw CancellationError()}
+        let epoch=generation
+        let ticket=try await cloud.openViewer(person,key:account.household,pin:pin)
+        guard epoch == generation,!Task.isCancelled,ticket != account.token else {throw CancellationError()}
+        joint.start(ticket); partner=person
+    }
+    func endTogether() async throws {
+        try await joint.flush(cloud)
+        joint.start("");partner=nil
+    }
+    @Published private(set) var profiles:[TVViewer] = []
+    @Published private(set) var profileIssue = ""
+    var selectedProfile:String { account?.viewer ?? "" }
+    var profileName:String {
+        profiles.first { $0.id == selectedProfile }?.name ?? account?.name ?? (account == nil ? "Account" : "My Profile")
+    }
+    var pictureAccount:String { pictureKey(selectedProfile) }
+    func pictureKey(_ id:String) -> String {
+        guard let account else {return ""}
+        return id == account.owner ? account.email : "viewer." + id
+    }
+    func reloadProfiles() async {
+        guard let account else {return}
+        let epoch=generation
+        do {
+            let list=try await cloud.viewers(account.household)
+            guard epoch == generation, !Task.isCancelled else {return}
+            guard list.first(where:{$0.owner})?.id == account.owner else {throw CancellationError()}
+            profiles=list
+            profileIssue=""
+            if ProfilePictures.shared.syncEnabled {
+                for person in list { ProfilePictures.shared.link(account:pictureKey(person.id),viewer:person.id) }
+            }
+        } catch {
+            if generation == epoch && !Task.isCancelled { profileIssue="Couldn’t refresh profiles. Try again." }
+        }
+    }
+    func chooseProfile(_ person:TVViewer,pin:String) async throws {
+        guard let account,profiles.contains(person),person.id != selectedProfile else {return}
+        let epoch=generation
+        let ticket=try await cloud.openViewer(person,key:account.household,pin:pin)
+        guard generation == epoch,!Task.isCancelled,profiles.contains(person) else {throw CancellationError()}
+        let target=LinkedAccount(token:ticket,email:account.email,viewer:person.id,
+                                 householdToken:account.household,ownerID:account.owner,name:person.name)
+        save()
+        try vault.write(String(decoding:try JSONEncoder().encode(target),as:UTF8.self),Self.sessionKey)
+        switchTo(target)
+        await refreshAccount()
+    }
+    func addProfile(_ name:String) async throws {
+        let label=name.trimmingCharacters(in:.whitespacesAndNewlines)
+        guard let account,!label.isEmpty else {throw AppFailure(message:"Enter a profile name.")}
+        let epoch=generation
+        try await cloud.createViewer(label,key:account.household)
+        guard epoch == generation else {throw CancellationError()}
+        await reloadProfiles()
+    }
     @Published var syncMessage = ""
     @Published var syncing = false
     @Published private(set) var scope = "local"
@@ -121,7 +195,12 @@ private struct LinkedAccount: Codable {
         Button("Remove from Continue Watching",systemImage:"minus.circle") { self.dismissCard(entry) }
     }
 
-    var autoplayNext: Bool { UserDefaults.standard.object(forKey:"streamline.autoplayNext") as? Bool ?? true }
+    @Published var autoplayNext=true {
+        didSet {defaults.set(autoplayNext,forKey:"streamline.autoplayNext." + scope)}
+    }
+    @Published var showSkipButtons=true {
+        didSet {defaults.set(showSkipButtons,forKey:"blackbox.showSkipButtons." + scope)}
+    }
 
     init(defaults:UserDefaults = .standard, vault:LibraryVault = .device,
          cloud:StremioAPI = StremioAPI(), activate:@escaping (String)->Void = { _ in }) {
@@ -166,9 +245,21 @@ private struct LinkedAccount: Codable {
         syncTask = nil
         syncing = false
         sending = false
+        if account?.owner != target?.owner {
+            for p in profiles { ProfilePictures.shared.unlink(account:pictureKey(p.id)) }
+            profiles=[]; profileIssue=""
+        }
+        joint.start("");partner=nil
         account = target
         accountEmail = target?.email ?? ""
         scope = target?.scope ?? "local"
+        let useLegacy = target?.owner == target?.viewer
+        func preference(_ key:String) -> Bool {
+            if let value=defaults.object(forKey:key+"."+scope) as? Bool {return value}
+            return useLegacy ? (defaults.object(forKey:key) as? Bool ?? true) : true
+        }
+        autoplayNext=preference("streamline.autoplayNext")
+        showSkipButtons=preference("blackbox.showSkipButtons")
         let state = defaults.data(forKey:storageKey).flatMap {
             try? JSONDecoder().decode(LibraryState.self,from:$0)
         } ?? LibraryState()
@@ -177,6 +268,7 @@ private struct LinkedAccount: Codable {
         removed = state.hidden ?? [:]
         bookmarks = state.bookmarks
         bookmarkChanges = state.edits
+        pendingRatings=state.ratings ?? [:]
         dirty = state.pending
         addons = decodeAddons(vault.read(providerKey))
         manifest = vault.read(manifestKey)
@@ -185,7 +277,12 @@ private struct LinkedAccount: Codable {
     }
 
     func restoreConnection() async {
-        if account != nil { await refreshAccount(); return }
+        if account != nil {
+            async let roster:Void=reloadProfiles()
+            await refreshAccount()
+            await roster
+            return
+        }
         let old = vault.read("authKey")
         if !old.isEmpty && !defaults.bool(forKey:"blackbox.migrated.v2") {
             do { try await link(token:old,email:vault.read("email"),migrating:true) }
@@ -215,13 +312,15 @@ private struct LinkedAccount: Codable {
         }
         guard epoch == generation, !Task.isCancelled else { throw CancellationError() }
         let label = user?["email"] as? String ?? email
-        let target = LinkedAccount(token:token,email:label.isEmpty ? "Stremio account" : label,viewer:id)
+        let roster=(try? TVViewer.roster(user ?? [:])) ?? []
+        let target = LinkedAccount(token:token,email:label.isEmpty ? "Stremio account" : label,viewer:id,name:roster.first(where:{$0.owner})?.name)
         // Commit credentials and ownership together. A failed write keeps the old session usable.
         try vault.write(String(decoding:try JSONEncoder().encode(target),as:UTF8.self),Self.sessionKey)
         if migrating && defaults.string(forKey:DownloadStore.legacyOwnerKey) == nil {
             defaults.set(target.scope, forKey:DownloadStore.legacyOwnerKey)
         }
         switchTo(target)
+        profiles=roster
         if migrating && defaults.data(forKey:storageKey) == nil {
             // Only the original verified session can recover unsent edits. Old clean
             // cloud rows are re-read from its server, never blindly reassigned.
@@ -273,15 +372,20 @@ private struct LinkedAccount: Codable {
         syncing = true
         defer { if generation == epoch { syncing = false } }
         if ProfilePictures.shared.syncEnabled {
-            ProfilePictures.shared.link(account:accountEmail,viewer:account.viewer)
+            ProfilePictures.shared.link(account:pictureAccount,viewer:account.viewer)
         }
         do {
-            async let imported = cloud.addons(key:account.token)
+            async let imported = cloud.addons(key:account.household)
             let writes = acknowledgedWrites
             let rows = try await cloud.library(key:account.token)
             guard generation == epoch else { return }
             // A save may have completed while the network was returning an older snapshot.
-            if writes == acknowledgedWrites { merge(rows) }
+            if writes == acknowledgedWrites {
+                merge(rows)
+                let ratings=rows.compactMap(ViewerRating.read).filter { $0.at > (pendingRatings[$0.item.id]?.at ?? .distantPast) }
+                for rating in ratings {pendingRatings[rating.item.id]=nil}
+                receiveRatings(ratings)
+            }
             let fresh = try await imported
             guard generation == epoch else { return }
             addons = fresh
@@ -327,13 +431,16 @@ private struct LinkedAccount: Codable {
         let epoch = generation
         sending = true
         defer { if generation == epoch { sending = false } }
-        while generation == epoch && (!dirty.isEmpty || !bookmarkChanges.isEmpty) {
+        do {try await joint.flush(cloud)} catch {if generation==epoch {profileIssue="Shared progress pending. Retry sync."}}
+        while generation == epoch && (!dirty.isEmpty || !bookmarkChanges.isEmpty || !pendingRatings.isEmpty) {
+            let ratings=pendingRatings
             let pendingBookmarks = bookmarkChanges
             let snapshot = history.filter { dirty.contains($0.id) }
-            guard !snapshot.isEmpty || !pendingBookmarks.isEmpty else { return }
+            guard !snapshot.isEmpty || !pendingBookmarks.isEmpty || !ratings.isEmpty else { return }
             do {
-                try await cloud.save(key:account.token,entries:snapshot,bookmarks:bookmarks,bookmarkChanges:pendingBookmarks)
+                try await cloud.save(key:account.token,entries:snapshot,bookmarks:bookmarks,bookmarkChanges:pendingBookmarks,ratings:ratings)
                 guard generation == epoch else { return }
+                for (id,r) in ratings where pendingRatings[id]?.at==r.at {pendingRatings[id]=nil}
                 acknowledgedWrites += 1
                 for entry in snapshot where history.first(where:{$0.id == entry.id})?.updated == entry.updated { dirty.remove(entry.id) }
                 for (id,value) in pendingBookmarks where bookmarkChanges[id] == value { bookmarkChanges.removeValue(forKey:id) }
@@ -419,6 +526,7 @@ private struct LinkedAccount: Codable {
         removed[history[index].item.id] = nil
         history[index].markedWatched = nil
         history[index].seconds = seconds; history[index].duration = duration; history[index].updated = Date()
+        joint.record(history[index])
         if account != nil && !history[index].item.id.hasPrefix("local:") { dirty.insert(videoID) }; history.sort { $0.updated > $1.updated }
         save()
         if syncTask == nil && account != nil {
@@ -446,7 +554,7 @@ private struct LinkedAccount: Codable {
         let retained = history.enumerated().compactMap { i,entry in
             i < 60 || dirty.contains(entry.id) ? entry : nil
         }
-        let state = LibraryState(history:retained, bookmarks:bookmarks, edits:bookmarkChanges, pending:dirty,hidden:removed)
+        let state = LibraryState(history:retained, bookmarks:bookmarks, edits:bookmarkChanges, pending:dirty,hidden:removed,ratings:pendingRatings)
         if let data = try? JSONEncoder().encode(state) { defaults.set(data,forKey:storageKey) }
     }
 }
@@ -802,3 +910,162 @@ final class DownloadStore: NSObject, ObservableObject, URLSessionDownloadDelegat
         if let data = try? JSONEncoder().encode(records) { try? data.write(to: index, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]) }
     }
 }
+
+#if !os(tvOS) && !ACCOUNT_TESTS
+struct HouseholdProfiles:View {
+    @EnvironmentObject private var library:MediaLibrary
+    @State private var pending:TVViewer?
+    @State private var pairing=false
+    @State private var adding=false
+    @State private var input=""
+    @State private var busy=false
+    @State private var issue=""
+    var changePicture:(()->Void)? = nil
+    #if os(macOS)
+    @State private var hoveredProfile:String?
+    private var macProfiles:some View {
+        BBGroup(title:"Profiles",footer:issue.isEmpty ? nil : issue) {
+            ForEach(library.profiles) { person in
+                let active=person.id == library.selectedProfile
+                let watching=library.partner?.id == person.id
+                HStack(spacing:12) {
+                    let identity = HStack(spacing:12) {
+                            Image(systemName:"person.crop.circle.fill").font(.largeTitle)
+                                .frame(width:36,height:36).overlay {ProfilePortrait(library.pictureKey(person.id),size:36)}
+                            VStack(alignment:.leading,spacing:2) {
+                                Text(person.name).font(.system(size:13,weight:.semibold)).lineLimit(1)
+                                if active || watching {
+                                    Text(active ? "Current profile" : "Watching together").font(.system(size:12)).foregroundStyle(BB.faint)
+                                }
+                            }
+                            if person.locked {Image(systemName:"lock.fill").foregroundStyle(BB.faint)}
+                            Spacer(minLength:0)
+                        }.contentShape(Rectangle())
+                    if active || watching {
+                        identity.accessibilityAddTraits(.isSelected)
+                    } else {
+                        Button {
+                            input=""
+                            if person.locked {pending=person} else {submit(person)}
+                        } label: {identity}.buttonStyle(.plain).disabled(busy)
+                    }
+                    if active {
+                        if let changePicture {Button("Change Picture",action:changePicture).buttonStyle(BBSoftButton())}
+                    } else if !watching {
+                        Button(pairing ? "Watch Together" : "Switch") {
+                            input=""
+                            if person.locked {pending=person} else {submit(person)}
+                        }.buttonStyle(BBSoftButton()).disabled(busy)
+                    }
+                }
+                .padding(.horizontal,16).padding(.vertical,11)
+                .background(hoveredProfile==person.id && !active && !watching ? BB.hover : .clear)
+                .onHover {hoveredProfile=$0 ? person.id : nil}
+            }
+            if !library.profileIssue.isEmpty {
+                BBRowButton(title:"Retry loading profiles",icon:"arrow.clockwise") {Task {await library.reloadProfiles()}}
+            } else if library.profiles.isEmpty {
+                BBRow(title:"Loading profiles…") {ProgressView().controlSize(.small)}
+            }
+            HStack(spacing:12) {
+                if let partner=library.partner {
+                    Button("Stop Watching Together",systemImage:"person.2") {
+                        Task {do {try await library.endTogether();issue=""} catch {issue="Retry when online to finish syncing."}}
+                    }.help("Watching with "+partner.name)
+                } else if library.profiles.count>1 {
+                    Button(pairing ? "Cancel" : "Watch Together",systemImage:"person.2") {pairing.toggle();issue=""}
+                }
+                if busy {ProgressView().controlSize(.small)}
+                Spacer()
+                if !pairing {Button("Add Profile",systemImage:"plus") {input="";adding=true}}
+                else {Text("Choose a second viewer").font(.system(size:12)).foregroundStyle(BB.faint)}
+            }.buttonStyle(BBSoftButton()).disabled(busy).padding(.horizontal,16).padding(.vertical,11)
+        }
+    }
+    #endif
+    var body:some View {
+        Group {
+        #if os(macOS)
+            macProfiles
+        #else
+            Section("Profiles") {
+                ForEach(library.profiles) { person in
+                    let active=person.id == library.selectedProfile
+                    let watching=library.partner?.id == person.id
+                    let identity=HStack(spacing:12) {
+                        Image(systemName:"person.crop.circle.fill").font(.largeTitle)
+                            .frame(width:44,height:44).overlay {ProfilePortrait(library.pictureKey(person.id),size:44)}
+                        VStack(alignment:.leading,spacing:4) {
+                            Text(person.name).font(.headline).foregroundStyle(.primary)
+                            if active || watching {
+                                Text(active ? "Current profile" : "Watching together").font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                        if person.locked {Image(systemName:"lock.fill").foregroundStyle(.secondary)}
+                    }
+                    if active || watching {
+                        HStack {
+                            identity.accessibilityAddTraits(.isSelected)
+                            Spacer()
+                            if active, let changePicture {
+                                Button("Change Picture",action:changePicture).font(.subheadline).buttonStyle(.borderless)
+                            }
+                        }
+                    } else {
+                        Button {
+                            input=""
+                            if person.locked {pending=person} else {submit(person)}
+                        } label: {
+                            HStack {
+                                identity.foregroundStyle(.primary)
+                                Spacer()
+                                Text(pairing ? "Watch Together" : "Switch").font(.subheadline).foregroundStyle(.tint)
+                            }.contentShape(Rectangle())
+                        }.buttonStyle(.plain).disabled(busy)
+                    }
+                }
+                if !library.profileIssue.isEmpty {
+                    Button("Retry loading profiles") {Task {await library.reloadProfiles()}}
+                } else if library.profiles.isEmpty {ProgressView("Loading profiles…")}
+                if library.partner != nil {
+                    Button("Stop Watching Together",systemImage:"person.2") {
+                        Task {do {try await library.endTogether();issue=""} catch {issue="Retry when online to finish syncing."}}
+                    }.disabled(busy)
+                } else if library.profiles.count>1 {
+                    Button(pairing ? "Cancel" : "Watch Together",systemImage:"person.2") {pairing.toggle();issue=""}.disabled(busy)
+                }
+                if pairing {Text("Choose a second viewer").font(.caption).foregroundStyle(.secondary)}
+                else {Button("Add Profile",systemImage:"plus") {input="";adding=true}.disabled(busy)}
+                if busy {ProgressView()}
+                if !issue.isEmpty {Text(issue).font(.caption).foregroundStyle(.secondary)}
+            }
+        #endif
+        }
+        .task {await library.reloadProfiles()}
+        .alert("Add Profile",isPresented:$adding) {
+            TextField("Name",text:$input)
+            Button("Cancel",role:.cancel) {input=""}
+            Button("Create") {submit(nil)}.disabled(input.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
+        } message: {Text("Create a profile on the linked Stremio account.")}
+        .alert("Profile PIN",isPresented:Binding(get:{pending != nil},set:{if !$0 {pending=nil}}),presenting:pending) { person in
+            SecureField("PIN",text:$input)
+            Button("Cancel",role:.cancel) {input=""}
+            Button("Continue") {submit(person)}
+        }
+    }
+    private func submit(_ person:TVViewer?) {
+        guard !busy else {return}
+        busy=true;issue=""
+        let value=input
+        input=""
+        Task {
+            defer {busy=false}
+            do {
+                if let person, pairing {try await library.watchTogether(person,pin:value);pairing=false}
+                else if let person {try await library.chooseProfile(person,pin:value)}
+                else {try await library.addProfile(value)}
+            } catch {issue=person == nil ? "Couldn’t add profile." : "Couldn’t open this profile. Check the PIN or connection."}
+        }
+    }
+}
+#endif

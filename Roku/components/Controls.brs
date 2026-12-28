@@ -80,7 +80,9 @@ end sub
 sub updateEpisodePrompt()
     if m.playerMenu.visible or m.switcher.visible then return
     kind=""
-    if m.nextItem<>invalid and m.state.autoNext<>false and m.nextCancelled<>true and m.intro.ready
+    if m.atEpisodeEnd=true
+        kind="next"
+    else if m.nextItem<>invalid and m.nextCancelled<>true
         if m.player.position>=creditsAt(m.player.duration,m.intro.credits) then kind="next"
     end if
     if kind="next"
@@ -88,15 +90,16 @@ sub updateEpisodePrompt()
         if m.promptKind<>"next"
             clearGroup(m.episodePrompt)
             drawNextCard()
-        else if m.episodePrompt.visible and m.player.state="playing"
+        else if m.episodePrompt.visible and m.atEpisodeEnd=true and m.state.autoNext<>false
             m.ticksLeft--
         end if
         if m.ticksLeft<=0
             finishEpisode()
             return
         end if
-        label="Paused"
-        if m.player.state="playing" then label="Playing in "+int((m.ticksLeft+1)/2).toStr()
+        label="Up Next"
+        if m.player.state="paused" then label="Paused"
+        if m.atEpisodeEnd=true and m.state.autoNext<>false then label="Playing in "+int((m.ticksLeft+1)/2).toStr()
         if m.countLabel.text<>label then m.countLabel.text=label
     else
         available=skipDestination()<>invalid
@@ -122,10 +125,11 @@ function episodeKey(key as string) as boolean
             drawNextButtons()
         else if key="back" or (key="OK" and m.cancelFocus)
             m.nextCancelled=true
+            if m.atEpisodeEnd=true then finishEpisode()
             m.episodePrompt.visible=false
             m.promptKind=""
         else if key="OK"
-            finishEpisode()
+            finishEpisode(true)
         else
             return key="up" or key="down"
         end if
@@ -212,11 +216,23 @@ sub showControls(note="" as string)
         icons=[icon,"next","streams","subtitles"]
         widths=[174,270,208,312]
     end if
+    if m.episodeChoices<>invalid and m.episodeChoices.count()>0 and not live
+        m.commands.push("episodes")
+        labels.push("Episodes")
+        icons.push("streams")
+        widths.push(208)
+    end if
     if m.nextItem<>invalid and not live
         m.commands.push("next")
         labels.push("Next Episode")
         icons.push("next")
         widths.push(270)
+    end if
+    if not live
+        m.commands.push("restart")
+        labels.push("Start Over")
+        icons.push("back10")
+        widths.push(208)
     end if
     ' Keep focus on the same action when a late marker adds or removes Skip.
     if focused<>""
@@ -238,11 +254,11 @@ sub showControls(note="" as string)
         if m.streams[m.streamPos].format<>invalid then note+=" · "+ucase(m.streams[m.streamPos].format)
         if m.playerZone="skip"
             note="Back 10 seconds"
-            if m.skipIndex=1 then note="Forward 30 seconds"
+            if m.skipIndex=1 then note="Forward 10 seconds"
         end if
         if m.player.state="buffering" then note="Buffering…"
     end if
-    words(m.actions,note,x,388,1834-x,64,20,"Text","0xa6abb8ff","right")
+    if x<1600 then words(m.actions,note,x,388,1834-x,64,20,"Text","0xa6abb8ff","right")
     if m.player.state="playing" then m.hideControls.control="start"
 end sub
 
@@ -308,7 +324,7 @@ function playerKey(key as string) as boolean
         togglePlayback()
     else if key="fastforward" or key="rewind" or key="replay" or key="instantreplay"
         delta=-10
-        if key="fastforward" then delta=30
+        if key="fastforward" then delta=10
         seekTo(m.player.position+delta)
     else if key="down" and live
         m.pins=shelfItems(m.rows,"Pinned","",m.state)
@@ -360,7 +376,7 @@ function playerKey(key as string) as boolean
     else if key="OK"
         if m.playerZone="skip"
             delta=-10
-            if m.skipIndex=1 then delta=30
+            if m.skipIndex=1 then delta=10
             seekTo(m.player.position+delta)
         else if m.playerZone="bar" or m.actionIndex=0
             togglePlayback()
@@ -368,6 +384,10 @@ function playerKey(key as string) as boolean
             command=m.commands[m.actionIndex]
             if command="intro"
                 skipOpening()
+            else if command="restart"
+                m.player.seek=0
+                if m.player.state="paused" then m.player.control="resume"
+                showControls()
             else if command="next"
                 nextRow=m.nextItem
                 savePosition()
@@ -397,7 +417,7 @@ function handleTransport(evt as object) as object
     else if cmd="startover"
         status=seekTo(0)
     else if cmd="seek" or cmd="forward" or cmd="rewind" or cmd="replay"
-        seconds=30
+        seconds=10
         if cmd="replay" then seconds=10
         if cmd="seek"
             if evt.duration=invalid then return {status:"error.generic"}

@@ -149,6 +149,18 @@ end function
 
 ' Return a minimal update, preserving unrelated fields. A later remote
 ' change wins even when its playback offset is smaller (a deliberate rewind).
+function cloudRating(change as object,remote as dynamic) as dynamic
+    row=remote
+    if row=invalid
+        row={_id:change.id,type:change.kind,name:change.title,_ctime:change.at,_mtime:change.at,removed:true,temp:true,state:{}}
+    else if watchTime(row.blackboxTasteAt)>watchTime(change.at)
+        return invalid
+    end if
+    row["blackboxTaste"]=change.value
+    row["blackboxTasteAt"]=change.at
+    return row
+end function
+
 function cloudBookmark(change as object, remote as dynamic) as dynamic
     if remote<>invalid
         if validLabel(remote._mtime) and remote._mtime>change.at then return invalid
@@ -1031,11 +1043,7 @@ end function
 
 function creditsAt(duration as float, marker as dynamic) as float
     if marker<>invalid and marker>=duration*0.5 and marker<duration then return marker
-    tail=duration*0.04
-    if tail<30 then tail=30
-    if tail>150 then tail=150
-    if tail>duration*0.5 then tail=duration*0.5
-    return duration-tail
+    return duration-30
 end function
 
 ' Reading a target never seeks. Only a viewer selecting the button may use it.

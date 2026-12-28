@@ -53,6 +53,8 @@ struct Viewer: Codable {
     var pending = Set<String>()
     var edits = [String:Bool]()
     var removed: [String:Date]?
+    var ratings:[String:ViewerRating]?
+    var unsent:Set<String>?
     var gridIDs:[String]?
     var gridSound:String?
     func restoreGrid(from live:[MediaItem])->[MediaItem] {
@@ -116,6 +118,40 @@ struct Viewer: Codable {
     private var sending = false
     private var revision = 0
     @Published var catalogue = [MediaItem]()
+    private let joint=SharedViewing()
+    @Published var partner:TVViewer?
+    @Published var people=[TVViewer]()
+    func loadPeople() async {
+        guard connected else {return}
+        do {people=try await cloud.viewers(Self.householdKey).filter {$0.storage != profile}}
+        catch {notice="Couldn’t refresh profiles."}
+    }
+    func pair(_ person:TVViewer?,pin:String) async {
+        let key=token
+        guard !key.isEmpty else {return}
+        do {
+            if let person {
+                guard people.contains(person),partner==nil else {return}
+                let ticket=try await cloud.openViewer(person,key:Self.householdKey,pin:pin)
+                guard key==token,ticket != key,partner==nil else {return}
+                joint.start(ticket)
+            } else {
+                try await joint.flush(cloud)
+                joint.start("")
+            }
+            partner=person
+        } catch {notice="Couldn’t change viewers. Check your connection or PIN."}
+    }
+    func rate(_ item:MediaItem,_ value:String) {
+        if viewer.ratings==nil {viewer.ratings=[:]}
+        viewer.ratings?[item.id]=ViewerRating(item:summary(item),value:value,at:Date())
+        if connected && !item.fromFeed {
+            if viewer.unsent==nil {viewer.unsent=[]}
+            viewer.unsent?.insert(item.id)
+        }
+        persist()
+        Task {await flush()}
+    }
     @Published var viewer: Viewer
     @Published var details: [String:MediaItem] = [:]
     var cards:[WatchEntry] {
@@ -261,7 +297,13 @@ struct Viewer: Codable {
                 async let sources = cloud.addons(key:Self.householdKey)
                 let remote = try await cloud.library(key:key)
                 guard key == token else { return }
-                viewer.merge(remote); persist()
+                viewer.merge(remote)
+                if viewer.ratings==nil {viewer.ratings=[:]}
+                for rating in remote.compactMap(ViewerRating.read) where rating.at > (viewer.ratings?[rating.item.id]?.at ?? .distantPast) {
+                    viewer.ratings?[rating.item.id]=rating
+                    viewer.unsent?.remove(rating.item.id)
+                }
+                persist()
                 let newAddons = try await sources
                 guard key == token else { return }
                 addons = newAddons
@@ -344,7 +386,7 @@ struct Viewer: Codable {
         let entry = WatchEntry(id:id,item:summary(item),videoID:id,label:item.name,seconds:seconds,duration:duration,updated:Date())
         viewer.history.removeAll { $0.item.id == item.id }
         viewer.history.insert(entry,at:0)
-        if connected && !item.fromFeed { viewer.pending.insert(item.id) }
+        if connected && !item.fromFeed { viewer.pending.insert(item.id); joint.record(entry) }
         persist()
         Task { await flush() }
     }
@@ -353,80 +395,26 @@ struct Viewer: Codable {
         sending = true
         defer { sending = false }
         let key = token
-        while !key.isEmpty, key == token, !viewer.pending.isEmpty || !viewer.edits.isEmpty {
+        do {try await joint.flush(cloud)} catch {notice="Second viewer progress pending."}
+        while !key.isEmpty, key == token {
+            let ratings=(viewer.ratings ?? [:]).filter {viewer.unsent?.contains($0.key)==true}
             let entries = viewer.history.filter { viewer.pending.contains($0.item.id) }
             let edits = viewer.edits
-            guard !entries.isEmpty || !edits.isEmpty else { return }
+            guard !entries.isEmpty || !edits.isEmpty || !ratings.isEmpty else { return }
             do {
                 let payload = entries.map { entry -> WatchEntry in
                     var enriched = entry
                     if let detail = details[entry.item.id] { enriched.item = detail }
                     return enriched
                 }
-                try await cloud.save(key:key,entries:payload,bookmarks:viewer.saved.filter { edits[$0.id] == true },bookmarkChanges:edits)
+                try await cloud.save(key:key,entries:payload,bookmarks:viewer.saved.filter { edits[$0.id] == true },bookmarkChanges:edits,ratings:ratings)
                 guard key == token else { return }
+                for (id,r) in ratings where viewer.ratings?[id]?.at==r.at {viewer.unsent?.remove(id)}
                 for e in entries where viewer.history.contains(where: { $0.item.id == e.item.id && $0.updated == e.updated }) { viewer.pending.remove(e.item.id) }
                 for (id,value) in edits where viewer.edits[id] == value { viewer.edits[id] = nil }
                 persist()
             } catch { if key == token { account = .unavailable; notice = "Sync paused. Refresh to retry." }; return }
         }
-    }
-}
-
-// Profile IDs, never display names, are the local storage boundaries.
-// The household session supplies add-ons, never another viewer's progress.
-struct TVViewer: Identifiable, Equatable {
-    let id: String
-    let name: String
-    let owner: Bool
-    let locked: Bool
-    static let local = TVViewer(id: "Home", name: "My Profile", owner: true, locked: false)
-    var storage: String { self == Self.local ? "Home" : "stremio." + id }
-
-    static func roster(_ user: [String: Any]) throws -> [TVViewer] {
-        guard let ownerID = user["_id"] as? String, !ownerID.isEmpty else {
-            throw AppFailure(message: "Couldn’t verify the account.")
-        }
-        let raw = (user["premiumPrefs"] as? [String: Any])?["userProfiles"]
-        var rows = [[String: Any]]()
-        if let map = raw as? [String: [String: Any]] {
-            rows = map.map { id, data in var row = data; row["_id"] = id; return row }
-        } else if let list = raw as? [[String: Any]] { rows = list }
-        else if raw != nil && !(raw is NSNull) { throw AppFailure(message: "Couldn’t read profiles.") }
-        var viewers = [TVViewer]()
-        var seen = Set<String>()
-        for row in rows {
-            guard let id = row["_id"] as? String, !id.isEmpty, seen.insert(id).inserted else { continue }
-            let owner = id == ownerID
-            let name = (row["name"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            viewers.append(TVViewer(id: id, name: name.isEmpty ? (owner ? "My Profile" : "Profile") : name,
-                                    owner: owner, locked: row["hasPin"] as? Bool == true || row["locked"] as? Bool == true))
-        }
-        if !seen.contains(ownerID) {
-            viewers.append(TVViewer(id: ownerID, name: "My Profile", owner: true, locked: false))
-        }
-        return viewers.sorted { $0.owner == $1.owner ? $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending : $0.owner }
-    }
-}
-
-extension StremioAPI {
-    func viewers(_ key: String) async throws -> [TVViewer] {
-        let response = try await call("getUser", body: ["type":"GetUser", "authKey":key])
-        guard let user = response as? [String: Any] else { throw AppFailure(message:"Couldn’t load profiles.") }
-        return try TVViewer.roster(user)
-    }
-    func openViewer(_ viewer: TVViewer, key: String, pin: String) async throws -> String {
-        if viewer.owner && !viewer.locked { return key }
-        let result = try await call("premiumPrefs/authenticateProfile",
-                                    body:["type":"AuthenticateProfile", "profileId":viewer.id, "authKey":key, "pin":pin])
-        guard let row = result as? [String: Any], let token = row["authKey"] as? String, !token.isEmpty,
-              (row["user"] as? [String: Any])?["_id"] as? String == viewer.id,
-              viewer.owner || token != key else { throw AppFailure(message:"Couldn’t verify this profile.") }
-        return token
-    }
-    func createViewer(_ name: String, key: String) async throws {
-        _ = try await call("premiumPrefs/createProfile", body:["type":"CreateProfile", "authKey":key, "name":name,
-            "cloneAddons":true, "canManageAddons":false, "pin":NSNull(), "avatar":NSNull(), "gravatarHash":NSNull()])
     }
 }
 

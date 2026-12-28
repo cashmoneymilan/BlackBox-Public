@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Inspect public distributions, including the exact files that will be uploaded."""
 import argparse
+import re
 import json
 from pathlib import Path, PurePosixPath
 import plistlib
@@ -16,7 +17,26 @@ def require(condition, reason):
         raise ValueError(reason)
 
 
+
+def check_privacy(files, get):
+    # Check packaged bytes including embedded frameworks and debug symbol paths.
+    home = str(Path.home()).encode()
+    for name in files:
+        path = PurePosixPath(name)
+        require(path.name.lower() not in {"starter.json", "preferences.json", "local.properties"}
+                and path.suffix.lower() not in {".jks", ".keystore", ".p12", ".p8", ".key", ".sqlite", ".env"},
+                "Private file in package")
+        data = get(name)
+        if home.startswith((b"/Users/", b"/home/")):
+            require(home + b"/" not in data, "Local build path in " + name)
+        require(not re.search(rb"-----BEGIN (?:EC |RSA |OPENSSH )?PRIVATE KEY-----\s+[A-Za-z0-9+/]{48,}", data),
+                "Private key material in " + name)
+        require(not re.search(rb"(?i)@(icloud|gmail|me|outlook|hotmail|protonmail)\.com\b", data),
+                "Personal email domain in " + name)
+
+
 def check_apple(files, get, target, version, build):
+    check_privacy(files, get)
     bundle, identifier, notices = {
         "iOS": ("Streamline", "ca.milan.streamline", ["MovieLens.txt", "MobileVLCKit-LGPL-2.1.txt"]),
         "tvOS": ("BlackBoxTV", "ca.blackbox.player.tv", ["OFL.txt"]),
@@ -51,6 +71,7 @@ def check_apple(files, get, target, version, build):
 
 
 def check_roku(files, get):
+    check_privacy(files, get)
     listing = subprocess.check_output(["git", "ls-files", "--", "Roku/manifest", "Roku/components",
                                        "Roku/source", "Roku/fonts", "Roku/images"], cwd=ROOT, text=True)
     public = {name.removeprefix("Roku/") for name in listing.splitlines()}
@@ -70,10 +91,10 @@ def check_roku(files, get):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("target", choices=["iOS", "tvOS", "Mac", "Roku"])
+    parser.add_argument("target", choices=["iOS", "tvOS", "Mac", "Roku", "AndroidTV"])
     parser.add_argument("package", type=Path)
     parser.add_argument("--version", default="2.0.0")
-    parser.add_argument("--build", default="45")
+    parser.add_argument("--build", default="52")
     args = parser.parse_args()
     if args.target == "Mac":
         files = {p.relative_to(args.package).as_posix() for p in args.package.rglob("*") if p.is_file()}
@@ -83,7 +104,13 @@ def main():
             require(archive.testzip() is None, "Bad ZIP")
             paths = [i.filename for i in archive.infolist() if not i.is_dir()]
             require(len(paths) == len(set(paths)), "Duplicate file")
-            if args.target == "Roku":
+            if args.target == "AndroidTV":
+                require("AndroidManifest.xml" in paths and "classes.dex" in paths, "Invalid TV APK")
+                require(all(not name.startswith("assets/") or name in {
+                    "assets/dexopt/baseline.prof", "assets/dexopt/baseline.profm"
+                } for name in paths), "Unexpected Android asset")
+                check_privacy(paths, archive.read)
+            elif args.target == "Roku":
                 check_roku(set(paths), archive.read)
             else:
                 check_apple(set(paths), archive.read, args.target, args.version, args.build)

@@ -12,7 +12,7 @@ enum ScreenshotRoute {
         ""
         #endif
     }
-    static var tab: Int { ["foryou":1,"live":2,"live-player":2,"live-controls":2,"library":3,"downloads":3,"search":4,"search-results":4][screen] ?? 0 }
+    static var tab: Int { ["live":2,"live-player":2,"live-controls":2,"library":3,"downloads":3,"search":4,"search-results":4][screen] ?? 0 }
 }
 // Real horizontal safe-area insets (the Duo's side status/tab column), read once around the TabView by `.sideColumn()`.
 private struct SideInsetsKey: EnvironmentKey {static let defaultValue = EdgeInsets()}
@@ -77,14 +77,12 @@ struct RootView: View {
     @State private var detailDemo = ScreenshotRoute.screen == "detail"
     @Environment(\.scenePhase) var scenePhase
     @State private var demo: PlaybackRequest?
-    @State private var chatGPTDemo=false
     @State private var seasonDemo=false
     @ObservedObject private var homeTaste = TasteStore.shared
     @ObservedObject private var liveEmbed = LiveEmbed.shared
     var body: some View {
         TabView(selection:$tab) {
             DiscoverView().tabItem {Label("Home",systemImage:"house.fill")}.tag(0)
-            ForYouView().tabItem {Label("For You",systemImage:"person.fill")}.tag(1)
             LiveView().tabItem {Label("Live",systemImage:"sportscourt")}.tag(2)
             LibraryView().tabItem {Label("Library",systemImage:"square.stack.fill")}.tag(3)
             SearchView().tabItem {Label("Search",systemImage:"magnifyingglass")}.tag(4)
@@ -104,16 +102,14 @@ struct RootView: View {
             NavigationStack { DetailView(item:SeasonDownloadPolicy.fixture) }
             #endif
         }
-        .sheet(isPresented:$chatGPTDemo) {NavigationStack {ChatGPTSettingsView()}}
         .fullScreenCover(item: $demo) { PlayerScreen(request: $0) }
         .fullScreenCover(isPresented:Binding(get:{!liveEmbed.tiles.isEmpty},set:{ if !$0 { liveEmbed.close() } })) { LivePlayerScreen() }
         .task {
-            await library.restoreConnection()
+            TasteStore.shared.bind(library); await library.restoreConnection()
             DownloadStore.shared.connectQueue(library)
             #if DEBUG
             if ProcessInfo.processInfo.arguments.contains("--season-download-demo") {seasonDemo=true}
             if ["live-player","live-controls"].contains(ScreenshotRoute.screen) { EmbedWebView.testMuted = true; await LiveStore.shared.load(); if let match = LiveStore.shared.live.first { LiveEmbed.shared.open(match) } }
-            if ProcessInfo.processInfo.arguments.contains("--chatgpt-settings-demo") {chatGPTDemo=true}
             DownloadStore.shared.seedLayoutDownloads()
             if (ProcessInfo.processInfo.arguments.contains("--playback-demo") || ProcessInfo.processInfo.arguments.contains("--controls-demo") || ProcessInfo.processInfo.arguments.contains("--subtitle-layout-demo") || ProcessInfo.processInfo.arguments.contains("--skip-demo") || ProcessInfo.processInfo.arguments.contains("--skip-auto-demo")), let url = Bundle.main.url(forResource: "Demo", withExtension: "mkv") {
                 demo = PlaybackRequest(title: "Playback test", videoID: "test", streams: [], localURL: url)
@@ -189,7 +185,7 @@ struct ProfileButton: View {
     @EnvironmentObject var library: MediaLibrary
     @State private var settings = ["settings","pictures"].contains(ScreenshotRoute.screen)
     var body: some View {
-        Button { settings = true } label: { Image(systemName:"person.crop.circle.fill").font(.system(size:36)).symbolRenderingMode(.hierarchical).foregroundStyle(.white).frame(width:44,height:44).background(.ultraThinMaterial,in:Circle()).overlay { ProfilePortrait(library.accountEmail,size:44) } }.buttonStyle(.plain).accessibilityLabel("Account and settings")
+        Button { settings = true } label: { Image(systemName:"person.crop.circle.fill").font(.system(size:36)).symbolRenderingMode(.hierarchical).foregroundStyle(.white).frame(width:44,height:44).background(.ultraThinMaterial,in:Circle()).overlay { ProfilePortrait(library.pictureAccount,size:44) } }.buttonStyle(.plain).accessibilityLabel("Account and settings")
             .sheet(isPresented:$settings) { SettingsView() }
     }
 }
@@ -387,13 +383,18 @@ struct SearchView: View {
                 }.padding(.bottom,30)
             }.fullBleed().accountRail(side).background(.black).toolbar(.hidden,for:.navigationBar).scrollDismissesKeyboard(.interactively)
                 .task { if pool.isEmpty { async let s = library.api.browse("series"); async let m = library.api.browse("movie"); pool = (try? await Array(s.prefix(30)) + Array(m.prefix(30))) ?? [] } }
-                .task(id:query) { guard !query.isEmpty else { results = [];loading = false;error = nil;return }; try? await Task.sleep(for:.milliseconds(350)); guard !Task.isCancelled else { return }; await search() }
+                .task(id:query) { results=[]; guard !query.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty else { results = [];loading = false;error = nil;return }; try? await Task.sleep(for:.milliseconds(350)); guard !Task.isCancelled else { return }; await search() }
         }
     }
     private func search() async {
         loading = true; error = nil
-        do { async let s = library.api.browse("series",search:query); async let m = library.api.browse("movie",search:query);let combined = try await s+m; guard !Task.isCancelled else { return };var ids = Set<String>();results = combined.filter {ids.insert($0.id).inserted} }
-        catch { if !Task.isCancelled { self.error = error.localizedDescription } }
+        let term=query.trimmingCharacters(in:.whitespacesAndNewlines)
+        async let series=library.api.searchResult("series",term)
+        async let films=library.api.searchResult("movie",term)
+        let (a,b)=await (series,films)
+        guard !Task.isCancelled,term==query.trimmingCharacters(in:.whitespacesAndNewlines) else {return}
+        if case .failure=a,case .failure=b {error="Couldn’t reach either catalogue."}
+        results=SearchRanking.sorted(((try? a.get()) ?? []) + ((try? b.get()) ?? []),term)
         if !Task.isCancelled { loading = false }
     }
 }
@@ -772,92 +773,93 @@ struct SettingsView: View {
     @State private var password = ""
     @State private var saving = false
     @State private var message: String?
-    @AppStorage("blackbox.autoSkipSegments") private var autoSkipSegments = false
-    @AppStorage("streamline.autoplayNext") private var autoplay = true
     @State private var browserURL: URL?
     @State private var loginTask: Task<Void,Never>?
     var body: some View {
         NavigationStack {
             Form {
-                if ProfilePictures.shared.available {
-                    Section {
-                        Button { choosingPicture = true } label: {
-                            HStack {
-                                Image(systemName:"person.crop.circle.fill").font(.largeTitle)
-                                    .frame(width:44,height:44).overlay { ProfilePortrait(library.accountEmail,size:44) }
-                                Text("Change Picture")
-                            }
-                        }.sheet(isPresented:$choosingPicture) {
-                            PictureGallery(viewer:library.accountEmail,history:library.history)
-                                .presentationDetents([.height(560),.large])
-                                .presentationBackground(Theme.surface)
-                        }
+                if !library.accountEmail.isEmpty {
+                    HouseholdProfiles(changePicture:ProfilePictures.shared.available ? {choosingPicture=true} : nil)
+                } else if ProfilePictures.shared.available {
+                    Section("Profiles") {
+                        Button("Change Picture",systemImage:"person.crop.circle") {choosingPicture=true}
                     }
                 }
-                Section {
+                Section("Account") {
                     if library.accountEmail.isEmpty {
-                        VStack(spacing:16) {
-                            Image(systemName:"person.crop.circle").font(.system(size:48,weight:.light)).foregroundStyle(Theme.accent)
-                            Text("Make it yours").font(.title2.bold())
-                            Text("Bring your watchlist and progress with you.").font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                            Button { linkLogin() } label: { HStack { if saving { ProgressView() }; Text(saving ? "Connecting…" : "Continue with Stremio").font(.headline) }.frame(maxWidth:.infinity).frame(height:48) }.buttonStyle(.borderedProminent).disabled(saving)
-                        }.frame(maxWidth:.infinity).padding(.vertical,20)
+                        Button {linkLogin()} label: {
+                            HStack {
+                                Label(saving ? "Connecting…" : "Sign In to Stremio",systemImage:"person.crop.circle")
+                                Spacer()
+                                if saving {ProgressView()}
+                            }
+                        }.disabled(saving)
                         DisclosureGroup("Use email and password") {
                             TextField("Email",text:$email).keyboardType(.emailAddress).textContentType(.username).textInputAutocapitalization(.never).autocorrectionDisabled()
                             SecureField("Password",text:$password).textContentType(.password)
-                            Button("Sign in") { Task { await signIn() } }.disabled(saving || email.isEmpty || password.isEmpty)
+                            Button("Sign In") { Task { await signIn() } }.disabled(saving || email.isEmpty || password.isEmpty)
                         }
                     } else {
-                        HStack(spacing:14) { Image(systemName:"person.crop.circle.fill").font(.largeTitle).foregroundStyle(Theme.accent); VStack(alignment:.leading,spacing:4) { Text("Your account").font(.headline); Text(library.accountEmail).font(.subheadline).foregroundStyle(.secondary) } }.padding(.vertical,8)
-                        Button(library.syncing ? "Syncing…" : "Sync watchlist & progress",systemImage:"arrow.triangle.2.circlepath") { Task { await library.refreshAccount() } }.disabled(library.syncing)
-                        if !library.syncMessage.isEmpty { Text(library.syncMessage).font(.caption).foregroundStyle(.secondary) }
-                        Button("Sign out",role:.destructive) { library.signOut() }
+                        HStack(spacing:14) { Image(systemName:"person.crop.circle.fill").font(.largeTitle).foregroundStyle(Theme.accent); VStack(alignment:.leading,spacing:4) { Text("Stremio").font(.headline); Text(library.accountEmail).font(.subheadline).foregroundStyle(.secondary) } }.padding(.vertical,8)
+                        Button(library.syncing ? "Syncing…" : "Sync Now",systemImage:"arrow.triangle.2.circlepath") { Task { await library.refreshAccount() } }.disabled(library.syncing)
+                        if !library.syncMessage.isEmpty && !library.syncMessage.hasPrefix("Connected ·") && message != library.syncMessage { Text(library.syncMessage).font(.caption).foregroundStyle(.secondary) }
+                        Button("Sign Out",role:.destructive) { library.signOut() }
                     }
                     if let message { Text(message).font(.caption).foregroundStyle(.secondary) }
                 }
-                Section { NavigationLink {ChatGPTSettingsView()} label: {Label("ChatGPT",systemImage:"bubble.left.and.bubble.right")} }
-                Section("Playback") {
-                    Toggle("Automatically play next episode",isOn:$autoplay);Toggle("Automatically skip intro, recap & ending",isOn:$autoSkipSegments)
-                    Label("Subtitles start off",systemImage:"captions.bubble")
-                    Label("Landscape viewing",systemImage:"iphone.gen3.radiowaves.left.and.right")
-                    Label("Skip back / forward 15 seconds",systemImage:"goforward.15")
-                }
+                sourceSettings
                 Section {
-                    NavigationLink { advancedSettings } label: { Label("Advanced",systemImage:"slider.horizontal.3") }
+                    Toggle("Autoplay next episode",isOn:$library.autoplayNext)
+                    Toggle("Show skip buttons",isOn:$library.showSkipButtons)
+                } header: {Text("Playback")} footer: {
+                    Text("Subtitles start off. Skip back or forward 10 seconds.")
                 }
+                aboutSettings
             }.modifier(BBReadableColumn(regular:layout.regular)).navigationTitle("Settings").toolbar { ToolbarItem(placement:.topBarTrailing) { Button("Done") { dismiss() } } }
+            .sheet(isPresented:$choosingPicture) {
+                PictureGallery(viewer:library.pictureAccount,history:library.history)
+                    .presentationDetents([.height(560),.large])
+                    .presentationBackground(Theme.surface)
+            }
             .sheet(isPresented:Binding(get:{browserURL != nil},set:{ if !$0 { browserURL = nil; loginTask?.cancel(); saving = false } })) {
                 if let url = browserURL { SafariLogin(url:url) { browserURL = nil; loginTask?.cancel(); saving = false }.ignoresSafeArea() }
             }
         }
     }
-    private var advancedSettings: some View {
-        Form {
-            Section {
-                NavigationLink("Sources") {
-                    Form {
-                        Section {
-                            Label(library.connected ? "Sources connected" : "Not connected",systemImage:library.connected ? "checkmark.circle.fill" : "link").foregroundStyle(Theme.accent)
-                            SecureField("Private addon manifest link",text:$link).textInputAutocapitalization(.never).autocorrectionDisabled()
-                            Button(saving ? "Checking…" : "Connect addon") { Task { await connect() } }.disabled(saving || link.isEmpty)
-                            if let message { Text(message).font(.caption) }
-                            ForEach(library.addons) { addon in Label(addon.manifest.name,systemImage:"puzzlepiece.extension") }
-                        } footer: { Text("Private links stay in Keychain. Your addon controls source order; BlackBox tries another source if playback fails.") }
-                    }.navigationTitle("Sources").navigationBarTitleDisplayMode(.inline)
-                }
-                NavigationLink("About BlackBox") {
-                    Form {
-                        Section { Text("BlackBox · \(Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "1.3")").font(.headline); Text("Recommendations combine your local feedback and meaningful viewing progress with Apple Natural Language embeddings and a small public MovieLens item-similarity table. On supported devices, Apple Foundation Models interprets viewing requests on-device; other devices use a rule-based interpreter. An optional ChatGPT connection uses your eligible plan for For You messages; local recommendations do not require it. MovieLens covers movies through 2018; TV and anime use catalog metadata.").font(.caption).foregroundStyle(.secondary) }
-                        Section("Credits") {
-                            Text("Metadata: Cinemeta and your addons. Player: VideoLAN MobileVLCKit 3.7.4, LGPL 2.1.").font(.caption)
-                            Link("VideoLAN source & license",destination:URL(string:"https://code.videolan.org/videolan/VLCKit")!)
-                            NavigationLink("MovieLens data license") { ScrollView {Text((Bundle.main.url(forResource:"MovieLens",withExtension:"txt").flatMap {try? String(contentsOf:$0,encoding:.utf8)}) ?? "License unavailable").font(.caption).padding(20)}.navigationTitle("MovieLens") }
-                            Text("League marks identify their respective competitions. Artwork supplied by ESPN; all marks belong to their owners.").font(.caption)
-                        }
-                    }.navigationTitle("About").navigationBarTitleDisplayMode(.inline)
-                }
+    @State private var sourceMessage:String?
+    private var sourceSettings:some View {
+        Section("Sources") {
+            NavigationLink {
+                Form {
+                    Section("Connected sources") {
+                        if library.addons.isEmpty {Text("No sources connected").foregroundStyle(.secondary)}
+                        ForEach(library.addons) {addon in Label(addon.manifest.name,systemImage:"puzzlepiece.extension")}
+                    }
+                    Section {
+                        SecureField("Manifest link",text:$link).textInputAutocapitalization(.never).autocorrectionDisabled()
+                        Button(saving ? "Checking…" : "Connect") {Task {await connect()}}.disabled(saving || link.isEmpty)
+                        if let sourceMessage {Text(sourceMessage).font(.caption)}
+                    } header: {Text("Add private source")} footer: {Text("Private links stay in Keychain.")}
+                }.navigationTitle("Sources").navigationBarTitleDisplayMode(.inline)
+            } label: {
+                Label("\(library.addons.count) \(library.addons.count == 1 ? "source" : "sources") connected",systemImage:"puzzlepiece.extension")
             }
-        }.navigationTitle("Advanced").navigationBarTitleDisplayMode(.inline)
+        }
+    }
+    private var aboutSettings:some View {
+        Section {
+            NavigationLink("About BlackBox") {
+                Form {
+                    Section { Text("BlackBox · \(Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "") (\(Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? ""))").font(.headline); Text("Recommendations combine your local feedback and meaningful viewing progress with Apple Natural Language embeddings and a small public MovieLens item-similarity table. MovieLens covers movies through 2018; TV and anime use catalog metadata.").font(.caption).foregroundStyle(.secondary) }
+                    Section("Credits") {
+                        Text("Metadata: Cinemeta and your addons. Player: VideoLAN MobileVLCKit 3.7.4, LGPL 2.1.").font(.caption)
+                        Link("VideoLAN source & license",destination:URL(string:"https://code.videolan.org/videolan/VLCKit")!)
+                        NavigationLink("MovieLens data license") { ScrollView {Text((Bundle.main.url(forResource:"MovieLens",withExtension:"txt").flatMap {try? String(contentsOf:$0,encoding:.utf8)}) ?? "License unavailable").font(.caption).padding(20)}.navigationTitle("MovieLens") }
+                        Text("League marks identify their respective competitions. Artwork supplied by ESPN; all marks belong to their owners.").font(.caption)
+                    }
+                }.navigationTitle("About").navigationBarTitleDisplayMode(.inline)
+            }
+        }
     }
     private func linkLogin() {
         saving = true; message = nil
@@ -869,7 +871,7 @@ struct SettingsView: View {
                     try await Task.sleep(for:.seconds(2))
                     if let account = try await library.cloud.linkedAccount(connection.code) {
                         try await library.acceptLinkedAccount(token:account.token,email:account.email)
-                        browserURL = nil; saving = false; message = library.syncMessage; return
+                        browserURL = nil; saving = false; message = nil; return
                     }
                 }
                 message = "Sign-in expired. Try again when ready."
@@ -879,14 +881,14 @@ struct SettingsView: View {
     }
     private func signIn() async {
         saving = true; message = nil
-        do { try await library.signIn(email:email,password:password); password = ""; message = library.syncMessage }
+        do { try await library.signIn(email:email,password:password); password = ""; message = nil }
         catch { password = ""; message = error.localizedDescription }
         saving = false
     }
     private func connect() async {
-        saving = true; message = nil
-        do { try await library.connectAddon(link); link = ""; message = "Connected. Your sources are ready." }
-        catch { message = error.localizedDescription }
+        saving = true; sourceMessage = nil
+        do { try await library.connectAddon(link); link = ""; sourceMessage = "Connected. Your sources are ready." }
+        catch { sourceMessage = error.localizedDescription }
         saving = false
     }
 }

@@ -9,6 +9,7 @@ sub playItem(row as object, choices = invalid as dynamic)
     m.returnNote=""
     m.introDismissed=false
     m.nextCancelled=false
+    m.atEpisodeEnd=false
     m.selected = row
     m.streams = []
     if choices<>invalid then m.streams.append(choices)
@@ -18,6 +19,15 @@ sub playItem(row as object, choices = invalid as dynamic)
     end if
     episodes=m.rows
     if m.seasonRows<>invalid and row.cloud=true then episodes=m.seasonRows
+    m.episodeChoices=[]
+    if row.type="series" and validLabel(row.showId)
+        today=CreateObject("roDateTime").toISOString()
+        for each episode in episodes
+            if episode.showId=row.showId and episode.id<>row.id and validNumber(episode.episode) and validNumber(episode.season)
+                if watchTime(episode.released)<=watchTime(today) then m.episodeChoices.push(episode)
+            end if
+        end for
+    end if
     m.nextItem=nextPlayable(episodes,row,CreateObject("roDateTime").toISOString())
     ' A track identifier belongs to only one video, even on the same show.
     if m.player.content<>invalid then renewVideo()
@@ -221,7 +231,7 @@ sub acceptChoice()
     if m.player.duration>0 then m.episodeDuration=m.player.duration
     if fresh
         m.player.suppressCaptions=true
-        if m.selected.type="series" and (m.state.skipIntros<>false or (m.nextItem<>invalid and m.state.autoNext<>false))
+        if m.selected.type="series" and (m.state.skipIntros<>false or m.nextItem<>invalid)
             m.intro={looked:false,ready:false,marker:invalid,credits:invalid}
             m.introTick.control="start"
             checkIntro()
@@ -236,6 +246,7 @@ sub acceptChoice()
 end sub
 
 sub stopIntro()
+    m.atEpisodeEnd=false
     m.introTick.control="stop"
     if m.introJob<>invalid then m.introJob.unobserveField("result")
     m.introJob=invalid
@@ -250,7 +261,27 @@ sub stopIntro()
     m.hasSkip=false
 end sub
 
+sub beginEpisodeEnd()
+    if m.atEpisodeEnd=true then return
+    if m.nextItem=invalid or m.nextCancelled=true or m.selected.type<>"series"
+        finishEpisode()
+        return
+    end if
+    m.atEpisodeEnd=true
+    m.checkpoint.control="stop"
+    m.checkAudio.control="stop"
+    m.playerMenu.visible=false
+    m.switcher.visible=false
+    m.promptKind=""
+    m.introTick.control="start"
+    updateEpisodePrompt()
+end sub
+
 sub checkIntro()
+    if m.atEpisodeEnd=true
+        updateEpisodePrompt()
+        return
+    end if
     if m.intro=invalid or m.selected=invalid or m.starting or m.player.duration<=0 then return
     if m.player.state<>"playing" and m.player.state<>"paused" then return
     m.episodeDuration=m.player.duration
@@ -280,7 +311,7 @@ sub introReady(event as object)
     checkIntro()
 end sub
 
-sub finishEpisode()
+sub finishEpisode(playNow=false as boolean)
     savePosition(true)
     m.state.resumeAt.delete(m.selected.id)
     persist()
@@ -288,7 +319,7 @@ sub finishEpisode()
     if m.nextCancelled=true then m.nextUp=invalid
     leaveVideo()
     if m.nextUp<>invalid
-        if m.state.autoNext=false
+        if m.state.autoNext=false and not playNow
             prompt("next")
         else
             choose(m.nextUp)
@@ -495,7 +526,7 @@ sub videoState(event as object)
     else if status = "finished" and m.starting
         failedChoice("Ended during startup")
     else if status = "finished"
-        finishEpisode()
+        beginEpisodeEnd()
     end if
 end sub
 
@@ -543,7 +574,11 @@ function onKeyEvent(key as string, press as boolean) as boolean
         return true
     end if
     if m.player.visible
-        if m.playerMenu.visible and (key="up" or key="down")
+        if not m.playerMenu.visible and m.selected<>invalid and m.selected.type<>"live" and (key="fastforward" or key="rewind" or ((key="left" or key="right") and (not m.playerBar.visible or m.playerZone="bar")))
+            m.heldKey=key
+            m.heldArrow.duration=0.34
+            m.heldArrow.control="start"
+        else if m.playerMenu.visible and (key="up" or key="down")
             m.heldKey=key
             m.heldArrow.duration=0.34
             m.heldArrow.control="start"
@@ -580,7 +615,11 @@ sub repeatArrow()
         return
     end if
     if m.player.visible
-        if m.playerMenu.visible
+        if not m.playerMenu.visible and (m.heldKey="left" or m.heldKey="right" or m.heldKey="rewind" or m.heldKey="fastforward")
+            playerKey(m.heldKey)
+            m.heldArrow.duration=0.34
+            m.heldArrow.control="start"
+        else if m.playerMenu.visible
             menuKey(m.heldKey)
             m.heldArrow.duration=0.11
             m.heldArrow.control="start"

@@ -71,6 +71,10 @@ sub onAccount(event as object)
         return
     else if req.kind = "library"
         m.sources = data.sources
+        m.opinions={}
+        for each record in data.library
+            if validLabel(record._id) and validLabel(record.blackboxTaste) then m.opinions[record._id]=record.blackboxTaste
+        end for
         m.libraryRows=cloudRows(data.library,m.state)
         for each row in recentRows(m.libraryRows,m.state)
             if validLabel(row.lastEpisode) and m.state.pending[row.id]=invalid
@@ -163,6 +167,12 @@ sub sendProgress()
         m.syncJob.control="run"
         return
     end for
+    if m.state.ratingEdits=invalid then return
+    for each name in m.state.ratingEdits
+        m.syncJob=syncTask({kind:"rating",token:m.token,change:m.state.ratingEdits[name]},"progressSent")
+        m.syncJob.control="run"
+        return
+    end for
 end sub
 
 sub progressSent(event as object)
@@ -171,6 +181,16 @@ sub progressSent(event as object)
     change = m.syncJob.request.change
     m.syncJob = invalid
     if not event.getData().success then return
+    if kind="rating"
+        pending=m.state.ratingEdits[change.id]
+        if pending<>invalid and pending.at=change.at and pending.value=change.value
+            m.state.ratingEdits.delete(change.id)
+            m.opinions[change.id]=change.value
+            persist()
+        end if
+        sendProgress()
+        return
+    end if
     if kind="bookmark"
         pending=m.state.edits[change.id]
         if pending<>invalid and pending.at=change.at and pending.add=change.add

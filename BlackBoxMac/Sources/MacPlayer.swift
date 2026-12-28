@@ -81,8 +81,8 @@ private struct MiniPlayerDragSurface:NSViewRepresentable {
             guard let self,event.window===self.panel,let controller else {return event}
             switch event.keyCode {
             case 49:controller.toggle();return nil
-            case 123:if !live {controller.seek(controller.seconds-15)};return nil
-            case 124:if !live {controller.seek(controller.seconds+15)};return nil
+            case 123:if !live {controller.seek(controller.seconds-10)};return nil
+            case 124:if !live {controller.seek(controller.seconds+10)};return nil
             case 53:self.dismiss(restoring:true);return nil
             default:return event
             }
@@ -120,9 +120,9 @@ private struct MiniPlayerView:View {
                     Spacer()
                 }.padding(12).buttonStyle(.plain).foregroundStyle(.white).shadow(color:.black.opacity(0.8),radius:2,y:1)
                     HStack(spacing:24) {
-                        if !live {Button {controller.seek(controller.seconds-15)} label: {Image(systemName:"gobackward.15")}.accessibilityLabel("Back 15 seconds")}
+                        if !live {Button {controller.seek(controller.seconds-10)} label: {Image(systemName:"gobackward.10")}.accessibilityLabel("Back 10 seconds")}
                         Button {controller.toggle()} label: {Image(systemName:controller.playing ? "pause.fill" : "play.fill")}.accessibilityLabel(controller.playing ? "Pause" : "Play")
-                        if !live {Button {controller.seek(controller.seconds+15)} label: {Image(systemName:"goforward.15")}.accessibilityLabel("Forward 15 seconds")}
+                        if !live {Button {controller.seek(controller.seconds+10)} label: {Image(systemName:"goforward.10")}.accessibilityLabel("Forward 10 seconds")}
                     }.font(.title2).padding(12)
                     .buttonStyle(.plain).foregroundStyle(.white).shadow(color:.black.opacity(0.8),radius:2,y:1)
             }
@@ -187,7 +187,6 @@ struct MacPlayerScreen:View {
     @State private var recovering=false
     @State private var liveAttempts=0
     @State private var retryLive=true
-    @State private var nextTask:Task<Void,Never>?
     @State private var episodeTask:Task<Void,Never>?
     @State private var countdown=0
     @State private var nextEpisode:Episode?
@@ -204,8 +203,9 @@ struct MacPlayerScreen:View {
     @State private var episodeError:String?
     private var controlsShown:Bool {visible || !controller.playing || controller.failed || options || episodesOpen}
     private var showNextEpisode:Bool {
-        nextEpisode != nil && (controller.skipSegment?.kind == .ending ||
-            controller.duration > 60 && controller.seconds >= controller.duration-30)
+        !request.isLive && !cancelledNext && nextEpisode != nil &&
+            EpisodePrompts.showNext(seconds:controller.seconds,duration:controller.duration,
+                ending:controller.skipSegment?.kind == .ending,ended:controller.ended)
     }
     private var episodes:[Episode] {(metadata?.videos ?? request.item?.videos ?? []).filter {($0.season ?? 1)==season}.sorted {($0.episode ?? 0)<($1.episode ?? 0)}}
     private var seasons:[Int] {Array(Set((metadata?.videos ?? request.item?.videos ?? []).map {$0.season ?? 1})).sorted()}
@@ -240,18 +240,20 @@ struct MacPlayerScreen:View {
                             }
                         }
                         if !controller.status.isEmpty && !controller.failed {ProgressView().tint(.white).accessibilityLabel("Buffering video").allowsHitTesting(false)}
-                        if showNextEpisode || controller.skipSegment != nil {
-                            // During an ending, Skip Ending (keeps any post-credits scene or
-                            // preview) sits beside Next Episode.
-                            VStack {Spacer();HStack(spacing:10) {Spacer()
-                                if let segment=controller.skipSegment {
-                                    Button(segment.kind.label) {controller.skipCurrentSegment();reveal()}.buttonStyle(.bordered).controlSize(.large)
+                        if !controller.failed && !episodesOpen && !options && !scrubbing {
+                            VStack(alignment:.trailing,spacing:10) {
+                                if !controller.ended, let segment=controller.skipSegment {
+                                    Button(segment.prompt) {controller.skipCurrentSegment();reveal()}
+                                        .buttonStyle(MacPrimaryButton())
                                 }
-                                if showNextEpisode {
-                                    Button("Next Episode") {playNext();reveal()}.disabled(selectingEpisode).buttonStyle(.borderedProminent).controlSize(.large)
+                                if showNextEpisode, let episode=nextEpisode {
+                                    episodeActions(episode:episode,countdown:countdown>0 ? countdown : nil,
+                                        loading:selectingEpisode,play:{playNext();reveal()},cancel:{
+                                            cancelledNext=true;countdown=0
+                                        })
                                 }
-                            }}
-                                .padding(.trailing,20).padding(.bottom,controlsShown ? 138 : 20)
+                            }.padding(.trailing,20).padding(.bottom,controlsShown ? 138 : 20)
+                                .frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.bottomTrailing)
                         }
                     }.frame(width:canvas.width,height:canvas.height)
                         .overlay(alignment:.topTrailing) {
@@ -271,20 +273,25 @@ struct MacPlayerScreen:View {
                 if request.isLive {await monitorLive()}
             }
             .onChange(of:controller.ended) {_,ended in
-                guard !request.isLive else {return}
-                if ended,library.autoplayNext,!cancelledNext,nextEpisode != nil {
-                    countdown=8;nextTask=Task {@MainActor in
-                        for value in stride(from:8,through:1,by:-1) {countdown=value;try? await Task.sleep(for:.seconds(1));guard !Task.isCancelled else {return}}
-                        playNext()
-                    }
+                if !ended {cancelledNext=false}
+            }
+            .task(id:controller.ended && showNextEpisode && !options && !episodesOpen && !selectingEpisode && episodeError == nil) {
+                countdown=0
+                guard controller.ended,showNextEpisode,!options,!episodesOpen,!selectingEpisode,
+                      episodeError == nil,library.autoplayNext else {return}
+                for value in (1...EpisodePrompts.countdown).reversed() {
+                    countdown=value
+                    do {try await Task.sleep(for:.seconds(1))} catch {return}
                 }
+                guard !Task.isCancelled,controller.ended,!cancelledNext else {return}
+                playNext()
             }
             .onChange(of:options) {_,_ in reveal()}
             .onChange(of:window) {_,value in fullScreen=value?.styleMask.contains(.fullScreen)==true}
             .onReceive(NotificationCenter.default.publisher(for:NSWindow.didEnterFullScreenNotification)) {_ in fullScreen=currentWindow?.styleMask.contains(.fullScreen)==true}
             .onReceive(NotificationCenter.default.publisher(for:NSWindow.didExitFullScreenNotification)) {_ in fullScreen=currentWindow?.styleMask.contains(.fullScreen)==true}
             .onDisappear {
-                mini.dismiss();hideTask?.cancel();nextTask?.cancel();episodeTask?.cancel()
+                mini.dismiss();hideTask?.cancel();episodeTask?.cancel()
                 if playback.request?.id==request.id {playback.miniPlayerActive=false}
                 if let keyMonitor {NSEvent.removeMonitor(keyMonitor)}
                 preview.cancel();controller.close()
@@ -310,14 +317,14 @@ struct MacPlayerScreen:View {
     }
     private var transport:some View {
         HStack(spacing:28) {
-            if !request.isLive {icon("gobackward.15","Back 15 seconds",size:52,framed:false) {controller.seek(controller.seconds-15);reveal()}}
+            if !request.isLive {icon("gobackward.10","Back 10 seconds",size:52,framed:false) {controller.seek(controller.seconds-10);reveal()}}
             icon(controller.playing ? "pause.fill" : "play.fill",controller.playing ? "Pause" : "Play",size:66,framed:false) {controller.toggle();reveal()}
-            if !request.isLive {icon("goforward.15","Forward 15 seconds",size:52,framed:false) {controller.seek(controller.seconds+15);reveal()}}
+            if !request.isLive {icon("goforward.10","Forward 10 seconds",size:52,framed:false) {controller.seek(controller.seconds+10);reveal()}}
         }
     }
     private var footer:some View {
         VStack(spacing:7) {
-            if countdown>0 {HStack {Text("Next episode in \(countdown)…");Button("Play now") {playNext()};Button("Cancel") {cancelledNext=true;nextTask?.cancel();countdown=0}}.font(.callout)}
+
             if request.isLive {HStack {Circle().fill(.red).frame(width:7,height:7);Text("LIVE").font(.caption.bold());Spacer()}}
             else {
                 ZStack(alignment:.bottom) {
@@ -361,6 +368,7 @@ struct MacPlayerScreen:View {
                     if request.localURL == nil && !request.streams.isEmpty {
                         optionRow("Source",icon:"server.rack",value:request.streams.indices.contains(controller.attempt) ? (PlaybackEfficiencyPolicy.resolution(request.streams[controller.attempt]).map {$0==2160 ? "4K" : "\($0)p"} ?? "Stream \(controller.attempt+1)") : "Auto") {optionPage="Source"}
                     }
+                    if !request.isLive {optionRow("Start Over",icon:"arrow.counterclockwise",value:"") {controller.restart();options=false;reveal()}}
                     optionRow("Speed",icon:"gauge.with.dots.needle.67percent",value:"\(speed.formatted())×") {optionPage="Speed"}
                     Rectangle().fill(BB.hairline).frame(height:0.5).padding(.vertical,5).padding(.horizontal,-6)
                     Toggle(isOn:$fill) {
@@ -541,8 +549,8 @@ struct MacPlayerScreen:View {
             if options {if event.keyCode==53 {options=false;return nil};return event}
             switch event.keyCode {
             case 49:controller.toggle();reveal();return nil
-            case 123:if !request.isLive {controller.seek(controller.seconds-15)};reveal();return nil
-            case 124:if !request.isLive {controller.seek(controller.seconds+15)};reveal();return nil
+            case 123:if !request.isLive {controller.seek(controller.seconds-10)};reveal();return nil
+            case 124:if !request.isLive {controller.seek(controller.seconds+10)};reveal();return nil
             case 3:currentWindow?.toggleFullScreen(nil);return nil
             case 53:
                 if options {options=false} else if episodesOpen {episodesOpen=false} else if currentWindow?.styleMask.contains(.fullScreen)==true {currentWindow?.toggleFullScreen(nil)} else {closePlayer()}
@@ -554,7 +562,7 @@ struct MacPlayerScreen:View {
     private func playNext() {if let nextEpisode {selectEpisode(nextEpisode)}}
     private func selectEpisode(_ episode:Episode) {
         guard episode.id != request.videoID,!selectingEpisode,let item=metadata ?? request.item else {return}
-        nextTask?.cancel();countdown=0;episodeError=nil;selectingEpisode=true;episodesOpen=false
+        countdown=0;episodeError=nil;selectingEpisode=true;episodesOpen=false
         episodeTask=Task {@MainActor in
             defer {selectingEpisode=false}
             do {

@@ -29,6 +29,7 @@ sub episodeScene()
     m.streamPos=0
     m.streams=[{format:"mp4"}]
     m.nextCancelled=false
+    m.atEpisodeEnd=false
     m.introDismissed=false
     m.promptKind=""
     m.intro={ready:true,looked:true,marker:{startAt:0,stopAt:31.963},credits:1245.104}
@@ -52,7 +53,7 @@ sub Main()
     if m.episodePrompt.visible then stop
     m.player.position=1246
     checkIntro()
-    if not m.episodePrompt.visible or m.playerBar.visible or m.countLabel.text<>"Playing in 10" then stop
+    if not m.episodePrompt.visible or m.playerBar.visible or m.countLabel.text<>"Up Next" then stop
     m.player.state="paused"
     for i=1 to 24
         checkIntro()
@@ -86,6 +87,13 @@ sub Main()
     if abs(m.player.seek-31.963)>0.01 then stop
     m.player.position=1246
     checkIntro()
+    for i=1 to 24
+        checkIntro()
+    end for
+    if m.chosen<>"" or m.ticksLeft<>20 then stop
+    m.player.state="finished"
+    beginEpisodeEnd()
+    if m.countLabel.text<>"Playing in 10" then stop
     for i=1 to 19
         checkIntro()
     end for
@@ -96,8 +104,14 @@ sub Main()
     m.state.autoNext=false
     m.player.position=1250
     checkIntro()
-    if m.episodePrompt.visible then stop
-    finishEpisode()
-    if m.chosen<>"" or m.prompted<>"next" then stop
+    if not m.episodePrompt.visible then stop
+    m.player.state="finished"
+    beginEpisodeEnd()
+    for i=1 to 24
+        checkIntro()
+    end for
+    if m.chosen<>"" or m.prompted<>"" then stop
+    playerKey("OK")
+    if m.chosen<>"tt0373732:1:3" then stop
     print "PASS episode controls, intro confirmation, focus, dismissal, pause, cancel through EOF, play now and ten-second countdown"
 end sub

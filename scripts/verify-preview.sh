@@ -28,5 +28,8 @@ if [[ "${1:-}" == "--build" ]]; then
                 -derivedDataPath build/DerivedData CODE_SIGNING_ALLOWED=NO BB_GALLERY_DIR="$PWD/scripts" build
         done
     done
-    python3 scripts/check-package.py Mac build/DerivedData/Build/Products/Release/BlackBox.app
+    # Strip debug paths in the isolated unsigned build before distribution checks.
+    app=build/DerivedData/Build/Products/Release/BlackBox.app
+    xcrun strip -S "$app/Contents/MacOS/BlackBox"
+    python3 scripts/check-package.py Mac "$app"
 fi

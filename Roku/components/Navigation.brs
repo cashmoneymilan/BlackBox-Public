@@ -113,14 +113,14 @@ sub settingsAction()
     if m.controls = 1 and m.token = "" then accountRequest({kind:"link"})
     if m.controls = 2 then prompt("feed")
     if m.controls = 3 and m.state.address <> "" then loadFeed(m.state.address)
-    if (m.controls = 1 or m.controls = 3) and m.token <> "" then accountRequest({kind:"library"})
+    if m.controls = 1 and m.token <> "" then accountRequest({kind:"library"})
     if m.controls = 3
         m.seriesJob = discover("series")
         m.movieJob = discover("movie")
     end if
     if m.controls=4 or m.controls=5
-        if m.controls=4 then m.state.skipIntros=(m.state.skipIntros=false)
-        if m.controls=5 then m.state.autoNext=(m.state.autoNext=false)
+        if m.controls=5 then m.state.skipIntros=(m.state.skipIntros=false)
+        if m.controls=4 then m.state.autoNext=(m.state.autoNext=false)
         persist()
         showShelf()
     end if
@@ -295,7 +295,13 @@ function navigate(key as string) as boolean
                 prompt("card")
                 return true
             end if
-            toggleSaved(m.shown[m.cursor])
+            optionRow=m.shown[m.cursor]
+            if m.detail=invalid and optionRow.cloud=true and optionRow.type<>"live" and m.token<>""
+                m.cardAction=optionRow
+                prompt("titleActions")
+                return true
+            end if
+            toggleSaved(optionRow)
         else if m.detail <> invalid
             m.cursor = bounded(m.cursor+dx,m.shown.count())
             if dy < 0
